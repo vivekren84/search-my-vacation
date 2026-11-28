@@ -2,6 +2,7 @@ import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
   allowedDevOrigins: ["192.168.29.82"],
+  serverExternalPackages: ["pdfkit"],
   async redirects() {
     return [
       // Temporary public retirement of Experiences (DEC-R1.2-009 / DEC-R1.2-012, EBC R1.2-010).

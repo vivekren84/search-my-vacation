@@ -316,6 +316,13 @@ export default function PortalDashboardPage() {
   const [claudeBriefAsks, setClaudeBriefAsks] = useState("");
   const [claudePromptDraft, setClaudePromptDraft] = useState("");
   const [claudePromptCustomEdited, setClaudePromptCustomEdited] = useState(false);
+  const [claudePdfLoading, setClaudePdfLoading] = useState(false);
+  const [claudePdfError, setClaudePdfError] = useState<string | null>(null);
+  const [claudeGeneratedPdf, setClaudeGeneratedPdf] = useState<{
+    fileName: string;
+    pdfBase64: string;
+    unsplashCount: number;
+  } | null>(null);
   const [attachedFiles, setAttachedFiles] = useState<{ name: string; size: string }[]>([
     { name: "Client_Discovery_Notes_Ananya.pdf", size: "240 KB" },
     { name: "Flight_Schedule_DEL_SXR.pdf", size: "115 KB" },
@@ -1410,16 +1417,62 @@ COMMERCIAL & PRICING GOVERNANCE:
     setTimeout(() => setCopiedPrompt(false), 3000);
   }
 
-  // Parse Claude Output Handler
-  function handleParseClaudeInput() {
-    if (!claudeInputText.trim()) return;
-    const matches = claudeInputText.match(/Day \d+:[^\n]+/g) || [];
-    const count = matches.length || 8;
-    setImportedClaudeForBuilder(claudeInputText);
-    setItineraryUpdatedFromClaude(true);
-    setClaudeImportSuccess(
-      `Successfully parsed ${count} days from your Claude Project. Day schedule, boutique properties, and slow-travel timings have been loaded into the SMV Itinerary Builder!`
-    );
+  // Parse Claude Output & Generate Branded PDF + Auto-Attach to Selected Trip
+  async function handleGenerateAndAttachClaudePdf() {
+    if (!claudeInputText.trim()) {
+      setClaudePdfError("Please paste the Claude Project output first.");
+      return;
+    }
+    setClaudePdfLoading(true);
+    setClaudePdfError(null);
+    try {
+      const res = await fetch("/api/portal/itineraries/generate-pdf", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          rawText: claudeInputText,
+          tripId: claudeSelectedTripId || undefined,
+          tripCode: claudeTripCode,
+          clientName: claudeClientName,
+          clientMobile: claudeClientMobile,
+          clientType: claudeClientType,
+          destination: claudeBriefLocation,
+          duration: claudeBriefDuration,
+          sourceCity: claudeSourceCity,
+          planningDetails: claudeBriefAsks,
+          category: "Accepted Itinerary",
+          attachToTrip: Boolean(claudeSelectedTripId),
+          callerEmail: session?.email || "",
+          callerName: session?.fullName || "",
+          callerRole: session?.role || "",
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.ok) {
+        setClaudePdfError(data.message || "Failed to generate branded PDF.");
+        return;
+      }
+
+      setImportedClaudeForBuilder(claudeInputText);
+      setItineraryUpdatedFromClaude(true);
+      setClaudeGeneratedPdf({
+        fileName: data.fileName,
+        pdfBase64: data.pdfBase64,
+        unsplashCount: data.unsplashCount || 0,
+      });
+      setClaudeImportSuccess(
+        data.attachedDocument
+          ? `Generated ${data.fileName} (${data.dayCount} days, ${data.unsplashCount} Unsplash visuals) and auto-attached to ${claudeTripCode || "the trip"}'s Accepted Itinerary documents!`
+          : `Generated ${data.fileName} (${data.dayCount} days, ${data.unsplashCount} Unsplash visuals). Select a Trip Code to auto-attach directly to a trip.`
+      );
+      if (data.attachedDocument) {
+        refreshCrmData();
+      }
+    } catch (err: any) {
+      setClaudePdfError(err?.message || "Network error generating PDF.");
+    } finally {
+      setClaudePdfLoading(false);
+    }
   }
 
   if (!session) {
@@ -3086,7 +3139,19 @@ COMMERCIAL & PRICING GOVERNANCE:
                   <button
                     onClick={() => {
                       setShowClaudeModal(true);
+                      setClaudeImportSuccess(null);
+                      setClaudePdfError(null);
+                    }}
+                    className="px-3.5 py-1.5 rounded-lg border border-[#F5951C]/50 bg-[#F5951C]/10 text-[#0F172A] dark:text-[#F5951C] font-bold text-xs hover:bg-[#F5951C]/20 transition"
+                  >
+                    📋 Paste Claude Output
+                  </button>
+                  <button
+                    onClick={() => {
+                      setShowClaudeModal(true);
                       setClaudeInputText(SAMPLE_CLAUDE_ITINERARY);
+                      setClaudeImportSuccess(null);
+                      setClaudePdfError(null);
                     }}
                     className="px-3 py-1.5 rounded-lg border border-[#CBD5E1] dark:border-white/20 text-[#0F172A] dark:text-white/80 hover:border-[#F5951C] hover:text-[#F5951C] dark:hover:text-white transition"
                   >
@@ -3929,11 +3994,21 @@ COMMERCIAL & PRICING GOVERNANCE:
 
             {claudeImportSuccess ? (
               <div className="space-y-4">
-                <div className="p-4 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-700 dark:text-emerald-300 text-xs">
-                  <p className="font-bold flex items-center gap-2 mb-1">
+                <div className="p-4 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-700 dark:text-emerald-300 text-xs space-y-2">
+                  <p className="font-bold flex items-center gap-2">
                     <span>✓</span> Itinerary & Proposal Synchronized!
                   </p>
                   <p>{claudeImportSuccess}</p>
+                  {claudeGeneratedPdf && (
+                    <a
+                      href={`data:application/pdf;base64,${claudeGeneratedPdf.pdfBase64}`}
+                      download={claudeGeneratedPdf.fileName}
+                      className="inline-flex items-center gap-1.5 rounded-lg bg-[#F5951C] px-3 py-1.5 text-[11px] font-bold text-[#0F172A] hover:bg-[#e08515] transition"
+                    >
+                      <span>📄</span>
+                      <span>Download {claudeGeneratedPdf.fileName}</span>
+                    </a>
+                  )}
                 </div>
 
                 <div className="p-4 rounded-xl bg-[#F8FAFC] dark:bg-[#09090B] border border-[#E2E8F0] dark:border-white/10 space-y-3 text-xs">
@@ -4090,8 +4165,33 @@ COMMERCIAL & PRICING GOVERNANCE:
                   </div>
                 </div>
 
-                {/* Import / Paste Claude Output */}
-                <div>
+                {/* Import / Paste Claude Output & Auto-Attach PDF */}
+                <div className="space-y-2">
+                  <div>
+                    <label className="block text-[#0F172A] dark:text-white/70 font-semibold mb-1">
+                      Target Trip for Auto-Attach (Accepted Itinerary PDF):
+                    </label>
+                    <select
+                      value={claudeSelectedTripId}
+                      onChange={(e) => {
+                        const chosen = crmTrips.find((t) => t.id === e.target.value);
+                        if (chosen) {
+                          prefillClaudeFromTrip(chosen);
+                        } else {
+                          setClaudeSelectedTripId("");
+                        }
+                      }}
+                      className="w-full rounded-xl bg-[#F8FAFC] dark:bg-[#09090B] border border-[#CBD5E1] dark:border-white/15 px-3 py-2 text-[#0F172A] dark:text-white text-xs focus:border-[#F5951C] focus:outline-none"
+                    >
+                      <option value="">-- Optional: Select Trip to Auto-Attach PDF --</option>
+                      {crmTrips.map((t) => (
+                        <option key={t.id} value={t.id}>
+                          {t.dealReferenceId} — {t.customerName} ({t.destination || "Destination TBD"})
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
                   <div className="flex justify-between items-center mb-1.5">
                     <label className="text-[#0F172A] dark:text-white/70 font-semibold">
                       5. Paste Claude Project Output (Markdown or JSON):
@@ -4110,6 +4210,11 @@ COMMERCIAL & PRICING GOVERNANCE:
                     placeholder="Paste the output generated by your Claude project here..."
                     className="w-full rounded-xl bg-[#F8FAFC] dark:bg-[#09090B] border border-[#CBD5E1] dark:border-white/10 p-3 text-[#0F172A] dark:text-white placeholder-[#94A3B8] dark:placeholder-white/30 font-mono text-[11px] focus:border-[#F5951C] focus:outline-none"
                   />
+                  {claudePdfError && (
+                    <p className="text-[11px] font-semibold text-red-600 dark:text-red-400">
+                      {claudePdfError}
+                    </p>
+                  )}
                 </div>
 
                 <div className="p-3.5 rounded-xl bg-blue-500/10 border border-blue-500/20 text-blue-800 dark:text-blue-200 space-y-2">
@@ -4133,10 +4238,15 @@ COMMERCIAL & PRICING GOVERNANCE:
                   </button>
                   <button
                     type="button"
-                    onClick={handleParseClaudeInput}
-                    className="px-4 py-2 rounded-xl bg-[#F5951C] text-[#0F172A] font-bold uppercase tracking-wider hover:bg-[#e08515] transition"
+                    disabled={claudePdfLoading}
+                    onClick={handleGenerateAndAttachClaudePdf}
+                    className="px-4 py-2 rounded-xl bg-[#F5951C] text-[#0F172A] font-bold uppercase tracking-wider hover:bg-[#e08515] transition disabled:opacity-60"
                   >
-                    Parse & Generate PDF
+                    {claudePdfLoading
+                      ? "Generating Branded PDF & Attaching..."
+                      : claudeSelectedTripId
+                      ? "Generate Branded PDF & Attach to Trip"
+                      : "Generate Branded PDF"}
                   </button>
                 </div>
               </div>
