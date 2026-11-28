@@ -299,16 +299,23 @@ export default function PortalDashboardPage() {
 
   // Claude Itinerary & PDF Generator Studio State
   const [showClaudeModal, setShowClaudeModal] = useState(false);
+  const [showClaudeConfirmModal, setShowClaudeConfirmModal] = useState(false);
   const [claudeProjectUrl, setClaudeProjectUrl] = useState("https://claude.ai");
   const [claudeInputText, setClaudeInputText] = useState("");
   const [claudeImportSuccess, setClaudeImportSuccess] = useState<string | null>(null);
   const [copiedPrompt, setCopiedPrompt] = useState(false);
   const [itineraryUpdatedFromClaude, setItineraryUpdatedFromClaude] = useState(false);
-  const [claudeBriefLocation, setClaudeBriefLocation] = useState("Kashmir Autumn Circuit (Srinagar, Gulmarg, Pahalgam)");
-  const [claudeBriefDuration, setClaudeBriefDuration] = useState("8 Days / 7 Nights (Oct 10 - Oct 17, 2026)");
-  const [claudeBriefAsks, setClaudeBriefAsks] = useState(
-    "Pure vegetarian dining, family comfort pace for 7yo child, interconnecting boutique suites, scenic private mountain transfers, budget target: ₹3.8L - ₹4.0L"
-  );
+  const [claudeSelectedTripId, setClaudeSelectedTripId] = useState("");
+  const [claudeTripCode, setClaudeTripCode] = useState("");
+  const [claudeClientName, setClaudeClientName] = useState("");
+  const [claudeClientMobile, setClaudeClientMobile] = useState("");
+  const [claudeClientType, setClaudeClientType] = useState("");
+  const [claudeSourceCity, setClaudeSourceCity] = useState("");
+  const [claudeBriefLocation, setClaudeBriefLocation] = useState("");
+  const [claudeBriefDuration, setClaudeBriefDuration] = useState("");
+  const [claudeBriefAsks, setClaudeBriefAsks] = useState("");
+  const [claudePromptDraft, setClaudePromptDraft] = useState("");
+  const [claudePromptCustomEdited, setClaudePromptCustomEdited] = useState(false);
   const [attachedFiles, setAttachedFiles] = useState<{ name: string; size: string }[]>([
     { name: "Client_Discovery_Notes_Ananya.pdf", size: "240 KB" },
     { name: "Flight_Schedule_DEL_SXR.pdf", size: "115 KB" },
@@ -1200,55 +1207,190 @@ export default function PortalDashboardPage() {
     }
   }
 
+  function buildDefaultClaudePrompt(fields: {
+    tripCode: string;
+    clientName: string;
+    clientMobile: string;
+    clientType: string;
+    destinationDetails: string;
+    duration: string;
+    sourceCity: string;
+    planningDetails: string;
+  }): string {
+    const clientType = fields.clientType.trim() || "<client type>";
+    const destDetails =
+      [fields.destinationDetails.trim(), fields.duration.trim()].filter(Boolean).join(" — ") ||
+      "<destination and other details>";
+    const source = fields.sourceCity.trim() || "<source>";
+    const specific = fields.planningDetails.trim() || "<Specific planning details>";
+
+    const headerLines = [
+      fields.tripCode.trim() ? `Trip Code: ${fields.tripCode.trim()}` : null,
+      fields.clientName.trim() ? `Client Name: ${fields.clientName.trim()}` : null,
+      fields.clientMobile.trim() ? `Client Mobile: ${fields.clientMobile.trim()}` : null,
+    ]
+      .filter(Boolean)
+      .join("\n");
+
+    const body = `Create an itinerary for ${clientType} covering ${destDetails}. The plan is to fly in from ${source}. ${specific}. Also I need you to suggest the hotels accordingly in 3* deluxe / 4* but not costly. The hotel quality should not be compromised at all. Check if we have hotels in our chain for the areas of stay. The travel across each of these places is going to be by cab.
+
+TRAVEL PACING & STYLE:
+- Slow-Travel Pacing, unhurried mornings, buffer time between transfers
+
+UNSPLASH VISUAL SPECIFICATIONS:
+- High-resolution authentic landscape & property imagery (16:9 hero, 4:3 highlights), zero generic stock
+
+COMMERCIAL & PRICING GOVERNANCE:
+- Transparent line-item pricing (Net DMC cost, 18% SMV agency margin, 5% estimated GST), zero hyperbolic cliches`;
+
+    return headerLines ? `${headerLines}\n\n${body}` : body;
+  }
+
+  function prefillClaudeFromTrip(trip: CrmTripItem) {
+    const matchedClient = clients.find(
+      (c) =>
+        c.id === trip.customerId ||
+        c.fullName.toLowerCase() === (trip.customerName || "").toLowerCase()
+    );
+    const tripCode = trip.dealReferenceId || "";
+    const clientName = trip.customerName || matchedClient?.fullName || "";
+    const clientMobile = trip.customerMobile || matchedClient?.phone || "";
+    const paxLabel = `${trip.paxAdults || 2} Adults${trip.paxChildren > 0 ? ` + ${trip.paxChildren} Children` : ""}`;
+    const tagSummary = matchedClient?.tags?.map((t) => t.tagValue).filter(Boolean).join(", ");
+    const partyPrefix = trip.travelPartyType ? `${trip.travelPartyType} — ` : "";
+    const clientType = tagSummary ? `${partyPrefix}${paxLabel} (${tagSummary})` : `${partyPrefix}${paxLabel}`;
+    const destinationDetails = trip.destination || "";
+    const dateRange = trip.startDate
+      ? `(${trip.startDate}${trip.endDate ? ` to ${trip.endDate}` : ""})`
+      : trip.travelMonth
+      ? `(${trip.travelMonth} ${trip.travelYear})`
+      : "";
+    const duration = [trip.durationLabel || "", dateRange].filter(Boolean).join(" ");
+    const sourceCity = "";
+    const planningParts = [
+      trip.notes?.trim() ? `Trip Comments: ${trip.notes.trim()}` : "",
+      matchedClient?.initialActivityNote?.trim()
+        ? `Client Notes: ${matchedClient.initialActivityNote.trim()}`
+        : "",
+      trip.quotePrice ? `Target Budget: ₹${Number(trip.quotePrice).toLocaleString("en-IN")}` : "",
+    ].filter(Boolean);
+    const planningDetails = planningParts.join(". ");
+
+    setClaudeSelectedTripId(trip.id);
+    setClaudeTripCode(tripCode);
+    setClaudeClientName(clientName);
+    setClaudeClientMobile(clientMobile);
+    setClaudeClientType(clientType);
+    setClaudeSourceCity(sourceCity);
+    setClaudeBriefLocation(destinationDetails);
+    setClaudeBriefDuration(duration);
+    setClaudeBriefAsks(planningDetails);
+    setClaudePromptCustomEdited(false);
+    setClaudePromptDraft(
+      buildDefaultClaudePrompt({
+        tripCode,
+        clientName,
+        clientMobile,
+        clientType,
+        destinationDetails,
+        duration,
+        sourceCity,
+        planningDetails,
+      })
+    );
+  }
+
   function handleLinkToItineraryStudio(client: ClientProfileItem) {
     setActiveTab("itinerary");
-    setClaudeBriefLocation(`${client.fullName} Circuit (${client.nationality || "Bespoke Journey"})`);
-    const tagSummary = client.tags.map((t) => t.tagValue).join(", ");
-    const companionsSummary = client.companions.map((c) => `${c.fullName} (${c.relationship})`).join(", ");
-    setClaudeBriefAsks(
-      `Preferences: ${tagSummary || "Family comfort"}. Companions: ${companionsSummary || "None specified"}. ${client.initialActivityNote || "Bespoke pacing required."}`
+    const matchingTrip = crmTrips.find(
+      (t) =>
+        t.customerId === client.id ||
+        (t.customerName || "").toLowerCase() === client.fullName.toLowerCase()
     );
-    setDirectoryNotice(`Loaded ${client.fullName}'s preferences into Itinerary Studio.`);
+    if (matchingTrip) {
+      prefillClaudeFromTrip(matchingTrip);
+    } else {
+      const tagSummary = client.tags.map((t) => t.tagValue).join(", ");
+      const companionsSummary = client.companions
+        .map((c) => `${c.fullName} (${c.relationship})`)
+        .join(", ");
+      const planningDetails = [
+        tagSummary ? `Preferences: ${tagSummary}` : "",
+        companionsSummary ? `Companions: ${companionsSummary}` : "",
+        client.initialActivityNote || "",
+      ]
+        .filter(Boolean)
+        .join(". ");
+      setClaudeSelectedTripId("");
+      setClaudeTripCode("");
+      setClaudeClientName(client.fullName);
+      setClaudeClientMobile(client.phone || "");
+      setClaudeClientType(tagSummary || "Family / Bespoke Travellers");
+      setClaudeSourceCity("");
+      setClaudeBriefLocation(client.nationality || "");
+      setClaudeBriefDuration("");
+      setClaudeBriefAsks(planningDetails);
+      setClaudePromptCustomEdited(false);
+      setClaudePromptDraft(
+        buildDefaultClaudePrompt({
+          tripCode: "",
+          clientName: client.fullName,
+          clientMobile: client.phone || "",
+          clientType: tagSummary || "Family / Bespoke Travellers",
+          destinationDetails: client.nationality || "",
+          duration: "",
+          sourceCity: "",
+          planningDetails,
+        })
+      );
+    }
+    setDirectoryNotice(`Loaded ${client.fullName}'s details into Itinerary Studio.`);
     setTimeout(() => setDirectoryNotice(null), 4000);
   }
 
-  // Launch Claude Project Pop-Up & Copy Brief
-  function handleLaunchClaudePopup() {
-    const prompt = `SEARCH MY VACATION — BESPOKE ITINERARY CLIENT BRIEF
+  function openClaudeConfirmationModal() {
+    if (!claudePromptDraft.trim()) {
+      setClaudePromptDraft(
+        buildDefaultClaudePrompt({
+          tripCode: claudeTripCode,
+          clientName: claudeClientName,
+          clientMobile: claudeClientMobile,
+          clientType: claudeClientType,
+          destinationDetails: claudeBriefLocation,
+          duration: claudeBriefDuration,
+          sourceCity: claudeSourceCity,
+          planningDetails: claudeBriefAsks,
+        })
+      );
+    }
+    setShowClaudeConfirmModal(true);
+  }
 
-1. DESTINATION & REGION:
-${claudeBriefLocation || "Kashmir Autumn Circuit (Srinagar, Gulmarg, Pahalgam)"}
+  function getActiveClaudePrompt(): string {
+    return (
+      claudePromptDraft.trim() ||
+      buildDefaultClaudePrompt({
+        tripCode: claudeTripCode,
+        clientName: claudeClientName,
+        clientMobile: claudeClientMobile,
+        clientType: claudeClientType,
+        destinationDetails: claudeBriefLocation,
+        duration: claudeBriefDuration,
+        sourceCity: claudeSourceCity,
+        planningDetails: claudeBriefAsks,
+      })
+    );
+  }
 
-2. TRIP DURATION & DATES:
-${claudeBriefDuration || "8 Days / 7 Nights (Oct 10 - Oct 17, 2026)"}
-
-3. TRAVEL PACING & STYLE:
-- Pacing: Slow-Travel Pacing, unhurried mornings, buffer time between scenic mountain transfers
-- Party Composition: Couple traveling with 7-year-old child (family comfort focus)
-- Travel Style: Mindfully paced, culturally immersive, authentic bespoke journey
-
-4. SPECIAL ASKS & CONSTRAINTS:
-${claudeBriefAsks || "- Pure Vegetarian Dining Focus\n- Family Comfort & Slow-Travel Pacing (Child age 7)\n- Interconnecting boutique heritage suites\n- Scenic chauffeured transfers with buffer times\n- Budget target: ₹3,80,000 - ₹4,00,000 INR"}
-
-5. CLIENT DOSSIER & ATTACHMENTS:
-${attachedFiles.length > 0 ? attachedFiles.map((f) => `- ${f.name} (${f.size})`).join("\n") : "- Flight confirmation: AI-825 (DEL to SXR)\n- Client preference dossier: Ananya Sharma Family"}
-
-6. UNSPLASH VISUAL SPECIFICATIONS:
-- High-resolution authentic landscape and property imagery
-- Aspect ratio: 16:9 for header heroes, 4:3 for property highlights
-- Use integrated Unsplash API key to curate verified location photos for each day
-- Zero generic stock photography
-
-7. COMMERCIAL & PRICING GOVERNANCE:
-- Transparent line-item pricing (Net DMC supplier liabilities, 18% SMV agency margin, 5% estimated GST)
-- Zero hyperbolic cliches
-- Output full 18-20 page proposal structure ready for PDF compilation.`;
-
+  // Launch Claude Project Pop-Up & Copy Confirmed Brief
+  function handleConfirmAndLaunchClaudePopup() {
+    const prompt = getActiveClaudePrompt();
     if (typeof navigator !== "undefined" && navigator.clipboard) {
       navigator.clipboard.writeText(prompt);
     }
     setCopiedPrompt(true);
     setTimeout(() => setCopiedPrompt(false), 3000);
+    setShowClaudeConfirmModal(false);
 
     const targetUrl = claudeProjectUrl.trim() || "https://claude.ai";
     window.open(
@@ -1260,28 +1402,10 @@ ${attachedFiles.length > 0 ? attachedFiles.map((f) => `- ${f.name} (${f.size})`)
 
   // Copy Claude Prompt Handler
   function handleCopyClaudePrompt() {
-    const prompt = `Search My Vacation — Bespoke Itinerary & Proposal Request
-
-1. LOCATION / DESTINATION:
-${claudeBriefLocation || "Kashmir Autumn Circuit (Srinagar, Gulmarg, Pahalgam)"}
-
-2. TRIP DURATION:
-${claudeBriefDuration || "8 Days / 7 Nights (Oct 10 - Oct 17, 2026)"}
-
-3. SPECIAL ASKS & TRAVEL CONSTRAINTS:
-${claudeBriefAsks || "- Pure Vegetarian Dining Focus\n- Family Comfort & Slow-Travel Pacing (Child age 7)\n- Interconnecting boutique heritage suites\n- Scenic chauffeured transfers with buffer times\n- Budget target: ₹3,80,000 - ₹4,00,000 INR"}
-
-4. ATTACHMENTS & ASSETS:
-${attachedFiles.length > 0 ? attachedFiles.map((f) => `- ${f.name} (${f.size})`).join("\n") : "- Flight confirmation: AI-825 (DEL to SXR)\n- Client preference dossier: Ananya Sharma Family"}
-
-OUTPUT FORMAT:
-Please produce the day-by-day travel itinerary and formatted proposal PDF structure according to Search My Vacation guidelines:
-- Elegant day titles with morning, afternoon, and evening pacing
-- Selected boutique and heritage accommodations
-- Line-item commercial pricing (Net cost, 18% agency margin, estimated GST)
-- Zero hyperbolic marketing cliches.`;
-
-    navigator.clipboard.writeText(prompt);
+    const prompt = getActiveClaudePrompt();
+    if (typeof navigator !== "undefined" && navigator.clipboard) {
+      navigator.clipboard.writeText(prompt);
+    }
     setCopiedPrompt(true);
     setTimeout(() => setCopiedPrompt(false), 3000);
   }
@@ -2911,9 +3035,9 @@ Please produce the day-by-day travel itinerary and formatted proposal PDF struct
               </div>
               <div className="flex items-center gap-2">
                 <button
-                  onClick={handleLaunchClaudePopup}
+                  onClick={openClaudeConfirmationModal}
                   className="rounded-xl bg-[#F5951C] px-3.5 py-1.5 text-xs font-bold uppercase tracking-wider text-[#0F172A] hover:bg-[#e08515] transition flex items-center gap-1.5 shadow-md"
-                  title="Copy client brief and open your Claude Project in pop-up window ($0.00 extra cost)"
+                  title="Review trip brief, edit prompt, and open your Claude Project in pop-up window ($0.00 extra cost)"
                 >
                   <span>🚀</span>
                   <span>{copiedPrompt ? "✓ Copied! Launching Pop-Up..." : "Launch Claude Project Pop-Up"}</span>
@@ -2953,7 +3077,7 @@ Please produce the day-by-day travel itinerary and formatted proposal PDF struct
 
                 <div className="flex items-center gap-2 text-xs">
                   <button
-                    onClick={handleLaunchClaudePopup}
+                    onClick={openClaudeConfirmationModal}
                     className="px-3.5 py-1.5 rounded-lg bg-[#F5951C] text-[#0F172A] font-bold text-xs uppercase tracking-wider hover:bg-[#e08515] transition flex items-center gap-1.5 shadow-sm"
                   >
                     <span>🚀</span>
@@ -3428,6 +3552,361 @@ Please produce the day-by-day travel itinerary and formatted proposal PDF struct
       {/* ========================================================================= */}
       {/* MODAL 2: CLAUDE AI ITINERARY & PROPOSAL PDF STUDIO */}
       {/* ========================================================================= */}
+      {showClaudeConfirmModal && (
+        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
+          <div className="w-full max-w-3xl rounded-2xl border border-[#CBD5E1] dark:border-white/15 bg-white dark:bg-[#121215] p-6 space-y-4 shadow-2xl my-8">
+            <div className="flex justify-between items-start gap-4 pb-3 border-b border-[#E2E8F0] dark:border-white/10">
+              <div>
+                <h3 className="text-lg font-bold text-[#0F172A] dark:text-white flex items-center gap-2">
+                  <span>🚀</span> Confirm Trip Details & Claude Prompt
+                </h3>
+                <p className="text-xs text-[#475569] dark:text-white/60 mt-0.5">
+                  Review, complete, or edit the gathered trip details and prompt before launching your Claude Project.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowClaudeConfirmModal(false)}
+                className="text-[#64748B] dark:text-white/60 hover:text-[#0F172A] dark:hover:text-white text-xl leading-none"
+              >
+                ×
+              </button>
+            </div>
+
+            <div className="space-y-3 text-xs max-h-[70vh] overflow-y-auto pr-1">
+              <div>
+                <label className="block text-[#0F172A] dark:text-white/80 font-semibold mb-1">
+                  Select Trip (Auto-populates Trip Code, Client, Destination & Comments)
+                </label>
+                <select
+                  value={claudeSelectedTripId}
+                  onChange={(e) => {
+                    const chosen = crmTrips.find((t) => t.id === e.target.value);
+                    if (chosen) {
+                      prefillClaudeFromTrip(chosen);
+                    } else {
+                      setClaudeSelectedTripId("");
+                    }
+                  }}
+                  className="w-full rounded-xl bg-[#F8FAFC] dark:bg-[#09090B] border border-[#CBD5E1] dark:border-white/15 px-3 py-2 text-[#0F172A] dark:text-white text-xs focus:border-[#F5951C] focus:outline-none"
+                >
+                  <option value="">-- Choose a trip (or enter details manually below) --</option>
+                  {crmTrips.map((t) => (
+                    <option key={t.id} value={t.id}>
+                      {t.dealReferenceId} — {t.customerName} ({t.destination || "Destination TBD"})
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div>
+                  <label className="block text-[#0F172A] dark:text-white/70 font-semibold mb-1">
+                    Trip Code
+                  </label>
+                  <input
+                    type="text"
+                    value={claudeTripCode}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setClaudeTripCode(val);
+                      if (!claudePromptCustomEdited) {
+                        setClaudePromptDraft(
+                          buildDefaultClaudePrompt({
+                            tripCode: val,
+                            clientName: claudeClientName,
+                            clientMobile: claudeClientMobile,
+                            clientType: claudeClientType,
+                            destinationDetails: claudeBriefLocation,
+                            duration: claudeBriefDuration,
+                            sourceCity: claudeSourceCity,
+                            planningDetails: claudeBriefAsks,
+                          })
+                        );
+                      }
+                    }}
+                    placeholder="e.g. DDSMV-26-154"
+                    className="w-full rounded-xl bg-[#F8FAFC] dark:bg-[#09090B] border border-[#CBD5E1] dark:border-white/10 px-3 py-2 font-mono text-[#0F172A] dark:text-white text-xs focus:border-[#F5951C] focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[#0F172A] dark:text-white/70 font-semibold mb-1">
+                    Client Name
+                  </label>
+                  <input
+                    type="text"
+                    value={claudeClientName}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setClaudeClientName(val);
+                      if (!claudePromptCustomEdited) {
+                        setClaudePromptDraft(
+                          buildDefaultClaudePrompt({
+                            tripCode: claudeTripCode,
+                            clientName: val,
+                            clientMobile: claudeClientMobile,
+                            clientType: claudeClientType,
+                            destinationDetails: claudeBriefLocation,
+                            duration: claudeBriefDuration,
+                            sourceCity: claudeSourceCity,
+                            planningDetails: claudeBriefAsks,
+                          })
+                        );
+                      }
+                    }}
+                    placeholder="Client full name"
+                    className="w-full rounded-xl bg-[#F8FAFC] dark:bg-[#09090B] border border-[#CBD5E1] dark:border-white/10 px-3 py-2 text-[#0F172A] dark:text-white text-xs focus:border-[#F5951C] focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[#0F172A] dark:text-white/70 font-semibold mb-1">
+                    Client Mobile Number
+                  </label>
+                  <input
+                    type="text"
+                    value={claudeClientMobile}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setClaudeClientMobile(val);
+                      if (!claudePromptCustomEdited) {
+                        setClaudePromptDraft(
+                          buildDefaultClaudePrompt({
+                            tripCode: claudeTripCode,
+                            clientName: claudeClientName,
+                            clientMobile: val,
+                            clientType: claudeClientType,
+                            destinationDetails: claudeBriefLocation,
+                            duration: claudeBriefDuration,
+                            sourceCity: claudeSourceCity,
+                            planningDetails: claudeBriefAsks,
+                          })
+                        );
+                      }
+                    }}
+                    placeholder="+91 ..."
+                    className="w-full rounded-xl bg-[#F8FAFC] dark:bg-[#09090B] border border-[#CBD5E1] dark:border-white/10 px-3 py-2 font-mono text-[#0F172A] dark:text-white text-xs focus:border-[#F5951C] focus:outline-none"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-[#0F172A] dark:text-white/70 font-semibold mb-1">
+                    Trip Destination
+                  </label>
+                  <input
+                    type="text"
+                    value={claudeBriefLocation}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setClaudeBriefLocation(val);
+                      if (!claudePromptCustomEdited) {
+                        setClaudePromptDraft(
+                          buildDefaultClaudePrompt({
+                            tripCode: claudeTripCode,
+                            clientName: claudeClientName,
+                            clientMobile: claudeClientMobile,
+                            clientType: claudeClientType,
+                            destinationDetails: val,
+                            duration: claudeBriefDuration,
+                            sourceCity: claudeSourceCity,
+                            planningDetails: claudeBriefAsks,
+                          })
+                        );
+                      }
+                    }}
+                    placeholder="e.g. Kerala, Andaman, Kashmir..."
+                    className="w-full rounded-xl bg-[#F8FAFC] dark:bg-[#09090B] border border-[#CBD5E1] dark:border-white/10 px-3 py-2 text-[#0F172A] dark:text-white text-xs focus:border-[#F5951C] focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[#0F172A] dark:text-white/70 font-semibold mb-1">
+                    Duration & Dates
+                  </label>
+                  <input
+                    type="text"
+                    value={claudeBriefDuration}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setClaudeBriefDuration(val);
+                      if (!claudePromptCustomEdited) {
+                        setClaudePromptDraft(
+                          buildDefaultClaudePrompt({
+                            tripCode: claudeTripCode,
+                            clientName: claudeClientName,
+                            clientMobile: claudeClientMobile,
+                            clientType: claudeClientType,
+                            destinationDetails: claudeBriefLocation,
+                            duration: val,
+                            sourceCity: claudeSourceCity,
+                            planningDetails: claudeBriefAsks,
+                          })
+                        );
+                      }
+                    }}
+                    placeholder="e.g. 6N/7D (Dec 10 to Dec 16)"
+                    className="w-full rounded-xl bg-[#F8FAFC] dark:bg-[#09090B] border border-[#CBD5E1] dark:border-white/10 px-3 py-2 text-[#0F172A] dark:text-white text-xs focus:border-[#F5951C] focus:outline-none"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-[#0F172A] dark:text-white/70 font-semibold mb-1">
+                    Client Type / Party
+                  </label>
+                  <input
+                    type="text"
+                    value={claudeClientType}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setClaudeClientType(val);
+                      if (!claudePromptCustomEdited) {
+                        setClaudePromptDraft(
+                          buildDefaultClaudePrompt({
+                            tripCode: claudeTripCode,
+                            clientName: claudeClientName,
+                            clientMobile: claudeClientMobile,
+                            clientType: val,
+                            destinationDetails: claudeBriefLocation,
+                            duration: claudeBriefDuration,
+                            sourceCity: claudeSourceCity,
+                            planningDetails: claudeBriefAsks,
+                          })
+                        );
+                      }
+                    }}
+                    placeholder="e.g. 2 Adults + 2 Children (Family)"
+                    className="w-full rounded-xl bg-[#F8FAFC] dark:bg-[#09090B] border border-[#CBD5E1] dark:border-white/10 px-3 py-2 text-[#0F172A] dark:text-white text-xs focus:border-[#F5951C] focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[#0F172A] dark:text-white/70 font-semibold mb-1">
+                    Fly-In From (Source City)
+                  </label>
+                  <input
+                    type="text"
+                    value={claudeSourceCity}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setClaudeSourceCity(val);
+                      if (!claudePromptCustomEdited) {
+                        setClaudePromptDraft(
+                          buildDefaultClaudePrompt({
+                            tripCode: claudeTripCode,
+                            clientName: claudeClientName,
+                            clientMobile: claudeClientMobile,
+                            clientType: claudeClientType,
+                            destinationDetails: claudeBriefLocation,
+                            duration: claudeBriefDuration,
+                            sourceCity: val,
+                            planningDetails: claudeBriefAsks,
+                          })
+                        );
+                      }
+                    }}
+                    placeholder="e.g. Chennai / Bengaluru / Delhi"
+                    className="w-full rounded-xl bg-[#F8FAFC] dark:bg-[#09090B] border border-[#CBD5E1] dark:border-white/10 px-3 py-2 text-[#0F172A] dark:text-white text-xs focus:border-[#F5951C] focus:outline-none"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-[#0F172A] dark:text-white/70 font-semibold mb-1">
+                  Trip Comments & Specific Planning Details
+                </label>
+                <textarea
+                  rows={2}
+                  value={claudeBriefAsks}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    setClaudeBriefAsks(val);
+                    if (!claudePromptCustomEdited) {
+                      setClaudePromptDraft(
+                        buildDefaultClaudePrompt({
+                          tripCode: claudeTripCode,
+                          clientName: claudeClientName,
+                          clientMobile: claudeClientMobile,
+                          clientType: claudeClientType,
+                          destinationDetails: claudeBriefLocation,
+                          duration: claudeBriefDuration,
+                          sourceCity: claudeSourceCity,
+                          planningDetails: val,
+                        })
+                      );
+                    }
+                  }}
+                  placeholder="Comments, preferences, pacing, dietary or room requirements..."
+                  className="w-full rounded-xl bg-[#F8FAFC] dark:bg-[#09090B] border border-[#CBD5E1] dark:border-white/10 p-2.5 text-[#0F172A] dark:text-white text-xs focus:border-[#F5951C] focus:outline-none"
+                />
+              </div>
+
+              <div>
+                <div className="flex justify-between items-center mb-1">
+                  <label className="text-[#0F172A] dark:text-white font-bold">
+                    Default Prompt (Editable — copied to clipboard on launch)
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setClaudePromptCustomEdited(false);
+                      setClaudePromptDraft(
+                        buildDefaultClaudePrompt({
+                          tripCode: claudeTripCode,
+                          clientName: claudeClientName,
+                          clientMobile: claudeClientMobile,
+                          clientType: claudeClientType,
+                          destinationDetails: claudeBriefLocation,
+                          duration: claudeBriefDuration,
+                          sourceCity: claudeSourceCity,
+                          planningDetails: claudeBriefAsks,
+                        })
+                      );
+                    }}
+                    className="text-[11px] text-[#F5951C] hover:underline font-semibold"
+                  >
+                    ↻ Regenerate from Fields
+                  </button>
+                </div>
+                <textarea
+                  rows={6}
+                  value={claudePromptDraft}
+                  onChange={(e) => {
+                    setClaudePromptCustomEdited(true);
+                    setClaudePromptDraft(e.target.value);
+                  }}
+                  className="w-full rounded-xl bg-[#F8FAFC] dark:bg-[#09090B] border border-[#F5951C]/40 p-3 text-[#0F172A] dark:text-white text-xs leading-relaxed focus:border-[#F5951C] focus:outline-none"
+                />
+              </div>
+            </div>
+
+            <div className="flex flex-wrap justify-end gap-2 pt-3 border-t border-[#E2E8F0] dark:border-white/10">
+              <button
+                type="button"
+                onClick={() => setShowClaudeConfirmModal(false)}
+                className="px-4 py-2 rounded-xl border border-[#CBD5E1] dark:border-white/15 text-xs font-semibold text-[#475569] dark:text-white/70 hover:text-[#0F172A] dark:hover:text-white"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={handleCopyClaudePrompt}
+                className="px-4 py-2 rounded-xl border border-[#CBD5E1] dark:border-white/20 bg-black/5 dark:bg-white/10 text-xs font-semibold text-[#0F172A] dark:text-white hover:bg-black/10 dark:hover:bg-white/20"
+              >
+                {copiedPrompt ? "✓ Copied!" : "📋 Copy Prompt"}
+              </button>
+              <button
+                type="button"
+                onClick={handleConfirmAndLaunchClaudePopup}
+                className="px-5 py-2 rounded-xl bg-[#F5951C] text-[#0F172A] text-xs font-bold uppercase tracking-wider hover:bg-[#e08515] shadow-md"
+              >
+                🚀 Confirm & Launch Claude Project →
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {showClaudeModal && (
         <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
           <div className="bg-white dark:bg-[#121215] border border-[#E2E8F0] dark:border-white/20 rounded-2xl max-w-2xl w-full p-6 text-[#0F172A] dark:text-white shadow-2xl relative max-h-[90vh] overflow-y-auto">
@@ -3602,7 +4081,7 @@ Please produce the day-by-day travel itinerary and formatted proposal PDF struct
                     </button>
                     <button
                       type="button"
-                      onClick={handleLaunchClaudePopup}
+                      onClick={openClaudeConfirmationModal}
                       className="px-4 py-1.5 rounded-lg bg-[#F5951C] text-[#0F172A] font-bold uppercase tracking-wider hover:bg-[#e08515] transition flex items-center gap-1.5 text-xs shadow-md"
                     >
                       <span>🚀</span>
@@ -4406,7 +4885,11 @@ Please produce the day-by-day travel itinerary and formatted proposal PDF struct
           onRefreshDashboard={refreshCrmData}
           onOpenTripInDrawer={(nextId) => setDrawerTripId(nextId)}
           onOpenEditModal={(tripObj) => setEditingTrip(tripObj)}
-          onOpenItineraryTab={() => setActiveTab("itinerary")}
+          onOpenItineraryTab={() => {
+            const activeDrawerTrip = crmTrips.find((t) => t.id === drawerTripId);
+            if (activeDrawerTrip) prefillClaudeFromTrip(activeDrawerTrip);
+            setActiveTab("itinerary");
+          }}
         />
       )}
 
