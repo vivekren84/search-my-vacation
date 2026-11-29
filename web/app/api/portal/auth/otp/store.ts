@@ -64,24 +64,15 @@ const initialAccounts: Record<string, AuthorizedStaffAccount> = {
     requiresPasswordChange: false,
     invitedAt: "2026-11-01",
   },
-  "tiger@searchmyvacation.com": {
-    fullName: "Tiger CTO",
-    role: "administrator",
-    email: "tiger@searchmyvacation.com",
-    phoneE164: "+919884012345",
-    password: "TemporaryDefaultPass#2026",
-    status: "Active",
-    requiresPasswordChange: false,
-    invitedAt: "2026-11-05",
-  },
 };
 
 export const AUTHORIZED_STAFF_ACCOUNTS: Record<string, AuthorizedStaffAccount> =
   (globalThis as any)._smvAuthorizedStaffAccounts || initialAccounts;
 
-// Cleanse any old persisted demo accounts across warm runtime instances
+// Cleanse any old persisted demo/legacy accounts across warm runtime instances
 delete AUTHORIZED_STAFF_ACCOUNTS["sri@searchmyvacation.com"];
 delete AUTHORIZED_STAFF_ACCOUNTS["keerthi@searchmyvacation.com"];
+delete AUTHORIZED_STAFF_ACCOUNTS["tiger@searchmyvacation.com"];
 
 (globalThis as any)._smvAuthorizedStaffAccounts = AUTHORIZED_STAFF_ACCOUNTS;
 

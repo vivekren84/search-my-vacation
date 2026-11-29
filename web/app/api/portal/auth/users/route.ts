@@ -14,9 +14,14 @@ export async function GET() {
 
   const userMap = new Map<string, any>();
 
-  // 1. Add in-memory authorized accounts first (Vivek, Tiger, and any warm invites)
+  // 1. Add in-memory authorized accounts first (Vivek and any warm invites)
   for (const u of Object.values(AUTHORIZED_STAFF_ACCOUNTS)) {
-    if (u.email === "sri@searchmyvacation.com" || u.email === "keerthi@searchmyvacation.com") continue;
+    if (
+      u.email === "sri@searchmyvacation.com" ||
+      u.email === "keerthi@searchmyvacation.com" ||
+      u.email === "tiger@searchmyvacation.com"
+    )
+      continue;
     userMap.set(u.email.toLowerCase(), {
       fullName: u.fullName,
       email: u.email,
@@ -31,7 +36,13 @@ export async function GET() {
 
   // 2. Overlay live Supabase database accounts
   for (const dbu of dbUsers) {
-    if (dbu.email === "sri@searchmyvacation.com" || dbu.email === "keerthi@searchmyvacation.com") continue;
+    if (
+      dbu.email === "sri@searchmyvacation.com" ||
+      dbu.email === "keerthi@searchmyvacation.com" ||
+      dbu.email === "tiger@searchmyvacation.com" ||
+      (dbu.fullName || "").trim().toLowerCase() === "tiger"
+    )
+      continue;
     userMap.set(dbu.email.toLowerCase(), dbu);
   }
 

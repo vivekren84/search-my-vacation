@@ -139,14 +139,6 @@ const DEFAULT_TEAM_MEMBERS: TeamMember[] = [
     status: "Active",
     invitedAt: "2026-11-01",
   },
-  {
-    fullName: "Tiger CTO",
-    email: "tiger@searchmyvacation.com",
-    phoneE164: "+91 98840 12345",
-    role: "administrator",
-    status: "Active",
-    invitedAt: "2026-11-05",
-  },
 ];
 
 const SAMPLE_CLAUDE_ITINERARY = `### 8-Day Kashmir Autumn Serenity Circuit (Client: Ananya Sharma)

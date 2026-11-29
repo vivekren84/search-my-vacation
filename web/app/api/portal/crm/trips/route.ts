@@ -89,7 +89,7 @@ export async function GET(request: Request) {
         headers,
         signal: AbortSignal.timeout(6000),
       }),
-      fetch(`${projectUrl}/rest/v1/workspace_users?select=user_id,display_name,role`, {
+      fetch(`${projectUrl}/rest/v1/workspace_users?deactivated_at=is.null&select=user_id,display_name,role`, {
         headers,
         signal: AbortSignal.timeout(6000),
       }),

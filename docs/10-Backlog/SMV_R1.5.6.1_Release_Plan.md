@@ -30,7 +30,8 @@
 | :--- | :--- | :--- | :--- |
 | **Milestone 1** | `feature/r1.5.6.1-m1-qa-accounts-tiger-purge` | **EPIC 4** (3 Pre-Prod-Only QA Accounts), **EPIC 5** (Purge Legacy `"Tiger"` + Active `staffOptions` Filter) | Planned |
 | **Milestone 2** | `feature/r1.5.6.1-m2-portal-bridge-extension` | **EPIC 1** (SMV Portal Handshake & Auto-Receive), **EPIC 2** (Cross-Browser MV3 Extension) | Planned |
-| **Milestone 3** | `feature/r1.5.6.1-m3-packaging-cross-browser-qa` | **EPIC 3** (Packaging, Setup Guide & Multi-Device / RBAC QA) | Planned |
+| **Milestone 3** | `feature/r1.5.6.1-m3-testimonials-automation` | **EPIC 6** (Automated Google Reviews & Feedback Form Testimonials + `super_admin` Moderation) | Planned |
+| **Milestone 4** | `feature/r1.5.6.1-m4-packaging-cross-browser-qa` | **EPIC 3** (Packaging, Setup Guide & Multi-Device / RBAC / Testimonials QA) | Planned |
 
 ---
 
@@ -95,9 +96,27 @@
 
 ---
 
+## EPIC 6: Automated Google Reviews & Feedback Form Testimonials (`super_admin` Moderation) *(Milestone 3)*
+
+### 6.1 Database Schema & Row-Level Security (`public.testimonials`)
+* Create `public.testimonials` (`id`, `external_id UNIQUE`, `source` in `'google_business' | 'google_form' | 'manual'`, `author_name`, `author_email`, `destination_or_trip`, `rating` 1–5, `review_text`, `published_text`, `status` in `'pending' | 'approved' | 'rejected'`, `reviewed_by`, `reviewed_at`, `created_at`) with index on `status`.
+* **RLS:** Public read (`anon`/`authenticated`) strictly for `status = 'approved'` (excluding `author_email`); full moderation (`SELECT`/`INSERT`/`UPDATE`/`DELETE`) restricted strictly to `role = 'super_admin'`. Other staff roles (`administrator`, `privilege_user`, `desk_user`) have zero access to the pending queue or approval actions.
+
+### 6.2 Automated Ingestion Connectors
+* **Google Feedback Form Webhook (`POST /api/webhooks/testimonials`):** Validated via `x-smv-webhook-secret`, upserting `external_id = response_id` (`ON CONFLICT DO NOTHING`) with `source = 'google_form'`, `published_text = review_text`, and `status = 'pending'`. Deliver ready-to-paste Google Apps Script in `docs/google-form-testimonials-script.js`.
+* **Google Business Profile Daily Sync:** Edge Function `sync-google-reviews` scheduled via `pg_cron` daily at `09:00 IST` (`03:30 UTC`), mapping `reviewId` → `external_id` and upserting with `status = 'pending'`.
+
+### 6.3 Super Admin Email Notification & Login Moderation Modal
+* **Email Trigger:** On `AFTER INSERT` where `NEW.status = 'pending'`, email `super_admin` with `[SMV Action Required] New Traveler Review from {author_name} ({rating}★)` and CTA linking to `/portal/dashboard?open_testimonials=1`.
+* **Auto-Pop-Up (`super_admin` Only):** On `/portal/dashboard`, if `pendingCount > 0` (or `?open_testimonials=1`), surface **Pending Traveler Reviews Modal** (plus top-bar `Reviews (X Pending)` pill for `super_admin` only) with editable `published_text`, `destination_or_trip` autocomplete, **`Approve & Publish`** (immediately live on public website), and **`Reject / Archive`**.
+
+---
+
 ## Release 1.5.6.1 Acceptance Criteria
 
 1. Pre-Prod Supabase (`pkfdunyeaqdvvklutgon`) has active `qa-desk`, `qa-privilege`, and `qa-admin` accounts that sign in via Password mode; Production (`jbsefolhlfkplawiuvlu`) has zero `qa-*` accounts.
 2. `"Tiger"` is completely purged from the codebase, Lead Owner dropdown (`+ New Journey`), and Supabase `workspace_users` / `auth.users` in both Pre-Prod and Production.
 3. Desktop Chrome, Edge, and Firefox: Clicking **Confirm & Launch Claude Project →** opens `claude.ai/project/...`, auto-pastes & submits the prompt, and auto-returns the completed output to SMV to generate & attach the branded PDF to the selected trip.
-4. Mobile (`375px`/`390px`) & extension-free browsers fall back gracefully to clipboard + **Paste Claude Output** with zero errors.
+4. Submitting a Google Feedback Form webhook or running Google Business sync inserts a deduplicated `pending` row in `testimonials`, emails `super_admin`, surfaces the moderation pop-up exclusively to `super_admin`, and publishes approved quotes live on the public site.
+5. Mobile (`375px`/`390px`) & extension-free browsers fall back gracefully to clipboard + **Paste Claude Output** with zero errors.
+6. Zero usage of the word *"luxury"* in any UI labels, email templates, extension UI, or seed text.
