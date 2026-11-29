@@ -110,3 +110,9 @@ Every milestone plan must explicitly delineate both customer and internal team e
    - Staff Portal Login (`/portal/login`) & authenticated Dashboard (`/portal/dashboard`) when portal/auth/shared layout is touched
 3. **Full Regression Suite:** Run existing release verification and regression suites across all device breakpoints to ensure zero regressions on prior milestone invariants (`BOUND-01`, Dusk Light / Dark Mode parity, brand asset consistency, and zero prohibited vocabulary).
 4. **Sign-Off:** No milestone or minor release may be promoted to `main` or production without documented pass evidence across all device classes.
+
+### 4.3 Pre-Prod-Only Automated QA Accounts (`pkfdunyeaqdvvklutgon`)
+To run Pre-Prod smoke, regression, and RBAC checks without manual OTP or credential prompts, use the 3 dedicated **Pre-Prod-only** accounts (never provisioned in Production):
+- `qa-desk@searchmyvacation.com` (`QA Desk` — `desk_user`)
+- `qa-privilege@searchmyvacation.com` (`QA Privilege` — `privilege_user`)
+- `qa-admin@searchmyvacation.com` (`QA Admin` — `administrator`)
