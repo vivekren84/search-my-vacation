@@ -3283,16 +3283,18 @@ COMMERCIAL & PRICING GOVERNANCE:
                   <span>🚀</span>
                   <span>{copiedPrompt ? "✓ Copied! Launching Pop-Up..." : "Launch Claude Project Pop-Up"}</span>
                 </button>
-                <button
-                  onClick={() => {
-                    setShowClaudeModal(true);
-                    setClaudeImportSuccess(null);
-                  }}
-                  className="rounded-xl border border-[#CBD5E1] dark:border-white/20 bg-black/5 dark:bg-white/5 px-3 py-1.5 text-xs font-semibold text-[#0F172A] dark:text-white hover:bg-black/10 dark:hover:bg-white/10 transition flex items-center gap-1.5"
-                >
-                  <span>⚙️</span>
-                  <span>Studio & Sync</span>
-                </button>
+                {isSuperAdmin && (
+                  <button
+                    onClick={() => {
+                      setShowClaudeModal(true);
+                      setClaudeImportSuccess(null);
+                    }}
+                    className="rounded-xl border border-[#CBD5E1] dark:border-white/20 bg-black/5 dark:bg-white/5 px-3 py-1.5 text-xs font-semibold text-[#0F172A] dark:text-white hover:bg-black/10 dark:hover:bg-white/10 transition flex items-center gap-1.5"
+                  >
+                    <span>⚙️</span>
+                    <span>Studio & Sync</span>
+                  </button>
+                )}
               </div>
             </div>
 
@@ -3320,43 +3322,6 @@ COMMERCIAL & PRICING GOVERNANCE:
                       Copy your client brief directly into your custom Claude project to generate 18-20 page proposal PDFs with Unsplash visuals at $0.00 added cost.
                     </p>
                   </div>
-                </div>
-
-                <div className="flex items-center gap-2 text-xs">
-                  <button
-                    onClick={openClaudeConfirmationModal}
-                    className="px-3.5 py-1.5 rounded-lg bg-[#F5951C] text-[#0F172A] font-bold text-xs uppercase tracking-wider hover:bg-[#e08515] transition flex items-center gap-1.5 shadow-sm"
-                  >
-                    <span>🚀</span>
-                    <span>
-                      {claudeBridgeActive
-                        ? "Auto-Run via Bridge Extension →"
-                        : copiedPrompt
-                        ? "✓ Copied! Launching..."
-                        : "Launch Claude Project Pop-Up"}
-                    </span>
-                  </button>
-                  <button
-                    onClick={() => {
-                      setShowClaudeModal(true);
-                      setClaudeImportSuccess(null);
-                      setClaudePdfError(null);
-                    }}
-                    className="px-3.5 py-1.5 rounded-lg border border-[#F5951C]/50 bg-[#F5951C]/10 text-[#0F172A] dark:text-[#F5951C] font-bold text-xs hover:bg-[#F5951C]/20 transition"
-                  >
-                    📋 Paste Claude Output
-                  </button>
-                  <button
-                    onClick={() => {
-                      setShowClaudeModal(true);
-                      setClaudeInputText(SAMPLE_CLAUDE_ITINERARY);
-                      setClaudeImportSuccess(null);
-                      setClaudePdfError(null);
-                    }}
-                    className="px-3 py-1.5 rounded-lg border border-[#CBD5E1] dark:border-white/20 text-[#0F172A] dark:text-white/80 hover:border-[#F5951C] hover:text-[#F5951C] dark:hover:text-white transition"
-                  >
-                    View Sample Output
-                  </button>
                 </div>
               </div>
 
