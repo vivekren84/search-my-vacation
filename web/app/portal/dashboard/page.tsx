@@ -315,6 +315,9 @@ export default function PortalDashboardPage() {
   const [claudeBridgeActive, setClaudeBridgeActive] = useState(false);
   const [claudeBridgeVersion, setClaudeBridgeVersion] = useState<string | null>(null);
   const [bridgeToast, setBridgeToast] = useState<string | null>(null);
+  const [itineraryRefreshSeq, setItineraryRefreshSeq] = useState(0);
+  const [lastPersistedItineraryId, setLastPersistedItineraryId] = useState<string | null>(null);
+  const [claudeSyncDayCount, setClaudeSyncDayCount] = useState<number | null>(null);
   const handleAutoPdfFromBridgeRef = useRef<
     (payload: { rawText: string; tripId?: string; tripCode?: string }) => void
   >(() => {});
@@ -1534,6 +1537,9 @@ COMMERCIAL & PRICING GOVERNANCE:
 
       setImportedClaudeForBuilder(effectiveRawText);
       setItineraryUpdatedFromClaude(true);
+      setClaudeSyncDayCount(data.dayCount || null);
+      setLastPersistedItineraryId(data.persistedItineraryId || null);
+      setItineraryRefreshSeq((n) => n + 1);
       setClaudeGeneratedPdf({
         fileName: data.fileName,
         pdfBase64: data.pdfBase64,
@@ -1544,7 +1550,7 @@ COMMERCIAL & PRICING GOVERNANCE:
           ? `Generated ${data.fileName} (${data.dayCount} days, ${data.unsplashCount} Unsplash visuals) and auto-attached to ${effectiveTripCode || "the trip"}'s Accepted Itinerary documents!`
           : `Generated ${data.fileName} (${data.dayCount} days, ${data.unsplashCount} Unsplash visuals). Select a Trip Code to auto-attach directly to a trip.`
       );
-      if (data.attachedDocument) {
+      if (data.attachedDocument || data.persistedItineraryId) {
         refreshCrmData();
       }
     } catch (err: any) {
@@ -3283,9 +3289,32 @@ COMMERCIAL & PRICING GOVERNANCE:
               </div>
 
               {itineraryUpdatedFromClaude && (
-                <div className="mt-4 p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-700 dark:text-emerald-300 text-xs flex items-center justify-between">
-                  <span>✓ 8-Day itinerary synchronized from Claude Project output. Pacing, properties & activities active.</span>
-                  <span className="text-[10px] font-mono opacity-80">Synced just now</span>
+                <div className="mt-4 p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-700 dark:text-emerald-300 text-xs flex flex-wrap items-center justify-between gap-2">
+                  <span>
+                    ✓ {claudeSyncDayCount ? `${claudeSyncDayCount}-Day` : "Bespoke"} itinerary synchronized from Claude Project output
+                    {claudeTripCode ? ` & attached to ${claudeTripCode}` : ""}. Pacing, properties &amp; activities active.
+                  </span>
+                  <div className="flex items-center gap-2">
+                    {claudeGeneratedPdf && (
+                      <a
+                        href={`data:application/pdf;base64,${claudeGeneratedPdf.pdfBase64}`}
+                        download={claudeGeneratedPdf.fileName}
+                        className="px-2.5 py-1 rounded-lg bg-[#F5951C] text-[#0F172A] font-bold text-[11px] hover:bg-[#e08515] transition"
+                      >
+                        📄 Download PDF ({claudeGeneratedPdf.fileName})
+                      </a>
+                    )}
+                    {claudeSelectedTripId && (
+                      <button
+                        type="button"
+                        onClick={() => setDrawerTripId(claudeSelectedTripId)}
+                        className="px-2.5 py-1 rounded-lg border border-emerald-500/40 text-emerald-700 dark:text-emerald-200 font-semibold text-[11px] hover:bg-emerald-500/15 transition"
+                      >
+                        📂 Open Trip &amp; Attachments
+                      </button>
+                    )}
+                    <span className="text-[10px] font-mono opacity-80">Synced just now</span>
+                  </div>
                 </div>
               )}
             </div>
@@ -3305,6 +3334,8 @@ COMMERCIAL & PRICING GOVERNANCE:
               }))}
               importedClaudeText={importedClaudeForBuilder}
               onClearImportedClaude={() => setImportedClaudeForBuilder(null)}
+              refreshSignal={itineraryRefreshSeq}
+              preferredItineraryId={lastPersistedItineraryId}
             />
           </div>
         )}
@@ -5112,6 +5143,7 @@ COMMERCIAL & PRICING GOVERNANCE:
           callerRole={session.role}
           onClose={() => setDrawerTripId(null)}
           onRefreshDashboard={refreshCrmData}
+          refreshSignal={itineraryRefreshSeq}
           onOpenTripInDrawer={(nextId) => setDrawerTripId(nextId)}
           onOpenEditModal={(tripObj) => setEditingTrip(tripObj)}
           onOpenItineraryTab={() => {

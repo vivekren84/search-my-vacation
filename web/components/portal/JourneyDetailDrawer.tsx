@@ -16,6 +16,7 @@ interface JourneyDetailDrawerProps {
   onOpenTripInDrawer: (tripId: string) => void;
   onOpenEditModal: (trip: any) => void;
   onOpenItineraryTab: () => void;
+  refreshSignal?: number;
 }
 
 type DrawerTab =
@@ -46,6 +47,7 @@ export function JourneyDetailDrawer({
   onOpenTripInDrawer,
   onOpenEditModal,
   onOpenItineraryTab,
+  refreshSignal,
 }: JourneyDetailDrawerProps) {
   const roleLower = callerRole.toLowerCase();
   const isSuperAdmin =
@@ -129,6 +131,12 @@ export function JourneyDetailDrawer({
   useEffect(() => {
     loadWorkspace();
   }, [loadWorkspace]);
+
+  useEffect(() => {
+    if (refreshSignal && refreshSignal > 0) {
+      void loadWorkspace();
+    }
+  }, [refreshSignal, loadWorkspace]);
 
   const trip = data?.trip;
   const customer = data?.customer;

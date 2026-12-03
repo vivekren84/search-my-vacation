@@ -75,6 +75,8 @@ interface ItineraryBuilderPanelProps {
   trips: Array<{ id: string; dealReferenceId: string; customerId: string; destination: string }>;
   importedClaudeText?: string | null;
   onClearImportedClaude?: () => void;
+  refreshSignal?: number;
+  preferredItineraryId?: string | null;
 }
 
 function calcSegmentTotals(seg: SegmentDraft) {
@@ -135,6 +137,8 @@ export function ItineraryBuilderPanel({
   trips,
   importedClaudeText,
   onClearImportedClaude,
+  refreshSignal,
+  preferredItineraryId,
 }: ItineraryBuilderPanelProps) {
   const [itineraries, setItineraries] = useState<PersistedItinerary[]>([]);
   const [loading, setLoading] = useState(true);
@@ -217,9 +221,18 @@ export function ItineraryBuilderPanel({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  useEffect(() => {
+    if (refreshSignal && refreshSignal > 0) {
+      setShowNewForm(false);
+      void loadItineraries(preferredItineraryId || undefined);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [refreshSignal, preferredItineraryId]);
+
   // Apply Claude Studio import into active editor or open new form
   useEffect(() => {
     if (!importedClaudeText) return;
+    if (refreshSignal && refreshSignal > 0) return;
     const parsedDays = parseClaudeDays(importedClaudeText);
     if (parsedDays.length > 0 && selectedId) {
       setEditDays(parsedDays);
@@ -227,7 +240,7 @@ export function ItineraryBuilderPanel({
     } else if (parsedDays.length > 0) {
       setShowNewForm(true);
     }
-  }, [importedClaudeText, selectedId]);
+  }, [importedClaudeText, selectedId, refreshSignal]);
 
   const selectedItinerary = itineraries.find((i) => i.id === selectedId) || null;
 

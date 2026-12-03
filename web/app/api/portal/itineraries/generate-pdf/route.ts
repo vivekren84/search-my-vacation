@@ -132,6 +132,104 @@ export async function POST(request: Request) {
       }
     }
 
+    // Persist a structured itinerary record so SAVED ITINERARIES & Trip Drawer reflect it immediately
+    let persistedItineraryId: string | null = null;
+    if (tripId) {
+      try {
+        const config = getSupabaseAdminConfig();
+        if (config) {
+          const headers = getAdminHeaders(config.secretKey, { Prefer: "return=representation" });
+          const tripMetaRes = await fetch(
+            `${config.projectUrl}/rest/v1/workspace_trips?id=eq.${encodeURIComponent(tripId)}&select=id,customer_id,destination,start_date,end_date`,
+            { headers, signal: AbortSignal.timeout(4000) }
+          );
+          if (tripMetaRes.ok) {
+            const [tripMeta] = await tripMetaRes.json();
+            if (tripMeta?.customer_id) {
+              const sanitizeText = (v: string) => v.replace(/\bluxury\b/gi, "premier").trim();
+              const itinTitle = sanitizeText(
+                parsed.title || `${destination || tripMeta.destination || "Bespoke"} Itinerary`
+              );
+              const itinSummary = sanitizeText(parsed.subtitle || parsed.route || parsed.duration || "");
+              const itinCreateRes = await fetch(`${config.projectUrl}/rest/v1/workspace_itineraries`, {
+                method: "POST",
+                headers,
+                body: JSON.stringify({
+                  client_id: tripMeta.customer_id,
+                  trip_id: tripId,
+                  title: itinTitle,
+                  circuit_summary: itinSummary || null,
+                  start_date: tripMeta.start_date || null,
+                  end_date: tripMeta.end_date || null,
+                  duration_days: Math.max(1, parsed.days.length),
+                  status: "proposed",
+                  current_version: "v1.0",
+                }),
+                signal: AbortSignal.timeout(5000),
+              });
+              if (itinCreateRes.ok) {
+                const [createdItin] = await itinCreateRes.json();
+                persistedItineraryId = createdItin?.id || null;
+                if (persistedItineraryId && Array.isArray(parsed.days)) {
+                  for (let i = 0; i < parsed.days.length; i++) {
+                    const d = parsed.days[i];
+                    const dayNotes = sanitizeText(
+                      [d.highlights, d.meals ? `Meals: ${d.meals}` : "", ...(d.bullets || []).slice(0, 3)]
+                        .filter(Boolean)
+                        .join(" | ")
+                    );
+                    const dayRes = await fetch(`${config.projectUrl}/rest/v1/workspace_itinerary_days`, {
+                      method: "POST",
+                      headers,
+                      body: JSON.stringify({
+                        itinerary_id: persistedItineraryId,
+                        day_number: Number(d.dayNumber || i + 1),
+                        title: sanitizeText(d.title || `Day ${i + 1}`),
+                        destination: sanitizeText(d.base || d.route || destination || tripMeta.destination || "Circuit"),
+                        notes: dayNotes || null,
+                      }),
+                      signal: AbortSignal.timeout(5000),
+                    });
+                    if (dayRes.ok) {
+                      const [createdDay] = await dayRes.json();
+                      const segDesc = sanitizeText(
+                        (d.schedule || [])
+                          .map((s) => `${s.time ? s.time + ": " : ""}${s.activity}`)
+                          .join("; ") ||
+                          d.highlights ||
+                          ""
+                      );
+                      await fetch(`${config.projectUrl}/rest/v1/workspace_itinerary_segments`, {
+                        method: "POST",
+                        headers,
+                        body: JSON.stringify({
+                          day_id: createdDay.id,
+                          itinerary_id: persistedItineraryId,
+                          order_index: 0,
+                          segment_type: d.hotel ? "hotel" : "activity",
+                          title: sanitizeText(d.hotel || d.title || "Curated Experience"),
+                          description: segDesc || null,
+                          net_cost: 0,
+                          markup_percent: 15,
+                          markup_amount: 0,
+                          tax_percent: 5,
+                          tax_amount: 0,
+                          selling_price: 0,
+                        }),
+                        signal: AbortSignal.timeout(5000),
+                      });
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      } catch {
+        // Non-blocking: PDF generation & trip attachment already succeeded
+      }
+    }
+
     return NextResponse.json({
       ok: true,
       fileName,
@@ -139,6 +237,7 @@ export async function POST(request: Request) {
       dayCount: parsed.days.length,
       unsplashCount,
       attachedDocument,
+      persistedItineraryId,
       pdfBase64: buffer.toString("base64"),
       message: attachedDocument
         ? `Generated ${fileName} (${unsplashCount} Unsplash visuals) and attached to trip ${parsed.tripCode || ""}!`
