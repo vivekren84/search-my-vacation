@@ -277,6 +277,7 @@
     let sawNewOrStreaming = false;
     let finished = false;
     let settledAt = 0;
+    let heartbeatTimer = null;
     const TIMEOUT = 6 * 60 * 1000;
     const STABLE_MS = 2800;
     const PDF_WAIT_GRACE_MS = 120000;
@@ -286,6 +287,7 @@
       finished = true;
       clearTimeout(activeTimeoutHandle);
       clearTimeout(activeStableTimer);
+      clearInterval(heartbeatTimer);
       if (activeObserver) activeObserver.disconnect();
       void extractAndSend(taskId);
     }
@@ -316,12 +318,17 @@
         if (!settledAt) settledAt = Date.now();
         // If no PDF is captured yet and text is an intro or advisor summary, keep polling up to 2 min
         if (!hasCapturedPdf && looksLikeAdvisorNoteOrIntro(currentText) && Date.now() - settledAt < PDF_WAIT_GRACE_MS) {
-          clearTimeout(activeStableTimer);
-          activeStableTimer = setTimeout(evaluate, 1500);
+          if (!activeStableTimer) {
+            activeStableTimer = setTimeout(() => {
+              activeStableTimer = null;
+              evaluate();
+            }, 1500);
+          }
           return;
         }
 
-        if (currentText !== lastText || hasCapturedPdf || !activeStableTimer) {
+        // Only reset stable timer when text actually changes (never starve on hasCapturedPdf === true)
+        if (currentText !== lastText || !activeStableTimer) {
           lastText = currentText;
           clearTimeout(activeStableTimer);
           activeStableTimer = setTimeout(complete, STABLE_MS);
@@ -335,6 +342,7 @@
 
     activeObserver = new MutationObserver(evaluate);
     activeObserver.observe(document.body, { childList: true, subtree: true, characterData: true });
+    heartbeatTimer = setInterval(evaluate, 2000);
     showFloatingButton(taskId);
   }
 
