@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SMV Claude Bridge</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: system-ui, -apple-system, sans-serif;
+      background: #0F172A;
+      color: #fff;
+      width: 280px;
+      padding: 16px;
+    }
+    .logo-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+    .logo-row span { font-size: 22px; }
+    .logo-row h1 { font-size: 14px; font-weight: 700; color: #F5951C; }
+    .status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 600;
+      margin-bottom: 12px;
+    }
+    .status-pill.active { background: rgba(16,185,129,0.15); border: 1px solid rgba(16,185,129,0.3); color: #34d399; }
+    .status-pill.inactive { background: rgba(245,149,28,0.1); border: 1px solid rgba(245,149,28,0.2); color: #F5951C; }
+    .info { font-size: 11px; color: #94a3b8; line-height: 1.5; }
+    .info a { color: #F5951C; text-decoration: none; }
+    .info a:hover { text-decoration: underline; }
+    hr { border: none; border-top: 1px solid rgba(255,255,255,0.08); margin: 12px 0; }
+    .label { font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em; color: #64748b; margin-bottom: 6px; }
+    .domain-list { font-size: 11px; color: #cbd5e1; }
+    .domain-list li { list-style: none; padding: 2px 0; }
+    .domain-list li::before { content: "✓ "; color: #34d399; }
+  </style>
+</head>
+<body>
+  <div class="logo-row">
+    <span>✈️</span>
+    <h1>SMV Claude Bridge</h1>
+  </div>
+
+  <div id="status-pill" class="status-pill inactive">
+    <span>⚪</span> <span id="status-text">Checking…</span>
+  </div>
+
+  <p class="info">
+    Automatically injects your SMV itinerary brief into Claude and returns
+    the output for one-click branded PDF generation.
+  </p>
+
+  <hr />
+
+  <p class="label">Active Domains</p>
+  <ul class="domain-list">
+    <li>www.searchmyvacation.com</li>
+    <li>search-my-vacation-preprod.vercel.app</li>
+    <li>localhost:3000 (dev)</li>
+    <li>claude.ai (bridge target)</li>
+  </ul>
+
+  <hr />
+  <p class="info">
+    v1.0.0 · <a href="https://www.searchmyvacation.com" target="_blank">Search My Vacation</a>
+  </p>
+
+  <script src="popup.js"></script>
+</body>
+</html>
