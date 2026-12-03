@@ -10,10 +10,9 @@ export interface TestimonialRecord {
   author_name: string;
   author_email?: string | null;
   rating: number;
-  raw_text: string;
+  review_text: string;
   published_text: string;
   destination_or_trip?: string | null;
-  trip_date?: string | null;
   status: "pending" | "approved" | "rejected";
   reviewed_at?: string | null;
   created_at: string;
@@ -101,7 +100,7 @@ export function PendingTestimonialsModal({
         const nextTexts: Record<string, string> = {};
         const nextDests: Record<string, string> = {};
         for (const row of rows) {
-          nextTexts[row.id] = row.published_text || row.raw_text || "";
+          nextTexts[row.id] = row.published_text || row.review_text || "";
           nextDests[row.id] = row.destination_or_trip || "";
         }
         setDraftTexts(nextTexts);

@@ -26,7 +26,7 @@ export async function GET(request: Request) {
 
   try {
     const res = await fetch(
-      `${projectUrl}/rest/v1/public_testimonials?select=id,source,author_name,rating,published_text,destination_or_trip,trip_date,reviewed_at,created_at&order=reviewed_at.desc.nullslast,created_at.desc&limit=${limit}`,
+      `${projectUrl}/rest/v1/public_testimonials?select=id,source,author_name,rating,published_text,destination_or_trip,reviewed_at,created_at&order=reviewed_at.desc.nullslast,created_at.desc&limit=${limit}`,
       {
         headers: {
           apikey: apiKey,

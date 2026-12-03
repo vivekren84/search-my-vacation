@@ -9,7 +9,6 @@ export interface PublicTestimonial {
   rating: number;
   published_text: string;
   destination_or_trip?: string | null;
-  trip_date?: string | null;
   reviewed_at?: string | null;
   created_at: string;
 }
