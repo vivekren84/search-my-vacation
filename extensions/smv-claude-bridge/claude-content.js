@@ -3,10 +3,10 @@
  * Runs on: https://claude.ai/*
  * R1.5.6.1 M2 — EPIC 2
  *
- * Ensures new chats launch inside the "Itinerary Generating Template" project,
- * injects the brief into ProseMirror, submits it, waits for tool/PDF generation
- * to complete, extracts the generated PDF binary (if present) and assistant/
- * artifact text, and relays CLAUDE_OUTPUT_READY back to SMV.
+ * 1. Ensures new chats ALWAYS start inside "Itinerary Generating Template" project.
+ * 2. Captures generated PDFs via MAIN-world hook (URL.createObjectURL / fetch)
+ *    as well as DOM links, embedded frames, or triggering the file card download.
+ * 3. Never turns Claude's internal advisor cost/note summary into a fake client PDF.
  */
 
 (function () {
@@ -22,35 +22,65 @@
   let activeObserver = null;
   let activeTimeoutHandle = null;
   let activeStableTimer = null;
+  let latestCapturedPdf = null; // { pdfBase64, pdfFileName, capturedAt }
+
+  // ── 0. Listen for PDF blobs captured by claude-main-hook.js ──────────────
+  window.addEventListener("message", (event) => {
+    if (event.source !== window || !event.data || typeof event.data !== "object") return;
+    if (event.data.type === "SMV_CLAUDE_PDF_CAPTURED" && event.data.pdfBase64) {
+      latestCapturedPdf = {
+        pdfBase64: event.data.pdfBase64,
+        pdfFileName: event.data.pdfFileName || "SMV_Claude_Itinerary.pdf",
+        capturedAt: Date.now(),
+      };
+    }
+  });
 
   // ── 1. Listen for INJECT_PROMPT from background ───────────────────────────
   chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
     if (!msg || msg.type !== "INJECT_PROMPT") return;
     currentTaskId = msg.taskId;
+    latestCapturedPdf = null;
     void handleInjectPrompt(msg.prompt, msg.taskId);
     sendResponse({ ok: true });
     return true;
   });
 
   // ── 2. Ensure we're inside "Itinerary Generating Template" project ────────
-  function findTemplateProjectLink() {
-    const projectLinks = Array.from(document.querySelectorAll('a[href*="/project/"]'));
-    for (const a of projectLinks) {
+  function findTemplateProjectElement() {
+    // Priority 1: <a href*="/project/..."> links anywhere (sidebar or /projects grid)
+    const links = Array.from(document.querySelectorAll('a[href*="/project/"]'));
+    for (const a of links) {
       const label = (a.textContent || a.getAttribute("aria-label") || "").trim();
       if (TARGET_PROJECT_REGEX.test(label) && a.href) {
-        return a.href;
+        return { kind: "link", url: a.href, el: a };
+      }
+    }
+
+    // Priority 2: Clickable project cards on /projects or sidebar (div[role="button"], button, a)
+    const clickables = Array.from(
+      document.querySelectorAll('main a, main [role="button"], main button, nav [role="button"], [data-testid*="project"]')
+    );
+    for (const el of clickables) {
+      const label = (el.textContent || el.getAttribute("aria-label") || "").trim();
+      if (TARGET_PROJECT_REGEX.test(label)) {
+        const anchor = el.closest("a") || el.querySelector("a[href*='/project/']");
+        if (anchor?.href) {
+          return { kind: "link", url: anchor.href, el: anchor };
+        }
+        return { kind: "click", url: null, el };
       }
     }
     return null;
   }
 
-  async function waitForTemplateProjectLink(timeoutMs = 4500) {
-    const immediate = findTemplateProjectLink();
+  async function waitForTemplateProjectElement(timeoutMs = 5000) {
+    const immediate = findTemplateProjectElement();
     if (immediate) return immediate;
 
     return new Promise((resolve) => {
       const obs = new MutationObserver(() => {
-        const found = findTemplateProjectLink();
+        const found = findTemplateProjectElement();
         if (found) {
           obs.disconnect();
           resolve(found);
@@ -59,8 +89,23 @@
       obs.observe(document.body, { childList: true, subtree: true });
       setTimeout(() => {
         obs.disconnect();
-        resolve(findTemplateProjectLink());
+        resolve(findTemplateProjectElement());
       }, timeoutMs);
+    });
+  }
+
+  function waitForProjectUrl(timeoutMs = 5000) {
+    return new Promise((resolve) => {
+      const start = Date.now();
+      const iv = setInterval(() => {
+        if (/^\/project\/[^/]+/.test(window.location.pathname || "")) {
+          clearInterval(iv);
+          resolve(window.location.href);
+        } else if (Date.now() - start >= timeoutMs) {
+          clearInterval(iv);
+          resolve(null);
+        }
+      }, 200);
     });
   }
 
@@ -69,16 +114,28 @@
     const inProjectLanding = /^\/project\/[^/]+/.test(path);
 
     if (!inProjectLanding) {
-      const foundProjectUrl = await waitForTemplateProjectLink(path === "/projects" ? 5000 : 1800);
-      if (foundProjectUrl) {
-        chrome.runtime.sendMessage({ type: "SAVE_PROJECT_URL", projectUrl: foundProjectUrl });
-        chrome.runtime.sendMessage({
-          type: "NAVIGATE_AND_RESUME_TASK",
-          url: foundProjectUrl,
-          taskId,
-        });
-        return;
+      const target = await waitForTemplateProjectElement(path === "/projects" ? 6000 : 2500);
+      if (target) {
+        if (target.kind === "link" && target.url) {
+          chrome.runtime.sendMessage({ type: "SAVE_PROJECT_URL", projectUrl: target.url });
+          chrome.runtime.sendMessage({
+            type: "NAVIGATE_AND_RESUME_TASK",
+            url: target.url,
+            taskId,
+          });
+          return;
+        }
+        if (target.kind === "click" && target.el) {
+          target.el.click();
+          const newProjectUrl = await waitForProjectUrl(5000);
+          if (newProjectUrl) {
+            chrome.runtime.sendMessage({ type: "SAVE_PROJECT_URL", projectUrl: newProjectUrl });
+            setTimeout(() => injectPromptWhenReady(prompt, taskId), 900);
+            return;
+          }
+        }
       }
+
       if (path !== "/projects") {
         chrome.runtime.sendMessage({
           type: "NAVIGATE_AND_RESUME_TASK",
@@ -87,15 +144,48 @@
         });
         return;
       }
-    } else {
-      // Save current project URL if its title matches "Itinerary Generating Template"
-      const heading = document.body?.innerText?.slice(0, 1200) || "";
-      if (TARGET_PROJECT_REGEX.test(heading)) {
-        chrome.runtime.sendMessage({ type: "SAVE_PROJECT_URL", projectUrl: window.location.href });
-      }
+
+      // On /projects and still not found — warn instead of running outside the project
+      showBannerNotice(
+        "⚠️ Could not find 'Itinerary Generating Template' automatically. Please open your project once — Bridge will remember it.",
+        true
+      );
+      return;
+    }
+
+    // Inside /project/<id> — verify & save this project URL if it matches
+    const heading = document.body?.innerText?.slice(0, 1500) || "";
+    if (TARGET_PROJECT_REGEX.test(heading)) {
+      chrome.runtime.sendMessage({ type: "SAVE_PROJECT_URL", projectUrl: window.location.href });
     }
 
     injectPromptWhenReady(prompt, taskId);
+  }
+
+  function showBannerNotice(text, isWarning = false) {
+    const existing = document.getElementById("smv-bridge-notice");
+    if (existing) existing.remove();
+    const banner = document.createElement("div");
+    banner.id = "smv-bridge-notice";
+    banner.textContent = text;
+    Object.assign(banner.style, {
+      position: "fixed",
+      top: "16px",
+      right: "16px",
+      zIndex: "999999",
+      padding: "10px 16px",
+      borderRadius: "10px",
+      background: isWarning ? "#7F1D1D" : "#0F172A",
+      color: "#FFFFFF",
+      border: `1px solid ${isWarning ? "#F87171" : "#F5951C"}`,
+      fontSize: "12px",
+      fontWeight: "600",
+      fontFamily: "system-ui, sans-serif",
+      boxShadow: "0 4px 20px rgba(0,0,0,0.35)",
+      maxWidth: "380px",
+    });
+    document.body.appendChild(banner);
+    setTimeout(() => banner.remove(), 8000);
   }
 
   function injectPromptWhenReady(prompt, taskId) {
@@ -163,6 +253,19 @@
   }
 
   // ── 3. Wait for streaming + PDF/artifact generation to finish ────────────
+  function looksLikeAdvisorNoteOrIntro(text) {
+    if (!text) return true;
+    const t = text.trim();
+    if (t.length < 400) return true;
+    if (
+      /I've built the itinerary PDF|Net DMC cost|SMV margin|The 2026 cards in your folder|Reading those now/i.test(t) &&
+      !/\bDay\s*0?1\b[\s\S]{80,}\bDay\s*0?2\b/i.test(t)
+    ) {
+      return true;
+    }
+    return false;
+  }
+
   function waitForStreamingComplete(taskId, baselineText, baselineCount, baselinePdfCount) {
     if (activeObserver) activeObserver.disconnect();
     clearTimeout(activeTimeoutHandle);
@@ -172,9 +275,9 @@
     let sawNewOrStreaming = false;
     let finished = false;
     let settledAt = 0;
-    const TIMEOUT = 6 * 60 * 1000; // 6 minutes max
-    const STABLE_MS = 2500;
-    const SHORT_INTRO_PDF_GRACE_MS = 120000; // Wait up to 2 min for ReportLab PDF creation
+    const TIMEOUT = 6 * 60 * 1000;
+    const STABLE_MS = 2800;
+    const PDF_WAIT_GRACE_MS = 120000;
 
     function complete() {
       if (finished) return;
@@ -199,26 +302,24 @@
       const currentText = extractAssistantText();
       const currentCount = countAssistantNodes();
       const pdfCount = countPdfCandidates();
-      const hasNewPdf = pdfCount > baselinePdfCount;
+      const hasCapturedPdf = Boolean(latestCapturedPdf || pdfCount > baselinePdfCount);
 
-      if (isBusy || currentCount > baselineCount || hasNewPdf || (currentText && currentText !== baselineText)) {
+      if (isBusy || currentCount > baselineCount || hasCapturedPdf || (currentText && currentText !== baselineText)) {
         sawNewOrStreaming = true;
       }
 
       if (!sawNewOrStreaming) return;
 
-      if (!isBusy && (currentText || hasNewPdf)) {
+      if (!isBusy && (currentText || hasCapturedPdf)) {
         if (!settledAt) settledAt = Date.now();
-        // If Claude only printed a short intro ("I'll build...") without a PDF yet,
-        // wait up to 2 minutes for the downloadable PDF card to mount.
-        const looksLikeShortIntro = currentText.length < 500 && !hasNewPdf;
-        if (looksLikeShortIntro && Date.now() - settledAt < SHORT_INTRO_PDF_GRACE_MS) {
+        // If no PDF is captured yet and text is an intro or advisor summary, keep polling up to 2 min
+        if (!hasCapturedPdf && looksLikeAdvisorNoteOrIntro(currentText) && Date.now() - settledAt < PDF_WAIT_GRACE_MS) {
           clearTimeout(activeStableTimer);
           activeStableTimer = setTimeout(evaluate, 1500);
           return;
         }
 
-        if (currentText !== lastText || hasNewPdf || !activeStableTimer) {
+        if (currentText !== lastText || hasCapturedPdf || !activeStableTimer) {
           lastText = currentText;
           clearTimeout(activeStableTimer);
           activeStableTimer = setTimeout(complete, STABLE_MS);
@@ -282,7 +383,6 @@
       urls.push({ url, name: name || "" });
     }
 
-    // 1. All <a> tags whose href, download, text, aria-label or title points to a PDF or Claude file endpoint
     const anchors = Array.from(document.querySelectorAll("a[href]")).reverse();
     for (const a of anchors) {
       const href = a.href || "";
@@ -301,7 +401,6 @@
       }
     }
 
-    // 2. Embedded PDF viewers (iframe / embed / object)
     const frames = Array.from(
       document.querySelectorAll(
         'iframe[src^="blob:"], iframe[src*=".pdf" i], embed[type="application/pdf"], object[type="application/pdf"]'
@@ -313,15 +412,11 @@
       addCandidate(src, title);
     }
 
-    // 3. Same-origin Claude API file/download resource entries observed by browser
     if (typeof performance !== "undefined" && performance.getEntriesByType) {
       const resEntries = performance.getEntriesByType("resource").slice().reverse();
       for (const entry of resEntries) {
         const u = entry.name || "";
-        if (
-          u.startsWith("https://claude.ai/api/") &&
-          /download-file|\/files\/|\.pdf/i.test(u)
-        ) {
+        if (u.startsWith("https://claude.ai/api/") && /download-file|\/files\/|\.pdf/i.test(u)) {
           addCandidate(u, "");
         }
       }
@@ -344,14 +439,55 @@
     return btoa(binary);
   }
 
-  async function tryFetchGeneratedPdf() {
+  async function triggerDownloadButtonCapture() {
+    // Look for a Download button or .pdf file chip in the UI and click it so claude-main-hook.js captures the Blob
+    const btnCandidates = Array.from(
+      document.querySelectorAll('button, [role="button"]')
+    ).reverse();
+    for (const btn of btnCandidates) {
+      const text = (btn.textContent || "").trim();
+      const aria = (btn.getAttribute("aria-label") || "").trim();
+      const testId = (btn.getAttribute("data-testid") || "").trim();
+      if (
+        /download/i.test(aria) ||
+        /download/i.test(testId) ||
+        (/\.pdf\b/i.test(text) && text.length < 140)
+      ) {
+        const prevTime = latestCapturedPdf?.capturedAt || 0;
+        btn.click();
+        // Wait up to 3 seconds for claude-main-hook.js to receive the PDF Blob
+        for (let i = 0; i < 15; i++) {
+          await new Promise((r) => setTimeout(r, 200));
+          if (latestCapturedPdf && latestCapturedPdf.capturedAt > prevTime) {
+            return {
+              pdfBase64: latestCapturedPdf.pdfBase64,
+              pdfFileName: latestCapturedPdf.pdfFileName,
+            };
+          }
+        }
+        break;
+      }
+    }
+    return null;
+  }
+
+  async function tryFetchGeneratedPdf(allowButtonTrigger = true) {
+    // 1. Check already-captured Blob from MAIN-world hook
+    if (latestCapturedPdf?.pdfBase64) {
+      return {
+        pdfBase64: latestCapturedPdf.pdfBase64,
+        pdfFileName: latestCapturedPdf.pdfFileName,
+      };
+    }
+
+    // 2. Try direct URL / performance resource entries
     const candidates = collectPdfUrls();
     for (const cand of candidates) {
       try {
         const res = await fetch(cand.url, { credentials: "include" });
         if (!res.ok) continue;
         const buf = await res.arrayBuffer();
-        if (buf.byteLength < 100 || buf.byteLength > 4_000_000) continue;
+        if (buf.byteLength < 100 || buf.byteLength > 10_000_000) continue;
 
         const header = new Uint8Array(buf.slice(0, 4));
         const isPdf = header[0] === 0x25 && header[1] === 0x50 && header[2] === 0x44 && header[3] === 0x46;
@@ -371,19 +507,27 @@
           pdfBase64: arrayBufferToBase64(buf),
           pdfFileName: fileName,
         };
-      } catch {
-        // Try next candidate
-      }
+      } catch {}
+    }
+
+    // 3. Trigger download button once if allowed so claude-main-hook.js intercepts the Blob
+    if (allowButtonTrigger) {
+      return await triggerDownloadButtonCapture();
     }
     return null;
   }
 
   async function extractAndSend(taskId) {
     const rawText = extractAssistantText();
-    const pdfPayload = await tryFetchGeneratedPdf();
+    const pdfPayload = await tryFetchGeneratedPdf(true);
 
-    if (!rawText && !pdfPayload) {
-      console.warn("[SMV Bridge] Could not extract assistant output or PDF.");
+    // Guardrail: never convert Claude's internal advisor cost/note summary into a fake client PDF
+    if (!pdfPayload && looksLikeAdvisorNoteOrIntro(rawText)) {
+      showBannerNotice(
+        "⚠️ Claude finished with a summary note — click the PDF download in Claude, then click 'Send Latest Output to SMV' below.",
+        true
+      );
+      showFloatingButton(taskId);
       return;
     }
 
@@ -434,10 +578,11 @@
     });
 
     floatingBtn.addEventListener("click", async () => {
-      floatingBtn.innerHTML = `<span>⏳ Reading Claude PDF & syncing to SMV…</span>`;
+      floatingBtn.innerHTML = `<span>⏳ Capturing Claude PDF & syncing to SMV…</span>`;
       const rawText = extractAssistantText();
-      const pdfPayload = await tryFetchGeneratedPdf();
-      if (pdfPayload || rawText.length >= 250) {
+      const pdfPayload = await tryFetchGeneratedPdf(true);
+
+      if (pdfPayload || !looksLikeAdvisorNoteOrIntro(rawText)) {
         chrome.runtime.sendMessage({
           type: "CLAUDE_OUTPUT_READY",
           taskId: currentTaskId || taskId,
@@ -450,7 +595,7 @@
           ? `<span>✅ Synced Claude PDF (${pdfPayload.pdfFileName}) to SMV!</span>`
           : `<span>✅ Sent itinerary text! Generating PDF in SMV…</span>`;
       } else {
-        floatingBtn.innerHTML = `<span>⚠️ Claude PDF not ready yet — wait for file link & retry</span>`;
+        floatingBtn.innerHTML = `<span>⚠️ Click Claude's PDF download first, then click here</span>`;
       }
       setTimeout(() => {
         if (floatingBtn) {

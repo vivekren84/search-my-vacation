@@ -777,18 +777,31 @@ export async function generateBrandedProposalPdf(
       });
       hy += 24;
       parsed.hotels.forEach((h, i) => {
-        if (i % 2 === 1) {
-          drawTranslucentBox(margin, hy, contentWidth, 26, LIGHT_BG, 0.45);
-        }
-        doc.strokeColor("#E2E8F0").lineWidth(0.5).moveTo(margin, hy + 26).lineTo(pageWidth - margin, hy + 26).stroke();
         const vals = [h.location, h.nights || "-", h.hotelName || "3* Deluxe / 4* Curated", `${h.roomCategory} (${h.meals})`];
+        let maxCellH = 18;
+        vals.forEach((v, cIdx) => {
+          const ch = doc.font("Helvetica").fontSize(8.5).heightOfString(stripUnsupportedUnicode(v), {
+            width: hCols[cIdx] - 10,
+          });
+          if (ch > maxCellH) maxCellH = ch;
+        });
+        const rowH = Math.max(26, maxCellH + 12);
+        if (hy + rowH > pageHeight - 70) {
+          doc.addPage();
+          drawInnerHeader();
+          hy = 82;
+        }
+        if (i % 2 === 1) {
+          drawTranslucentBox(margin, hy, contentWidth, rowH, LIGHT_BG, 0.45);
+        }
+        doc.strokeColor("#E2E8F0").lineWidth(0.5).moveTo(margin, hy + rowH).lineTo(pageWidth - margin, hy + rowH).stroke();
         vals.forEach((v, cIdx) => {
           const x = margin + hCols.slice(0, cIdx).reduce((a, b) => a + b, 0) + 8;
           doc.fillColor(INK).font("Helvetica").fontSize(8.5).text(stripUnsupportedUnicode(v), x, hy + 7, {
             width: hCols[cIdx] - 10,
           });
         });
-        hy += 26;
+        hy += rowH;
       });
       hy += 20;
     }

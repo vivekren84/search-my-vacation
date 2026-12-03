@@ -25,6 +25,12 @@
     },
     {
       "matches": ["https://claude.ai/*"],
+      "js": ["claude-main-hook.js"],
+      "run_at": "document_start",
+      "world": "MAIN"
+    },
+    {
+      "matches": ["https://claude.ai/*"],
       "js": ["claude-content.js"],
       "run_at": "document_idle"
     }
