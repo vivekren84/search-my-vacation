@@ -350,8 +350,24 @@
     }
 
     activeEvaluateFn = evaluate;
-    activeObserver = new MutationObserver(evaluate);
-    activeObserver.observe(document.body, { childList: true, subtree: true, characterData: true });
+    let evalScheduled = false;
+    activeObserver = new MutationObserver((mutations) => {
+      // Ignore our own floating-button text updates to prevent MutationObserver recursion
+      if (
+        floatingBtn &&
+        mutations.every((m) => m.target === floatingBtn || floatingBtn.contains(m.target))
+      ) {
+        return;
+      }
+      if (!evalScheduled) {
+        evalScheduled = true;
+        setTimeout(() => {
+          evalScheduled = false;
+          evaluate();
+        }, 250);
+      }
+    });
+    activeObserver.observe(document.body, { childList: true, subtree: true });
     heartbeatTimer = setInterval(evaluate, 2000);
     showFloatingButton(taskId);
     setFloatingButtonLabel("🤖 Bridge watching Claude…");
@@ -644,21 +660,21 @@
     }, 5000);
   }
 
+  let lastBtnLabel = "";
   function setFloatingButtonLabel(text) {
-    if (!floatingBtn) return;
-    floatingBtn.innerHTML = `<span style="font-weight:700;font-size:12px;letter-spacing:0.03em">${text}</span>`;
+    if (!floatingBtn || lastBtnLabel === text) return;
+    lastBtnLabel = text;
+    floatingBtn.textContent = text;
   }
 
   // ── 5. Floating "Send Latest Output to SMV & Attach PDF →" button ────────
   function showFloatingButton(taskId) {
     if (floatingBtn) floatingBtn.remove();
+    lastBtnLabel = "";
 
     floatingBtn = document.createElement("button");
     floatingBtn.id = "smv-bridge-send-btn";
-    floatingBtn.innerHTML = `
-      <span style="font-size:16px">✈️</span>
-      <span style="font-weight:700;font-size:12px;letter-spacing:0.04em">Send Latest Output to SMV & Attach PDF →</span>
-    `;
+    floatingBtn.textContent = "✈️ Send Latest Output to SMV & Attach PDF →";
     Object.assign(floatingBtn.style, {
       position: "fixed",
       bottom: "24px",
@@ -675,6 +691,9 @@
       cursor: "pointer",
       boxShadow: "0 4px 24px rgba(245,149,28,0.4)",
       fontFamily: "system-ui, sans-serif",
+      fontWeight: "700",
+      fontSize: "12px",
+      letterSpacing: "0.03em",
     });
 
     floatingBtn.addEventListener("click", async () => {
