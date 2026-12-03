@@ -3,6 +3,15 @@
 import { useEffect, useMemo, useState } from "react";
 import { StaffOption } from "./EditTripModal";
 import { DestinationAutocomplete } from "./DestinationAutocomplete";
+import { SmartDatePicker } from "./SmartDatePicker";
+import {
+  addDaysToIso,
+  computeNextPaxForTravelType,
+  diffDaysIso,
+  formatDurationFromNights,
+  getTodayIsoIST,
+  parseNightsFromDuration,
+} from "@/lib/portal/tripFormSync";
 
 export interface CustomerLookupOption {
   id: string;
@@ -71,10 +80,40 @@ export function NewJourneyModal({
   const [travelYear, setTravelYear] = useState(String(new Date().getFullYear()));
   const [travelMonth, setTravelMonth] = useState("");
   const [nights, setNights] = useState("5");
-  const [durationLabel, setDurationLabel] = useState("");
+  const [durationLabel, setDurationLabel] = useState("5N/6D");
   const [travelPartyType, setTravelPartyType] = useState("Family");
   const [paxAdults, setPaxAdults] = useState("2");
   const [paxChildren, setPaxChildren] = useState("0");
+
+  const isSolo = travelPartyType === "Solo";
+
+  function handleTravelPartyChange(nextType: string) {
+    const nextPax = computeNextPaxForTravelType({
+      nextType,
+      prevType: travelPartyType,
+      currentAdults: Number(paxAdults || 0),
+      currentChildren: Number(paxChildren || 0),
+    });
+    setTravelPartyType(nextType);
+    setPaxAdults(String(nextPax.adults));
+    setPaxChildren(String(nextPax.children));
+  }
+
+  function handleNightsChange(rawValue: string) {
+    setNights(rawValue);
+    const parsed = parseInt(rawValue, 10);
+    if (Number.isFinite(parsed) && parsed >= 1) {
+      setDurationLabel(formatDurationFromNights(parsed));
+    }
+  }
+
+  function handleDurationLabelChange(rawLabel: string) {
+    setDurationLabel(rawLabel);
+    const parsedNights = parseNightsFromDuration(rawLabel);
+    if (parsedNights !== null) {
+      setNights(String(parsedNights));
+    }
+  }
   const [leadSource, setLeadSource] = useState("Referral");
   const [leadOwnerId, setLeadOwnerId] = useState(defaultLeadOwnerId || "");
   const [notes, setNotes] = useState("");
@@ -96,8 +135,13 @@ export function NewJourneyModal({
   }, [customers, customerSearch]);
 
   function handleDateChange(nextStart: string, nextEnd: string) {
+    let resolvedEnd = nextEnd;
+    if (nextStart && resolvedEnd && resolvedEnd < nextStart) {
+      const n = parseInt(nights, 10);
+      resolvedEnd = Number.isFinite(n) && n >= 1 ? addDaysToIso(nextStart, n) : "";
+    }
     setStartDate(nextStart);
-    setEndDate(nextEnd);
+    setEndDate(resolvedEnd);
     if (nextStart) {
       setTravelYear(nextStart.slice(0, 4));
       const monthNames = [
@@ -107,13 +151,11 @@ export function NewJourneyModal({
       const mIdx = Number(nextStart.slice(5, 7)) - 1;
       if (mIdx >= 0 && mIdx < 12) setTravelMonth(monthNames[mIdx]);
     }
-    if (nextStart && nextEnd) {
-      const d1 = new Date(nextStart);
-      const d2 = new Date(nextEnd);
-      const diffDays = Math.round((d2.getTime() - d1.getTime()) / (1000 * 60 * 60 * 24));
-      if (diffDays > 0) {
+    if (nextStart && resolvedEnd) {
+      const diffDays = diffDaysIso(nextStart, resolvedEnd);
+      if (diffDays >= 1) {
         setNights(String(diffDays));
-        setDurationLabel(`${diffDays}N/${diffDays + 1}D`);
+        setDurationLabel(formatDurationFromNights(diffDays));
       }
     }
   }
@@ -422,29 +464,30 @@ export function NewJourneyModal({
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                 <div>
                   <span className="text-[10px] text-[#64748B] dark:text-zinc-500">Start Date</span>
-                  <input
-                    type="date"
+                  <SmartDatePicker
+                    ariaLabel="Start Date"
                     value={startDate}
-                    onChange={(e) => handleDateChange(e.target.value, endDate)}
-                    className="w-full rounded-xl border border-[#CBD5E1] dark:border-white/15 bg-[#F8FAFC] dark:bg-[#09090B] px-3 py-2 text-[#0F172A] dark:text-white"
+                    minDate={getTodayIsoIST()}
+                    onChange={(nextStart) => handleDateChange(nextStart, endDate)}
                   />
                 </div>
                 <div>
                   <span className="text-[10px] text-[#64748B] dark:text-zinc-500">End Date</span>
-                  <input
-                    type="date"
+                  <SmartDatePicker
+                    ariaLabel="End Date"
                     value={endDate}
-                    onChange={(e) => handleDateChange(startDate, e.target.value)}
-                    className="w-full rounded-xl border border-[#CBD5E1] dark:border-white/15 bg-[#F8FAFC] dark:bg-[#09090B] px-3 py-2 text-[#0F172A] dark:text-white"
+                    minDate={startDate || getTodayIsoIST()}
+                    syncMonthFrom={startDate}
+                    onChange={(nextEnd) => handleDateChange(startDate, nextEnd)}
                   />
                 </div>
                 <div>
                   <span className="text-[10px] text-[#64748B] dark:text-zinc-500">Nights</span>
                   <input
                     type="number"
-                    min={0}
+                    min={1}
                     value={nights}
-                    onChange={(e) => setNights(e.target.value)}
+                    onChange={(e) => handleNightsChange(e.target.value)}
                     className="w-full rounded-xl border border-[#CBD5E1] dark:border-white/15 bg-[#F8FAFC] dark:bg-[#09090B] px-3 py-2 text-[#0F172A] dark:text-white"
                   />
                 </div>
@@ -452,9 +495,9 @@ export function NewJourneyModal({
                   <span className="text-[10px] text-[#64748B] dark:text-zinc-500">Duration Label</span>
                   <input
                     type="text"
-                    placeholder="6N/7D"
+                    placeholder="5N/6D"
                     value={durationLabel}
-                    onChange={(e) => setDurationLabel(e.target.value)}
+                    onChange={(e) => handleDurationLabelChange(e.target.value)}
                     className="w-full rounded-xl border border-[#CBD5E1] dark:border-white/15 bg-[#F8FAFC] dark:bg-[#09090B] px-3 py-2 text-[#0F172A] dark:text-white"
                   />
                 </div>
@@ -480,7 +523,7 @@ export function NewJourneyModal({
                   min={1}
                   placeholder="Nights"
                   value={nights}
-                  onChange={(e) => setNights(e.target.value)}
+                  onChange={(e) => handleNightsChange(e.target.value)}
                   className="rounded-xl border border-[#CBD5E1] dark:border-white/15 bg-[#F8FAFC] dark:bg-[#09090B] px-3 py-2 text-[#0F172A] dark:text-white"
                 />
               </div>
@@ -495,10 +538,11 @@ export function NewJourneyModal({
               </label>
               <select
                 value={travelPartyType}
-                onChange={(e) => setTravelPartyType(e.target.value)}
+                onChange={(e) => handleTravelPartyChange(e.target.value)}
                 className="w-full rounded-xl border border-[#CBD5E1] dark:border-white/15 bg-[#F8FAFC] dark:bg-[#09090B] px-2.5 py-2 text-[#0F172A] dark:text-white"
               >
                 <option value="Family">Family</option>
+                <option value="Couple">Couple</option>
                 <option value="Solo">Solo</option>
                 <option value="Group">Group</option>
                 <option value="Corporate">Corporate</option>
@@ -512,9 +556,11 @@ export function NewJourneyModal({
               <input
                 type="number"
                 min={1}
-                value={paxAdults}
+                disabled={isSolo}
+                title={isSolo ? "Solo journeys are fixed to 1 adult. Select another travel type to add guests." : undefined}
+                value={isSolo ? "1" : paxAdults}
                 onChange={(e) => setPaxAdults(e.target.value)}
-                className="w-full rounded-xl border border-[#CBD5E1] dark:border-white/15 bg-[#F8FAFC] dark:bg-[#09090B] px-2.5 py-2 text-[#0F172A] dark:text-white"
+                className="w-full rounded-xl border border-[#CBD5E1] dark:border-white/15 bg-[#F8FAFC] dark:bg-[#09090B] px-2.5 py-2 text-[#0F172A] dark:text-white disabled:bg-slate-200 dark:disabled:bg-white/5 disabled:text-slate-500 dark:disabled:text-white/40 disabled:cursor-not-allowed"
               />
             </div>
             <div>
@@ -524,9 +570,11 @@ export function NewJourneyModal({
               <input
                 type="number"
                 min={0}
-                value={paxChildren}
+                disabled={isSolo}
+                title={isSolo ? "Solo journeys are fixed to 1 adult. Select another travel type to add guests." : undefined}
+                value={isSolo ? "0" : paxChildren}
                 onChange={(e) => setPaxChildren(e.target.value)}
-                className="w-full rounded-xl border border-[#CBD5E1] dark:border-white/15 bg-[#F8FAFC] dark:bg-[#09090B] px-2.5 py-2 text-[#0F172A] dark:text-white"
+                className="w-full rounded-xl border border-[#CBD5E1] dark:border-white/15 bg-[#F8FAFC] dark:bg-[#09090B] px-2.5 py-2 text-[#0F172A] dark:text-white disabled:bg-slate-200 dark:disabled:bg-white/5 disabled:text-slate-500 dark:disabled:text-white/40 disabled:cursor-not-allowed"
               />
             </div>
             <div>
@@ -563,6 +611,12 @@ export function NewJourneyModal({
               </select>
             </div>
           </div>
+
+          {isSolo && (
+            <p className="text-[11px] text-[#64748B] dark:text-white/60 -mt-2">
+              Solo journeys are fixed to 1 adult. Select another travel type to add guests.
+            </p>
+          )}
 
           <div>
             <label className="block text-[11px] font-semibold text-[#475569] dark:text-zinc-400 mb-1">

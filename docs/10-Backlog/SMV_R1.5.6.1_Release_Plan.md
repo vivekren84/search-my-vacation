@@ -32,7 +32,7 @@
 | **Milestone 2** | `feature/r1.5.6.1-m2-portal-bridge-extension` | **EPIC 1** (SMV Portal Handshake & Auto-Receive), **EPIC 2** (Cross-Browser MV3 Extension) | Done & Verified (Pre-Prod) |
 | **Milestone 3** | `feature/r1.5.6.1-m3-testimonials-automation` | **EPIC 6** (Automated Google Reviews & Feedback Form Testimonials + `super_admin` Moderation) | Done & Verified (Pre-Prod) |
 | **Milestone 4** | `feature/r1.5.6.1-m4-packaging-cross-browser-qa` | **EPIC 3** (Packaging, Setup Guide & Multi-Device / RBAC / Testimonials QA) | Done & Verified (Pre-Prod) |
-| **Milestone 5** | `feature/r1.5.6.1-m5-form-ux-sync` | **Form UX & Sync EPICs 1–4** (Audio Toggle Clearance, `Solo` Pax Lock, Nights ↔ Duration Sync, Smart Date Picker & Month Sync) — see `SMV_R1.5.6.1_Form_UX_Sync_Plan.md` | Planned |
+| **Milestone 5** | `feature/r1.5.6.1-m5-form-ux-sync` | **Form UX & Sync EPICs 1–4** (Audio Toggle Clearance, `Solo` Pax Lock, Nights ↔ Duration Sync, Smart Date Picker & Month Sync) — see `SMV_R1.5.6.1_Form_UX_Sync_Plan.md` | Done & Verified (Pre-Prod) |
 
 ---
 
