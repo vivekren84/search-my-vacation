@@ -761,7 +761,12 @@ export function JourneyDetailDrawer({
           <div className="flex items-center gap-1.5 flex-wrap pt-1">
             {[
               { id: "overview", label: "Overview & Commercials" },
-              { id: "itinerary", label: `Itinerary (${itineraries.length})` },
+              {
+                id: "itinerary",
+                label: `Itinerary (${
+                  itineraries.length + documents.filter((d) => d.category === "Accepted Itinerary").length
+                })`,
+              },
               { id: "bookings", label: `Stays & Transport (${bookings.length})` },
               { id: "payments", label: `Payments (${payments.length})` },
               { id: "travellers", label: `Travellers & Vault (${tripCompanions.length + documents.length})` },
@@ -1135,16 +1140,38 @@ export function JourneyDetailDrawer({
                                   {new Date(d.created_at).toLocaleDateString("en-IN")}
                                 </p>
                               </div>
-                              {d.signedUrl && (
-                                <a
-                                  href={d.signedUrl}
-                                  target="_blank"
-                                  rel="noreferrer"
-                                  className="px-2.5 py-1 rounded-lg border border-[#CBD5E1] dark:border-white/15 text-[11px] font-bold text-[#F5951C] hover:underline shrink-0"
+                              <div className="flex items-center gap-2 shrink-0">
+                                {d.signedUrl && (
+                                  <a
+                                    href={d.signedUrl}
+                                    target="_blank"
+                                    rel="noreferrer"
+                                    className="px-2.5 py-1 rounded-lg border border-[#CBD5E1] dark:border-white/15 text-[11px] font-bold text-[#F5951C] hover:underline"
+                                  >
+                                    View / Download
+                                  </a>
+                                )}
+                                <button
+                                  type="button"
+                                  onClick={async () => {
+                                    const res = await fetch(
+                                      `/api/portal/crm/trips/${encodeURIComponent(trip.id)}/documents?docId=${encodeURIComponent(d.id)}&storagePath=${encodeURIComponent(d.storage_path || "")}`,
+                                      { method: "DELETE" }
+                                    );
+                                    if (res.ok) {
+                                      showToastMsg(`Removed ${d.file_name}`);
+                                      void loadWorkspace();
+                                      onRefreshDashboard();
+                                    } else {
+                                      showToastMsg("Failed to remove itinerary attachment.");
+                                    }
+                                  }}
+                                  className="px-2.5 py-1 rounded-lg border border-rose-500/30 bg-rose-500/10 text-[11px] font-semibold text-rose-600 dark:text-rose-400 hover:bg-rose-500/20 transition"
+                                  title="Remove this itinerary PDF"
                                 >
-                                  View / Download
-                                </a>
-                              )}
+                                  🗑️ Remove
+                                </button>
+                              </div>
                             </div>
                           ))}
                       </div>

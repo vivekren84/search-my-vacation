@@ -669,6 +669,15 @@ export default function PortalDashboardPage() {
         setClaudeBridgeActive(true);
         setClaudeBridgeVersion(typeof e.data.version === "string" ? e.data.version : "1.0.0");
       }
+      if (e.data.type === "SMV_PROJECT_URL_DISCOVERED") {
+        const discoveredUrl = typeof e.data.projectUrl === "string" ? e.data.projectUrl.trim() : "";
+        if (discoveredUrl.startsWith("https://claude.ai/project/")) {
+          setClaudeProjectUrl(discoveredUrl);
+          try {
+            localStorage.setItem("smv_claude_project_url", discoveredUrl);
+          } catch {}
+        }
+      }
       if (e.data.type === "SMV_CLAUDE_OUTPUT_READY") {
         const rawText = typeof e.data.rawText === "string" ? e.data.rawText : "";
         const incomingPdfBase64 =

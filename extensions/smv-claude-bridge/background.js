@@ -4,14 +4,12 @@
  *
  * Orchestrates the full handshake:
  *   1. Receives SMV_LAUNCH_CLAUDE_TASK from smv-content.js
- *   2. Opens / focuses claude.ai tab at the given project URL
- *   3. Sends INJECT_PROMPT to claude-content.js once tab is ready
- *   4. Receives CLAUDE_OUTPUT_READY from claude-content.js
+ *   2. Resolves "Itinerary Generating Template" project URL (or opens /projects to discover it)
+ *   3. Sends INJECT_PROMPT to claude-content.js once inside /project/...
+ *   4. Receives CLAUDE_OUTPUT_READY (with pdfBase64 + pdfFileName or rawText)
  *   5. Forwards SMV_CLAUDE_OUTPUT_READY back to the originating SMV tab
- *      (retaining task metadata so floating button re-syncs after edits also work)
  */
 
-// In-flight / completed task map: taskId -> { taskId, tripId, tripCode, prompt, projectUrl, smvTabId }
 const activeTasks = new Map();
 
 function getStorageArea() {
@@ -42,6 +40,33 @@ function loadTask(taskId, callback) {
   });
 }
 
+function broadcastDiscoveredProjectUrl(projectUrl) {
+  if (!projectUrl || !projectUrl.includes("/project/")) return;
+  if (chrome.storage?.local) {
+    chrome.storage.local.set({ smv_claude_project_url: projectUrl }).catch(() => {});
+  }
+  chrome.tabs.query(
+    {
+      url: [
+        "https://www.searchmyvacation.com/*",
+        "https://search-my-vacation-preprod.vercel.app/*",
+        "http://localhost:3000/*",
+      ],
+    },
+    (smvTabs) => {
+      for (const tab of smvTabs || []) {
+        if (tab.id) {
+          chrome.tabs.sendMessage(
+            tab.id,
+            { type: "SMV_PROJECT_URL_DISCOVERED", projectUrl },
+            () => void chrome.runtime.lastError
+          );
+        }
+      }
+    }
+  );
+}
+
 // ─── Listener: messages from content scripts ───────────────────────────────
 chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   if (!msg || !msg.type) return;
@@ -52,7 +77,6 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     const smvTabId = sender.tab?.id;
 
     if (!smvTabId || !taskId) {
-      console.warn("[SMV Bridge] Missing sender tab id or taskId — cannot proceed.");
       sendResponse({ ok: false });
       return;
     }
@@ -60,16 +84,48 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     const task = { taskId, tripId, tripCode, prompt, projectUrl, smvTabId };
     saveTask(task);
 
-    const targetUrl =
-      typeof projectUrl === "string" && projectUrl.startsWith("https://claude.ai")
-        ? projectUrl
-        : "https://claude.ai";
-    openOrFocusClaudeTab(targetUrl, taskId);
+    const hasExplicitProject =
+      typeof projectUrl === "string" && projectUrl.startsWith("https://claude.ai/project/");
+
+    if (hasExplicitProject) {
+      openOrFocusClaudeTab(projectUrl, taskId);
+    } else if (chrome.storage?.local) {
+      chrome.storage.local.get(["smv_claude_project_url"], (res) => {
+        const cached = res?.smv_claude_project_url;
+        const targetUrl =
+          typeof cached === "string" && cached.startsWith("https://claude.ai/project/")
+            ? cached
+            : "https://claude.ai/projects";
+        openOrFocusClaudeTab(targetUrl, taskId);
+      });
+    } else {
+      openOrFocusClaudeTab("https://claude.ai/projects", taskId);
+    }
+
     sendResponse({ ok: true });
     return true;
   }
 
-  // ── 2. Claude content script: output is ready ─────────────────────────────
+  // ── 2. Save discovered "Itinerary Generating Template" project URL ────────
+  if (msg.type === "SAVE_PROJECT_URL" && msg.projectUrl) {
+    broadcastDiscoveredProjectUrl(msg.projectUrl);
+    sendResponse({ ok: true });
+    return true;
+  }
+
+  // ── 3. Navigate Claude tab into /project/... or /projects and resume task ─
+  if (msg.type === "NAVIGATE_AND_RESUME_TASK" && msg.url && msg.taskId) {
+    const tabId = sender.tab?.id;
+    if (tabId) {
+      chrome.tabs.update(tabId, { active: true, url: msg.url }, () => {
+        waitForTabReady(tabId, msg.taskId);
+      });
+    }
+    sendResponse({ ok: true });
+    return true;
+  }
+
+  // ── 4. Claude content script: output / PDF is ready ───────────────────────
   if (msg.type === "CLAUDE_OUTPUT_READY") {
     const { taskId, rawText, sourceUrl, pdfBase64, pdfFileName } = msg;
     if (!taskId || (!rawText && !pdfBase64)) {
@@ -77,12 +133,10 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       return;
     }
 
-    // Keep task metadata alive so advisor can click floating re-sync button after edits
     loadTask(taskId, (task) => {
       if (task) {
         deliverOutputToSmv(task, rawText, sourceUrl, pdfBase64, pdfFileName);
       } else {
-        // Fallback: deliver to any open SMV portal tab
         chrome.tabs.query(
           {
             url: [
@@ -151,7 +205,6 @@ function waitForTabReady(tabId, taskId) {
       done = true;
       clearTimeout(fallbackTimer);
       chrome.tabs.onUpdated.removeListener(onUpdated);
-      // Give React / ProseMirror time to mount
       setTimeout(() => injectPromptToClaudeTab(tabId, taskId), 1800);
     }
   }
@@ -171,7 +224,6 @@ function injectPromptToClaudeTab(tabId, taskId, attempt = 0) {
       },
       () => {
         if (chrome.runtime.lastError && attempt < 2) {
-          // Content script may still be initializing; try once via scripting or delay retry
           if (attempt === 0 && chrome.scripting?.executeScript) {
             chrome.scripting
               .executeScript({ target: { tabId }, files: ["claude-content.js"] })

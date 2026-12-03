@@ -57,6 +57,12 @@
   // ── 3. Receive output from background and relay to page ──────────────────
   chrome.runtime.onMessage.addListener((msg) => {
     if (!msg || !msg.type) return;
+    if (msg.type === "SMV_PROJECT_URL_DISCOVERED" && msg.projectUrl) {
+      window.postMessage(
+        { type: "SMV_PROJECT_URL_DISCOVERED", projectUrl: msg.projectUrl },
+        "*"
+      );
+    }
     if (msg.type === "SMV_CLAUDE_OUTPUT_READY") {
       window.postMessage(
         {

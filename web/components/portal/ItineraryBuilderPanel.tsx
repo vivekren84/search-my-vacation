@@ -455,6 +455,27 @@ export function ItineraryBuilderPanel({
     );
   }
 
+  async function handleDeleteItinerary(id: string) {
+    setSaving(true);
+    setError(null);
+    try {
+      const res = await fetch(`/api/portal/itineraries?id=${encodeURIComponent(id)}`, {
+        method: "DELETE",
+      });
+      const data = await res.json();
+      if (!res.ok || !data.ok) {
+        setError(data?.message || "Failed to delete itinerary.");
+        return;
+      }
+      setNotice("Removed saved itinerary.");
+      await loadItineraries();
+    } catch {
+      setError("Network error while removing itinerary.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
   const inputClass =
     "w-full rounded-lg border border-[#CBD5E1] dark:border-white/10 bg-[#F8FAFC] dark:bg-[#09090B] px-2.5 py-1.5 text-xs text-[#0F172A] dark:text-white placeholder-[#94A3B8] dark:placeholder-white/40 focus:border-[#F5951C] focus:outline-none";
 
@@ -480,20 +501,33 @@ export function ItineraryBuilderPanel({
             Saved Itineraries ({itineraries.length}):
           </span>
           {itineraries.length > 0 ? (
-            <select
-              value={selectedId || ""}
-              onChange={(e) => {
-                const found = itineraries.find((it) => it.id === e.target.value);
-                if (found) selectItinerary(found);
-              }}
-              className="rounded-xl border border-[#CBD5E1] dark:border-white/15 bg-[#F8FAFC] dark:bg-[#09090B] px-3 py-1.5 text-xs font-semibold text-[#0F172A] dark:text-white focus:border-[#F5951C] focus:outline-none max-w-md"
-            >
-              {itineraries.map((it) => (
-                <option key={it.id} value={it.id}>
-                  {it.title} — {it.customerName} ({it.currentVersion})
-                </option>
-              ))}
-            </select>
+            <div className="flex items-center gap-2 flex-wrap">
+              <select
+                value={selectedId || ""}
+                onChange={(e) => {
+                  const found = itineraries.find((it) => it.id === e.target.value);
+                  if (found) selectItinerary(found);
+                }}
+                className="rounded-xl border border-[#CBD5E1] dark:border-white/15 bg-[#F8FAFC] dark:bg-[#09090B] px-3 py-1.5 text-xs font-semibold text-[#0F172A] dark:text-white focus:border-[#F5951C] focus:outline-none max-w-md"
+              >
+                {itineraries.map((it) => (
+                  <option key={it.id} value={it.id}>
+                    {it.title} — {it.customerName} ({it.currentVersion})
+                  </option>
+                ))}
+              </select>
+              {selectedId && (
+                <button
+                  type="button"
+                  disabled={saving}
+                  onClick={() => void handleDeleteItinerary(selectedId)}
+                  className="px-2.5 py-1.5 rounded-xl border border-rose-500/30 bg-rose-500/10 text-[11px] font-semibold text-rose-600 dark:text-rose-400 hover:bg-rose-500/20 transition disabled:opacity-50"
+                  title="Remove selected saved itinerary"
+                >
+                  🗑️ Remove
+                </button>
+              )}
+            </div>
           ) : (
             <span className="text-xs text-[#64748B] dark:text-zinc-500">
               {loading ? "Loading..." : "No persisted itineraries yet"}
