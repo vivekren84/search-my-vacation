@@ -428,7 +428,20 @@
   }
 
   function countPdfCandidates() {
-    return collectPdfUrls().length;
+    let count = collectPdfUrls().length;
+    const cards = document.querySelectorAll('button, [role="button"], div');
+    for (const el of cards) {
+      if (el.children.length > 6) continue;
+      const text = (el.textContent || "").trim();
+      if (
+        text.length > 0 &&
+        text.length < 220 &&
+        (/Document\s*[·•]\s*PDF/i.test(text) || /\b[A-Za-z0-9_-]+\.pdf\b/i.test(text))
+      ) {
+        count++;
+      }
+    }
+    return count;
   }
 
   function arrayBufferToBase64(buffer) {

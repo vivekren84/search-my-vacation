@@ -1319,7 +1319,7 @@ UNSPLASH VISUAL SPECIFICATIONS:
 - High-resolution authentic landscape & property imagery (16:9 hero, 4:3 highlights), zero generic stock
 
 COMMERCIAL & PRICING GOVERNANCE:
-- Transparent line-item pricing (Net DMC cost, 18% SMV agency margin, 5% estimated GST), zero hyperbolic cliches`;
+- Client-facing itinerary ONLY: show only the final total package price (inclusive of taxes where applicable); NEVER include internal Net DMC cost, supplier net rates, SMV agency margin %, or profit/cost breakup in the client PDF; zero hyperbolic cliches`;
 
     return headerLines ? `${headerLines}\n\n${body}` : body;
   }
