@@ -3849,6 +3849,25 @@ COMMERCIAL & PRICING GOVERNANCE:
                 </select>
               </div>
 
+              <div>
+                <label className="block text-[#0F172A] dark:text-white/70 font-semibold mb-1">
+                  Claude Project URL (Pin &quot;Itinerary Generating Template&quot; URL once, e.g. https://claude.ai/project/...)
+                </label>
+                <input
+                  type="url"
+                  value={claudeProjectUrl}
+                  onChange={(e) => {
+                    const v = e.target.value;
+                    setClaudeProjectUrl(v);
+                    try {
+                      localStorage.setItem("smv_claude_project_url", v);
+                    } catch {}
+                  }}
+                  placeholder="https://claude.ai/project/..."
+                  className="w-full rounded-xl bg-[#F8FAFC] dark:bg-[#09090B] border border-[#CBD5E1] dark:border-white/15 px-3 py-2 text-[#0F172A] dark:text-white text-xs focus:border-[#F5951C] focus:outline-none"
+                />
+              </div>
+
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div>
                   <label className="block text-[#0F172A] dark:text-white/70 font-semibold mb-1">

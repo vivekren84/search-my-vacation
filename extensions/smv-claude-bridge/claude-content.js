@@ -57,15 +57,17 @@
       }
     }
 
-    // Priority 2: Clickable project cards on /projects or sidebar (div[role="button"], button, a)
+    // Priority 2: Clickable project cards / pinned items in sidebar or /projects
     const clickables = Array.from(
-      document.querySelectorAll('main a, main [role="button"], main button, nav [role="button"], [data-testid*="project"]')
+      document.querySelectorAll(
+        'nav a, nav [role="button"], aside a, aside [role="button"], main a, main [role="button"], main button, [data-testid*="project"]'
+      )
     );
     for (const el of clickables) {
       const label = (el.textContent || el.getAttribute("aria-label") || "").trim();
-      if (TARGET_PROJECT_REGEX.test(label)) {
+      if (TARGET_PROJECT_REGEX.test(label) && label.length < 120) {
         const anchor = el.closest("a") || el.querySelector("a[href*='/project/']");
-        if (anchor?.href) {
+        if (anchor?.href && /\/project\//.test(anchor.href)) {
           return { kind: "link", url: anchor.href, el: anchor };
         }
         return { kind: "click", url: null, el };
@@ -440,22 +442,16 @@
   }
 
   async function triggerDownloadButtonCapture() {
-    // Look for a Download button or .pdf file chip in the UI and click it so claude-main-hook.js captures the Blob
-    const btnCandidates = Array.from(
-      document.querySelectorAll('button, [role="button"]')
-    ).reverse();
-    for (const btn of btnCandidates) {
-      const text = (btn.textContent || "").trim();
+    const prevTime = latestCapturedPdf?.capturedAt || 0;
+
+    // Step 1: Look for an explicit Download button (e.g. inside an already-open Artifact pane)
+    const allButtons = Array.from(document.querySelectorAll('button, [role="button"], a[download]')).reverse();
+    for (const btn of allButtons) {
       const aria = (btn.getAttribute("aria-label") || "").trim();
       const testId = (btn.getAttribute("data-testid") || "").trim();
-      if (
-        /download/i.test(aria) ||
-        /download/i.test(testId) ||
-        (/\.pdf\b/i.test(text) && text.length < 140)
-      ) {
-        const prevTime = latestCapturedPdf?.capturedAt || 0;
+      const title = (btn.getAttribute("title") || "").trim();
+      if (/download/i.test(aria) || /download/i.test(testId) || /download/i.test(title)) {
         btn.click();
-        // Wait up to 3 seconds for claude-main-hook.js to receive the PDF Blob
         for (let i = 0; i < 15; i++) {
           await new Promise((r) => setTimeout(r, 200));
           if (latestCapturedPdf && latestCapturedPdf.capturedAt > prevTime) {
@@ -463,6 +459,45 @@
               pdfBase64: latestCapturedPdf.pdfBase64,
               pdfFileName: latestCapturedPdf.pdfFileName,
             };
+          }
+        }
+      }
+    }
+
+    // Step 2: Click the newest "Document · PDF" artifact card to open it, then click Download
+    const cards = Array.from(document.querySelectorAll('button, [role="button"], div')).reverse();
+    for (const card of cards) {
+      const text = (card.textContent || "").trim();
+      if (
+        text.length > 0 &&
+        text.length < 220 &&
+        (/Document\s*[·•]\s*PDF/i.test(text) || /\.pdf\b/i.test(text))
+      ) {
+        card.click();
+        await new Promise((r) => setTimeout(r, 700));
+        if (latestCapturedPdf && latestCapturedPdf.capturedAt > prevTime) {
+          return {
+            pdfBase64: latestCapturedPdf.pdfBase64,
+            pdfFileName: latestCapturedPdf.pdfFileName,
+          };
+        }
+        const dlBtn = Array.from(document.querySelectorAll('button, [role="button"], a[download]'))
+          .reverse()
+          .find((b) =>
+            /download/i.test(
+              `${b.getAttribute("aria-label") || ""} ${b.getAttribute("data-testid") || ""} ${b.getAttribute("title") || ""}`
+            )
+          );
+        if (dlBtn) {
+          dlBtn.click();
+          for (let i = 0; i < 15; i++) {
+            await new Promise((r) => setTimeout(r, 200));
+            if (latestCapturedPdf && latestCapturedPdf.capturedAt > prevTime) {
+              return {
+                pdfBase64: latestCapturedPdf.pdfBase64,
+                pdfFileName: latestCapturedPdf.pdfFileName,
+              };
+            }
           }
         }
         break;
