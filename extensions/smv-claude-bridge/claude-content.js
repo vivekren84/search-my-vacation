@@ -24,6 +24,8 @@
   let activeStableTimer = null;
   let latestCapturedPdf = null; // { pdfBase64, pdfFileName, capturedAt }
 
+  let activeEvaluateFn = null;
+
   // ── 0. Listen for PDF blobs captured by claude-main-hook.js ──────────────
   window.addEventListener("message", (event) => {
     if (event.source !== window || !event.data || typeof event.data !== "object") return;
@@ -33,6 +35,9 @@
         pdfFileName: event.data.pdfFileName || "SMV_Claude_Itinerary.pdf",
         capturedAt: Date.now(),
       };
+      if (typeof activeEvaluateFn === "function") {
+        activeEvaluateFn();
+      }
     }
   });
 
@@ -278,17 +283,19 @@
     let finished = false;
     let settledAt = 0;
     let heartbeatTimer = null;
-    const TIMEOUT = 6 * 60 * 1000;
+    const TIMEOUT = 10 * 60 * 1000;
     const STABLE_MS = 2800;
     const PDF_WAIT_GRACE_MS = 120000;
 
     function complete() {
       if (finished) return;
       finished = true;
+      activeEvaluateFn = null;
       clearTimeout(activeTimeoutHandle);
       clearTimeout(activeStableTimer);
       clearInterval(heartbeatTimer);
       if (activeObserver) activeObserver.disconnect();
+      setFloatingButtonLabel("⏳ Auto-capturing PDF & syncing to SMV…");
       void extractAndSend(taskId);
     }
 
@@ -318,6 +325,7 @@
         if (!settledAt) settledAt = Date.now();
         // If no PDF is captured yet and text is an intro or advisor summary, keep polling up to 2 min
         if (!hasCapturedPdf && looksLikeAdvisorNoteOrIntro(currentText) && Date.now() - settledAt < PDF_WAIT_GRACE_MS) {
+          setFloatingButtonLabel("⏳ Waiting for Claude PDF…");
           if (!activeStableTimer) {
             activeStableTimer = setTimeout(() => {
               activeStableTimer = null;
@@ -335,15 +343,18 @@
         }
       } else if (isBusy) {
         settledAt = 0;
+        setFloatingButtonLabel("🤖 Claude generating itinerary… (auto-sync armed)");
         clearTimeout(activeStableTimer);
         activeStableTimer = null;
       }
     }
 
+    activeEvaluateFn = evaluate;
     activeObserver = new MutationObserver(evaluate);
     activeObserver.observe(document.body, { childList: true, subtree: true, characterData: true });
     heartbeatTimer = setInterval(evaluate, 2000);
     showFloatingButton(taskId);
+    setFloatingButtonLabel("🤖 Bridge watching Claude…");
   }
 
   // ── 4. Extract generated PDF (if present) + assistant/artifact text ──────
@@ -464,8 +475,17 @@
   async function triggerDownloadButtonCapture() {
     const prevTime = latestCapturedPdf?.capturedAt || 0;
 
-    // Step 1: Look for an explicit Download button (e.g. "Download as PDF" in Artifact pane)
-    const allButtons = Array.from(document.querySelectorAll('button, [role="button"], a[download]')).reverse();
+    // Step 1: Prioritize visible "Download as PDF" or explicit Download buttons
+    const allButtons = Array.from(document.querySelectorAll('button, [role="button"], a[download]'))
+      .filter((b) => b.id !== "smv-bridge-send-btn" && b.offsetParent !== null)
+      .reverse();
+
+    allButtons.sort((a, b) => {
+      const aScore = /download\s+as\s+pdf/i.test(a.textContent || "") ? 0 : 1;
+      const bScore = /download\s+as\s+pdf/i.test(b.textContent || "") ? 0 : 1;
+      return aScore - bScore;
+    });
+
     for (const btn of allButtons) {
       const aria = (btn.getAttribute("aria-label") || "").trim();
       const testId = (btn.getAttribute("data-testid") || "").trim();
@@ -615,8 +635,18 @@
     );
     if (pdfPayload) {
       showBannerNotice(`✅ Auto-synced ${pdfPayload.pdfFileName} to SMV & attached to trip!`, false);
+      setFloatingButtonLabel(`✅ Auto-Synced (${pdfPayload.pdfFileName})`);
+    } else {
+      setFloatingButtonLabel("✅ Synced text to SMV");
     }
-    showFloatingButton(taskId);
+    setTimeout(() => {
+      setFloatingButtonLabel("✈️ Send Latest Output to SMV & Attach PDF →");
+    }, 5000);
+  }
+
+  function setFloatingButtonLabel(text) {
+    if (!floatingBtn) return;
+    floatingBtn.innerHTML = `<span style="font-weight:700;font-size:12px;letter-spacing:0.03em">${text}</span>`;
   }
 
   // ── 5. Floating "Send Latest Output to SMV & Attach PDF →" button ────────
