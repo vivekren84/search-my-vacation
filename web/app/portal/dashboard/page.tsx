@@ -19,6 +19,7 @@ import { DestinationAutocomplete } from "@/components/portal/DestinationAutocomp
 import { MultiContactEditor, StructuredContact } from "@/components/portal/MultiContactEditor";
 import { ZohoGstImportModal } from "@/components/portal/ZohoGstImportModal";
 import { ExportTripsModal } from "@/components/portal/ExportTripsModal";
+import { PendingTestimonialsModal } from "@/components/portal/PendingTestimonialsModal";
 
 interface StaffSession {
   fullName: string;
@@ -139,14 +140,6 @@ const DEFAULT_TEAM_MEMBERS: TeamMember[] = [
     status: "Active",
     invitedAt: "2026-11-01",
   },
-  {
-    fullName: "Tiger CTO",
-    email: "tiger@searchmyvacation.com",
-    phoneE164: "+91 98840 12345",
-    role: "administrator",
-    status: "Active",
-    invitedAt: "2026-11-05",
-  },
 ];
 
 const SAMPLE_CLAUDE_ITINERARY = `### 8-Day Kashmir Autumn Serenity Circuit (Client: Ananya Sharma)
@@ -230,6 +223,8 @@ export default function PortalDashboardPage() {
   // Team Provisioning State (US-001)
   const [teamMembers, setTeamMembers] = useState<TeamMember[]>(DEFAULT_TEAM_MEMBERS);
   const [showInviteModal, setShowInviteModal] = useState(false);
+  const [showTestimonialsModal, setShowTestimonialsModal] = useState(false);
+  const [pendingTestimonialsCount, setPendingTestimonialsCount] = useState(0);
   const [inviteName, setInviteName] = useState("");
   const [inviteEmail, setInviteEmail] = useState("");
   const [invitePhone, setInvitePhone] = useState("+91 ");
@@ -318,6 +313,23 @@ export default function PortalDashboardPage() {
   const [claudePromptCustomEdited, setClaudePromptCustomEdited] = useState(false);
   const [claudePdfLoading, setClaudePdfLoading] = useState(false);
   const [claudePdfError, setClaudePdfError] = useState<string | null>(null);
+
+  // R1.5.6.1 M2 — Claude Bridge Extension State
+  const [claudeBridgeActive, setClaudeBridgeActive] = useState(false);
+  const [claudeBridgeVersion, setClaudeBridgeVersion] = useState<string | null>(null);
+  const [bridgeToast, setBridgeToast] = useState<string | null>(null);
+  const [itineraryRefreshSeq, setItineraryRefreshSeq] = useState(0);
+  const [lastPersistedItineraryId, setLastPersistedItineraryId] = useState<string | null>(null);
+  const [claudeSyncDayCount, setClaudeSyncDayCount] = useState<number | null>(null);
+  const handleAutoPdfFromBridgeRef = useRef<
+    (payload: {
+      rawText: string;
+      tripId?: string;
+      tripCode?: string;
+      pdfBase64?: string;
+      pdfFileName?: string;
+    }) => void
+  >(() => {});
   const [claudeGeneratedPdf, setClaudeGeneratedPdf] = useState<{
     fileName: string;
     pdfBase64: string;
@@ -649,6 +661,113 @@ export default function PortalDashboardPage() {
       setVendorSubmitLoading(false);
     }
   }
+
+  // R1.5.6.1 M2 — Claude Bridge Extension: Ping on mount, receive PONG, receive output
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+
+    function handleBridgeMessage(e: MessageEvent) {
+      if (e.source !== window || !e.data || typeof e.data !== "object") return;
+      if (e.data.type === "SMV_BRIDGE_PONG") {
+        setClaudeBridgeActive(true);
+        setClaudeBridgeVersion(typeof e.data.version === "string" ? e.data.version : "1.0.0");
+      }
+      if (e.data.type === "SMV_PROJECT_URL_DISCOVERED") {
+        const discoveredUrl = typeof e.data.projectUrl === "string" ? e.data.projectUrl.trim() : "";
+        if (discoveredUrl.startsWith("https://claude.ai/project/")) {
+          setClaudeProjectUrl(discoveredUrl);
+          try {
+            localStorage.setItem("smv_claude_project_url", discoveredUrl);
+          } catch {}
+        }
+      }
+      if (e.data.type === "SMV_CLAUDE_OUTPUT_READY") {
+        const rawText = typeof e.data.rawText === "string" ? e.data.rawText : "";
+        const incomingPdfBase64 =
+          typeof e.data.pdfBase64 === "string" && e.data.pdfBase64.trim()
+            ? e.data.pdfBase64.trim()
+            : undefined;
+        const incomingPdfFileName =
+          typeof e.data.pdfFileName === "string" && e.data.pdfFileName.trim()
+            ? e.data.pdfFileName.trim()
+            : undefined;
+        if (rawText.trim() || incomingPdfBase64) {
+          const incomingTripId =
+            typeof e.data.tripId === "string" && e.data.tripId.trim() ? e.data.tripId.trim() : undefined;
+          const incomingTripCode =
+            typeof e.data.tripCode === "string" && e.data.tripCode.trim() ? e.data.tripCode.trim() : undefined;
+          if (rawText.trim()) setClaudeInputText(rawText);
+          if (incomingTripId) setClaudeSelectedTripId(incomingTripId);
+          if (incomingTripCode) setClaudeTripCode(incomingTripCode);
+          setShowClaudeModal(true);
+          setBridgeToast(
+            incomingPdfBase64
+              ? "Claude PDF received — saving & attaching directly to trip…"
+              : "Claude output received — generating branded PDF & attaching to trip…"
+          );
+          setTimeout(() => setBridgeToast(null), 6000);
+          handleAutoPdfFromBridgeRef.current({
+            rawText,
+            tripId: incomingTripId,
+            tripCode: incomingTripCode,
+            pdfBase64: incomingPdfBase64,
+            pdfFileName: incomingPdfFileName,
+          });
+        }
+      }
+    }
+
+    window.addEventListener("message", handleBridgeMessage);
+    // Announce our presence so the extension content-script can PONG back
+    window.postMessage({ type: "SMV_BRIDGE_PING" }, "*");
+
+    return () => window.removeEventListener("message", handleBridgeMessage);
+  }, []);
+
+  // R1.5.6.1 M3: Super Admin Pending Testimonials Auto-Check & Deep-Link
+  useEffect(() => {
+    if (!session) return;
+    const superAdminUser =
+      session.role === "super_admin" ||
+      session.email?.toLowerCase() === "vivek@searchmyvacation.com";
+    if (!superAdminUser) return;
+
+    let cancelled = false;
+    fetch(
+      `/api/portal/testimonials?status=pending&callerEmail=${encodeURIComponent(
+        session.email
+      )}`,
+      {
+        headers: {
+          "x-staff-email": session.email,
+          "x-staff-role": session.role,
+        },
+        cache: "no-store",
+      }
+    )
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (cancelled || !data) return;
+        const count = typeof data.pendingCount === "number" ? data.pendingCount : 0;
+        setPendingTestimonialsCount(count);
+
+        const openViaQuery =
+          typeof window !== "undefined" &&
+          new URLSearchParams(window.location.search).get("open_testimonials") === "1";
+        const dismissedThisSession =
+          typeof window !== "undefined" &&
+          sessionStorage.getItem("smv_testimonials_dismissed") === "1";
+
+        if (openViaQuery || (count > 0 && !dismissedThisSession)) {
+          setShowTestimonialsModal(true);
+        }
+      })
+      .catch(() => {});
+
+    return () => {
+      cancelled = true;
+    };
+  }, [session]);
 
   useEffect(() => {
     // Check staff session
@@ -1248,7 +1367,7 @@ UNSPLASH VISUAL SPECIFICATIONS:
 - High-resolution authentic landscape & property imagery (16:9 hero, 4:3 highlights), zero generic stock
 
 COMMERCIAL & PRICING GOVERNANCE:
-- Transparent line-item pricing (Net DMC cost, 18% SMV agency margin, 5% estimated GST), zero hyperbolic cliches`;
+- Client-facing itinerary ONLY: show only the final total package price (inclusive of taxes where applicable); NEVER include internal Net DMC cost, supplier net rates, SMV agency margin %, or profit/cost breakup in the client PDF; zero hyperbolic cliches`;
 
     return headerLines ? `${headerLines}\n\n${body}` : body;
   }
@@ -1392,19 +1511,45 @@ COMMERCIAL & PRICING GOVERNANCE:
   // Launch Claude Project Pop-Up & Copy Confirmed Brief
   function handleConfirmAndLaunchClaudePopup() {
     const prompt = getActiveClaudePrompt();
-    if (typeof navigator !== "undefined" && navigator.clipboard) {
-      navigator.clipboard.writeText(prompt);
-    }
-    setCopiedPrompt(true);
-    setTimeout(() => setCopiedPrompt(false), 3000);
     setShowClaudeConfirmModal(false);
 
-    const targetUrl = claudeProjectUrl.trim() || "https://claude.ai";
-    window.open(
-      targetUrl,
-      "ClaudeProject",
-      "width=1200,height=850,top=60,left=100,resizable=yes,scrollbars=yes"
-    );
+    if (claudeBridgeActive) {
+      // Extension bridge mode — no popup, no clipboard; extension handles it all
+      const taskId = crypto.randomUUID();
+      window.postMessage(
+        {
+          type: "SMV_LAUNCH_CLAUDE_TASK",
+          taskId,
+          tripId: claudeSelectedTripId || undefined,
+          tripCode: claudeTripCode || undefined,
+          clientName: claudeClientName || undefined,
+          clientMobile: claudeClientMobile || undefined,
+          clientType: claudeClientType || undefined,
+          destination: claudeBriefLocation || undefined,
+          duration: claudeBriefDuration || undefined,
+          sourceCity: claudeSourceCity || undefined,
+          planningDetails: claudeBriefAsks || undefined,
+          prompt,
+          projectUrl: claudeProjectUrl.trim() || "https://claude.ai",
+        },
+        "*"
+      );
+      setBridgeToast("🤖 Sending brief to Claude via Bridge Extension…");
+      setTimeout(() => setBridgeToast(null), 5000);
+    } else {
+      // Fallback: clipboard + manual popup window
+      if (typeof navigator !== "undefined" && navigator.clipboard) {
+        navigator.clipboard.writeText(prompt);
+      }
+      setCopiedPrompt(true);
+      setTimeout(() => setCopiedPrompt(false), 3000);
+      const targetUrl = claudeProjectUrl.trim() || "https://claude.ai";
+      window.open(
+        targetUrl,
+        "ClaudeProject",
+        "width=1200,height=850,top=60,left=100,resizable=yes,scrollbars=yes"
+      );
+    }
   }
 
   // Copy Claude Prompt Handler
@@ -1418,54 +1563,128 @@ COMMERCIAL & PRICING GOVERNANCE:
   }
 
   // Parse Claude Output & Generate Branded PDF + Auto-Attach to Selected Trip
-  async function handleGenerateAndAttachClaudePdf() {
-    if (!claudeInputText.trim()) {
+  async function handleGenerateAndAttachClaudePdf(override?: {
+    rawText?: string;
+    tripId?: string;
+    tripCode?: string;
+    pdfBase64?: string;
+    pdfFileName?: string;
+  }) {
+    const effectiveRawText = override?.rawText ?? claudeInputText;
+    const effectivePdfBase64 = override?.pdfBase64;
+    const effectivePdfFileName = override?.pdfFileName;
+    const effectiveTripId = override?.tripId ?? claudeSelectedTripId;
+    const matchedTrip = effectiveTripId
+      ? crmTrips.find((t) => t.id === effectiveTripId)
+      : undefined;
+    const effectiveTripCode = override?.tripCode ?? (claudeTripCode || matchedTrip?.dealReferenceId || "");
+    const effectiveClientName = claudeClientName || matchedTrip?.customerName || "";
+    const effectiveClientMobile = claudeClientMobile || matchedTrip?.customerMobile || "";
+    const effectiveDestination = claudeBriefLocation || matchedTrip?.destination || "";
+
+    if (!effectivePdfBase64 && !effectiveRawText.trim()) {
       setClaudePdfError("Please paste the Claude Project output first.");
       return;
     }
     setClaudePdfLoading(true);
     setClaudePdfError(null);
     try {
+      let uploadedStoragePath: string | undefined;
+      let uploadedFileSize: number | undefined;
+      let resolvedFileName = effectivePdfFileName;
+
+      // For incoming Claude PDFs when a trip is selected, upload directly to Supabase Storage
+      // via signed upload URL so large PDFs (>4.5 MB) never hit Vercel's serverless body limit.
+      if (effectivePdfBase64 && effectiveTripId) {
+        const binStr = atob(effectivePdfBase64);
+        const bytes = new Uint8Array(binStr.length);
+        for (let i = 0; i < binStr.length; i++) {
+          bytes[i] = binStr.charCodeAt(i);
+        }
+        const pdfBlob = new Blob([bytes], { type: "application/pdf" });
+        uploadedFileSize = pdfBlob.size;
+
+        const signRes = await fetch("/api/portal/itineraries/upload-url", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            tripId: effectiveTripId,
+            fileName: effectivePdfFileName || `${effectiveTripCode || "SMV"}_Itinerary.pdf`,
+          }),
+        });
+        const signData = await signRes.json();
+        if (!signRes.ok || !signData.ok || !signData.signedUploadUrl) {
+          setClaudePdfError(signData?.message || "Failed to initialize direct PDF upload.");
+          return;
+        }
+
+        const putRes = await fetch(signData.signedUploadUrl, {
+          method: "PUT",
+          headers: { "Content-Type": "application/pdf" },
+          body: pdfBlob,
+        });
+        if (!putRes.ok) {
+          setClaudePdfError(`Direct PDF upload failed (${putRes.status}).`);
+          return;
+        }
+        uploadedStoragePath = signData.storagePath;
+        resolvedFileName = signData.fileName;
+      }
+
       const res = await fetch("/api/portal/itineraries/generate-pdf", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          rawText: claudeInputText,
-          tripId: claudeSelectedTripId || undefined,
-          tripCode: claudeTripCode,
-          clientName: claudeClientName,
-          clientMobile: claudeClientMobile,
+          rawText: effectiveRawText,
+          pdfBase64: uploadedStoragePath ? undefined : effectivePdfBase64,
+          pdfFileName: resolvedFileName,
+          uploadedStoragePath,
+          uploadedFileSize,
+          tripId: effectiveTripId || undefined,
+          tripCode: effectiveTripCode,
+          clientName: effectiveClientName,
+          clientMobile: effectiveClientMobile,
           clientType: claudeClientType,
-          destination: claudeBriefLocation,
+          destination: effectiveDestination,
           duration: claudeBriefDuration,
           sourceCity: claudeSourceCity,
           planningDetails: claudeBriefAsks,
           category: "Accepted Itinerary",
-          attachToTrip: Boolean(claudeSelectedTripId),
+          attachToTrip: Boolean(effectiveTripId),
           callerEmail: session?.email || "",
           callerName: session?.fullName || "",
           callerRole: session?.role || "",
         }),
       });
-      const data = await res.json();
+      const rawResp = await res.text();
+      let data: any = {};
+      try {
+        data = JSON.parse(rawResp);
+      } catch {
+        setClaudePdfError(rawResp.slice(0, 180) || `Server error (${res.status}).`);
+        return;
+      }
       if (!res.ok || !data.ok) {
         setClaudePdfError(data.message || "Failed to generate branded PDF.");
         return;
       }
 
-      setImportedClaudeForBuilder(claudeInputText);
+      setImportedClaudeForBuilder(effectiveRawText);
       setItineraryUpdatedFromClaude(true);
+      setClaudeSyncDayCount(data.dayCount || null);
+      setLastPersistedItineraryId(data.persistedItineraryId || null);
+      setItineraryRefreshSeq((n) => n + 1);
       setClaudeGeneratedPdf({
         fileName: data.fileName,
-        pdfBase64: data.pdfBase64,
+        pdfBase64: data.pdfBase64 || effectivePdfBase64 || "",
         unsplashCount: data.unsplashCount || 0,
       });
       setClaudeImportSuccess(
         data.attachedDocument
-          ? `Generated ${data.fileName} (${data.dayCount} days, ${data.unsplashCount} Unsplash visuals) and auto-attached to ${claudeTripCode || "the trip"}'s Accepted Itinerary documents!`
+          ? `Generated ${data.fileName} (${data.dayCount} days, ${data.unsplashCount} Unsplash visuals) and auto-attached to ${effectiveTripCode || "the trip"}'s Accepted Itinerary documents!`
           : `Generated ${data.fileName} (${data.dayCount} days, ${data.unsplashCount} Unsplash visuals). Select a Trip Code to auto-attach directly to a trip.`
       );
-      if (data.attachedDocument) {
+      if (data.attachedDocument || data.persistedItineraryId) {
         refreshCrmData();
       }
     } catch (err: any) {
@@ -1474,6 +1693,11 @@ COMMERCIAL & PRICING GOVERNANCE:
       setClaudePdfLoading(false);
     }
   }
+
+  // Keep bridge callback pointed at latest state & session to avoid stale closures
+  handleAutoPdfFromBridgeRef.current = (payload) => {
+    void handleGenerateAndAttachClaudePdf(payload);
+  };
 
   if (!session) {
     return (
@@ -1522,6 +1746,25 @@ COMMERCIAL & PRICING GOVERNANCE:
         </div>
 
         <div className="flex items-center gap-1.5 sm:gap-3.5 shrink-0">
+          {/* Pending Traveler Reviews Pill (Super Admin Only) */}
+          {isSuperAdmin && (
+            <button
+              onClick={() => setShowTestimonialsModal(true)}
+              className={`flex items-center gap-1.5 rounded-full px-2.5 sm:px-3.5 py-1.5 text-[11px] sm:text-xs font-bold uppercase tracking-wider transition shadow-md whitespace-nowrap ${
+                pendingTestimonialsCount > 0
+                  ? "bg-amber-400 text-[#0F172A] hover:bg-amber-300"
+                  : "border border-white/20 bg-white/10 text-white hover:border-[#F5951C]"
+              }`}
+              title="Moderate Pending Traveler Reviews (Super Admin Only)"
+            >
+              <span>⭐</span>
+              <span className="hidden sm:inline">
+                Reviews ({pendingTestimonialsCount} Pending)
+              </span>
+              <span className="sm:hidden">{pendingTestimonialsCount}</span>
+            </button>
+          )}
+
           {/* Invite Team Members Button (Super Admin & Admin Only) */}
           {canManageTeam && (
             <button
@@ -3085,6 +3328,18 @@ COMMERCIAL & PRICING GOVERNANCE:
               <div>
                 <h2 className="text-xl font-bold tracking-tight text-[#0F172A] dark:text-white">Bespoke Itinerary & Commercial Governance</h2>
                 <p className="text-xs text-[#475569] dark:text-zinc-400">Day-by-day scheduler, line-item pricing & white-label proposal exports</p>
+                {/* R1.5.6.1 M2 — Bridge Status Badge */}
+                <div className="mt-1.5">
+                  {claudeBridgeActive ? (
+                    <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-xl sm:rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-700 dark:text-emerald-300 text-[10px] font-semibold">
+                      🟢 Claude Bridge Active (Auto-Run &amp; Auto-Attach){claudeBridgeVersion ? ` v${claudeBridgeVersion}` : ""}
+                    </span>
+                  ) : (
+                    <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-xl sm:rounded-full bg-amber-500/10 border border-amber-500/20 text-amber-700 dark:text-amber-400 text-[10px] font-semibold">
+                      📋 Manual Clipboard Mode (Install Bridge on Desktop for 1-Click Automation)
+                    </span>
+                  )}
+                </div>
               </div>
               <div className="flex items-center gap-2">
                 <button
@@ -3095,16 +3350,18 @@ COMMERCIAL & PRICING GOVERNANCE:
                   <span>🚀</span>
                   <span>{copiedPrompt ? "✓ Copied! Launching Pop-Up..." : "Launch Claude Project Pop-Up"}</span>
                 </button>
-                <button
-                  onClick={() => {
-                    setShowClaudeModal(true);
-                    setClaudeImportSuccess(null);
-                  }}
-                  className="rounded-xl border border-[#CBD5E1] dark:border-white/20 bg-black/5 dark:bg-white/5 px-3 py-1.5 text-xs font-semibold text-[#0F172A] dark:text-white hover:bg-black/10 dark:hover:bg-white/10 transition flex items-center gap-1.5"
-                >
-                  <span>⚙️</span>
-                  <span>Studio & Sync</span>
-                </button>
+                {isSuperAdmin && (
+                  <button
+                    onClick={() => {
+                      setShowClaudeModal(true);
+                      setClaudeImportSuccess(null);
+                    }}
+                    className="rounded-xl border border-[#CBD5E1] dark:border-white/20 bg-black/5 dark:bg-white/5 px-3 py-1.5 text-xs font-semibold text-[#0F172A] dark:text-white hover:bg-black/10 dark:hover:bg-white/10 transition flex items-center gap-1.5"
+                  >
+                    <span>⚙️</span>
+                    <span>Studio & Sync</span>
+                  </button>
+                )}
               </div>
             </div>
 
@@ -3118,45 +3375,20 @@ COMMERCIAL & PRICING GOVERNANCE:
                   <div>
                     <div className="flex items-center gap-2">
                       <h3 className="text-sm font-bold text-[#0F172A] dark:text-white">Claude Project Integration Bridge</h3>
-                      <span className="px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30 text-[10px] font-semibold">
-                        Zero API Cost Pop-Up Active
-                      </span>
+                      {claudeBridgeActive ? (
+                        <span className="px-2 py-0.5 rounded-xl sm:rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30 text-[10px] font-semibold">
+                          🟢 Claude Bridge Active (Auto-Run &amp; Auto-Attach)
+                        </span>
+                      ) : (
+                        <span className="px-2 py-0.5 rounded-xl sm:rounded-full bg-amber-500/10 text-amber-700 dark:text-amber-400 border border-amber-500/20 text-[10px] font-semibold">
+                          📋 Manual Clipboard Mode
+                        </span>
+                      )}
                     </div>
                     <p className="text-xs text-[#475569] dark:text-zinc-400">
                       Copy your client brief directly into your custom Claude project to generate 18-20 page proposal PDFs with Unsplash visuals at $0.00 added cost.
                     </p>
                   </div>
-                </div>
-
-                <div className="flex items-center gap-2 text-xs">
-                  <button
-                    onClick={openClaudeConfirmationModal}
-                    className="px-3.5 py-1.5 rounded-lg bg-[#F5951C] text-[#0F172A] font-bold text-xs uppercase tracking-wider hover:bg-[#e08515] transition flex items-center gap-1.5 shadow-sm"
-                  >
-                    <span>🚀</span>
-                    <span>{copiedPrompt ? "✓ Copied! Launching..." : "Launch Claude Project Pop-Up"}</span>
-                  </button>
-                  <button
-                    onClick={() => {
-                      setShowClaudeModal(true);
-                      setClaudeImportSuccess(null);
-                      setClaudePdfError(null);
-                    }}
-                    className="px-3.5 py-1.5 rounded-lg border border-[#F5951C]/50 bg-[#F5951C]/10 text-[#0F172A] dark:text-[#F5951C] font-bold text-xs hover:bg-[#F5951C]/20 transition"
-                  >
-                    📋 Paste Claude Output
-                  </button>
-                  <button
-                    onClick={() => {
-                      setShowClaudeModal(true);
-                      setClaudeInputText(SAMPLE_CLAUDE_ITINERARY);
-                      setClaudeImportSuccess(null);
-                      setClaudePdfError(null);
-                    }}
-                    className="px-3 py-1.5 rounded-lg border border-[#CBD5E1] dark:border-white/20 text-[#0F172A] dark:text-white/80 hover:border-[#F5951C] hover:text-[#F5951C] dark:hover:text-white transition"
-                  >
-                    View Sample Output
-                  </button>
                 </div>
               </div>
 
@@ -3175,9 +3407,32 @@ COMMERCIAL & PRICING GOVERNANCE:
               </div>
 
               {itineraryUpdatedFromClaude && (
-                <div className="mt-4 p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-700 dark:text-emerald-300 text-xs flex items-center justify-between">
-                  <span>✓ 8-Day itinerary synchronized from Claude Project output. Pacing, properties & activities active.</span>
-                  <span className="text-[10px] font-mono opacity-80">Synced just now</span>
+                <div className="mt-4 p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-700 dark:text-emerald-300 text-xs flex flex-wrap items-center justify-between gap-2">
+                  <span>
+                    ✓ {claudeSyncDayCount ? `${claudeSyncDayCount}-Day` : "Bespoke"} itinerary synchronized from Claude Project output
+                    {claudeTripCode ? ` & attached to ${claudeTripCode}` : ""}. Pacing, properties &amp; activities active.
+                  </span>
+                  <div className="flex items-center gap-2">
+                    {claudeGeneratedPdf && (
+                      <a
+                        href={`data:application/pdf;base64,${claudeGeneratedPdf.pdfBase64}`}
+                        download={claudeGeneratedPdf.fileName}
+                        className="px-2.5 py-1 rounded-lg bg-[#F5951C] text-[#0F172A] font-bold text-[11px] hover:bg-[#e08515] transition"
+                      >
+                        📄 Download PDF ({claudeGeneratedPdf.fileName})
+                      </a>
+                    )}
+                    {claudeSelectedTripId && (
+                      <button
+                        type="button"
+                        onClick={() => setDrawerTripId(claudeSelectedTripId)}
+                        className="px-2.5 py-1 rounded-lg border border-emerald-500/40 text-emerald-700 dark:text-emerald-200 font-semibold text-[11px] hover:bg-emerald-500/15 transition"
+                      >
+                        📂 Open Trip &amp; Attachments
+                      </button>
+                    )}
+                    <span className="text-[10px] font-mono opacity-80">Synced just now</span>
+                  </div>
                 </div>
               )}
             </div>
@@ -3197,6 +3452,8 @@ COMMERCIAL & PRICING GOVERNANCE:
               }))}
               importedClaudeText={importedClaudeForBuilder}
               onClearImportedClaude={() => setImportedClaudeForBuilder(null)}
+              refreshSignal={itineraryRefreshSeq}
+              preferredItineraryId={lastPersistedItineraryId}
             />
           </div>
         )}
@@ -3628,6 +3885,17 @@ COMMERCIAL & PRICING GOVERNANCE:
                 <p className="text-xs text-[#475569] dark:text-white/60 mt-0.5">
                   Review, complete, or edit the gathered trip details and prompt before launching your Claude Project.
                 </p>
+                <div className="mt-2">
+                  {claudeBridgeActive ? (
+                    <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-700 dark:text-emerald-300 text-[10px] font-semibold">
+                      🟢 Claude Bridge Active (Auto-Run &amp; Auto-Attach){claudeBridgeVersion ? ` v${claudeBridgeVersion}` : ""}
+                    </span>
+                  ) : (
+                    <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-amber-500/10 border border-amber-500/20 text-amber-700 dark:text-amber-400 text-[10px] font-semibold">
+                      📋 Manual Clipboard Mode (Install Bridge on Desktop for 1-Click Automation)
+                    </span>
+                  )}
+                </div>
               </div>
               <button
                 type="button"
@@ -3662,6 +3930,25 @@ COMMERCIAL & PRICING GOVERNANCE:
                     </option>
                   ))}
                 </select>
+              </div>
+
+              <div>
+                <label className="block text-[#0F172A] dark:text-white/70 font-semibold mb-1">
+                  Claude Project URL (Pin &quot;Itinerary Generating Template&quot; URL once, e.g. https://claude.ai/project/...)
+                </label>
+                <input
+                  type="url"
+                  value={claudeProjectUrl}
+                  onChange={(e) => {
+                    const v = e.target.value;
+                    setClaudeProjectUrl(v);
+                    try {
+                      localStorage.setItem("smv_claude_project_url", v);
+                    } catch {}
+                  }}
+                  placeholder="https://claude.ai/project/..."
+                  className="w-full rounded-xl bg-[#F8FAFC] dark:bg-[#09090B] border border-[#CBD5E1] dark:border-white/15 px-3 py-2 text-[#0F172A] dark:text-white text-xs focus:border-[#F5951C] focus:outline-none"
+                />
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
@@ -4011,25 +4298,6 @@ COMMERCIAL & PRICING GOVERNANCE:
                   )}
                 </div>
 
-                <div className="p-4 rounded-xl bg-[#F8FAFC] dark:bg-[#09090B] border border-[#E2E8F0] dark:border-white/10 space-y-3 text-xs">
-                  <div className="flex justify-between items-center">
-                    <span className="font-bold text-[#0F172A] dark:text-white">Proposal PDF Ready for Download:</span>
-                    <span className="text-emerald-600 dark:text-emerald-400 font-mono text-[11px]">Format: Official Client PDF</span>
-                  </div>
-                  <div className="p-3 bg-[#F1F5F9] dark:bg-black/40 rounded-lg flex justify-between items-center">
-                    <div>
-                      <p className="font-bold text-[#F5951C]">8-Day_Kashmir_Serenity_Circuit_Proposal_v1.0.pdf</p>
-                      <p className="text-[10px] text-[#475569] dark:text-white/50">Includes Day-by-Day schedule, boutique stays, pure-veg dining & GST pricing</p>
-                    </div>
-                    <button
-                      onClick={() => window.print()}
-                      className="px-3 py-1.5 rounded-lg bg-[#F5951C] text-[#0F172A] font-bold text-xs uppercase tracking-wider hover:bg-[#e08515]"
-                    >
-                      Download PDF
-                    </button>
-                  </div>
-                </div>
-
                 <div className="flex justify-end gap-3">
                   <button
                     onClick={() => {
@@ -4239,7 +4507,7 @@ COMMERCIAL & PRICING GOVERNANCE:
                   <button
                     type="button"
                     disabled={claudePdfLoading}
-                    onClick={handleGenerateAndAttachClaudePdf}
+                    onClick={() => void handleGenerateAndAttachClaudePdf()}
                     className="px-4 py-2 rounded-xl bg-[#F5951C] text-[#0F172A] font-bold uppercase tracking-wider hover:bg-[#e08515] transition disabled:opacity-60"
                   >
                     {claudePdfLoading
@@ -4993,6 +5261,7 @@ COMMERCIAL & PRICING GOVERNANCE:
           callerRole={session.role}
           onClose={() => setDrawerTripId(null)}
           onRefreshDashboard={refreshCrmData}
+          refreshSignal={itineraryRefreshSeq}
           onOpenTripInDrawer={(nextId) => setDrawerTripId(nextId)}
           onOpenEditModal={(tripObj) => setEditingTrip(tripObj)}
           onOpenItineraryTab={() => {
@@ -5071,8 +5340,41 @@ COMMERCIAL & PRICING GOVERNANCE:
         />
       )}
 
+      {/* Super Admin Pending Traveler Reviews Modal (EPIC 6) */}
+      {isSuperAdmin && (
+        <PendingTestimonialsModal
+          isOpen={showTestimonialsModal}
+          callerEmail={session.email}
+          callerRole={session.role}
+          onClose={() => {
+            setShowTestimonialsModal(false);
+            try {
+              sessionStorage.setItem("smv_testimonials_dismissed", "1");
+            } catch {}
+          }}
+          onPendingCountChange={(count) => setPendingTestimonialsCount(count)}
+          onNotice={(msg) => {
+            setCrmNotice(msg);
+            setTimeout(() => setCrmNotice(null), 5000);
+          }}
+        />
+      )}
+
       {/* 30-Min Inactivity Prompt + 2-Min Grace Countdown */}
       <SessionIdleGuard onLogout={handleSignOut} />
+
+      {/* R1.5.6.1 M2 — Bridge Toast Notification */}
+      {bridgeToast && (
+        <div className="fixed bottom-6 right-6 z-[99999] flex items-center gap-3 rounded-2xl bg-[#0F172A] dark:bg-[#1E293B] text-white px-5 py-3 shadow-2xl border border-[#F5951C]/40 text-sm font-medium max-w-sm animate-in fade-in slide-in-from-bottom-4">
+          <span className="text-lg">🤖</span>
+          <span>{bridgeToast}</span>
+          <button
+            onClick={() => setBridgeToast(null)}
+            className="ml-2 text-white/50 hover:text-white transition text-xs"
+            aria-label="Dismiss"
+          >✕</button>
+        </div>
+      )}
     </div>
   );
 }

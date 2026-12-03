@@ -2,6 +2,14 @@
 
 import { useState } from "react";
 import { DestinationAutocomplete } from "./DestinationAutocomplete";
+import { SmartDatePicker } from "./SmartDatePicker";
+import {
+  addDaysToIso,
+  computeNextPaxForTravelType,
+  diffDaysIso,
+  formatDurationFromNights,
+  parseNightsFromDuration,
+} from "@/lib/portal/tripFormSync";
 
 export interface StaffOption {
   userId: string;
@@ -115,6 +123,44 @@ export function EditTripModal({
   const [travelPartyType, setTravelPartyType] = useState(trip.travelPartyType || "Family");
   const [paxAdults, setPaxAdults] = useState(String(trip.paxAdults || 1));
   const [paxChildren, setPaxChildren] = useState(String(trip.paxChildren || 0));
+  const isSolo = travelPartyType === "Solo";
+
+  function handleTravelPartyChange(nextType: string) {
+    const nextPax = computeNextPaxForTravelType({
+      nextType,
+      prevType: travelPartyType,
+      currentAdults: Number(paxAdults || 0),
+      currentChildren: Number(paxChildren || 0),
+    });
+    setTravelPartyType(nextType);
+    setPaxAdults(String(nextPax.adults));
+    setPaxChildren(String(nextPax.children));
+  }
+
+  function handleNightsChange(rawValue: string) {
+    setNights(rawValue);
+    const parsed = parseInt(rawValue, 10);
+    if (Number.isFinite(parsed) && parsed >= 1) {
+      setDurationLabel(formatDurationFromNights(parsed));
+    }
+  }
+
+  function handleDurationLabelChange(rawLabel: string) {
+    setDurationLabel(rawLabel);
+    const parsedNights = parseNightsFromDuration(rawLabel);
+    if (parsedNights !== null) {
+      setNights(String(parsedNights));
+    }
+  }
+
+  function syncNightsFromDates(nextStart: string, nextEnd: string) {
+    if (!nextStart || !nextEnd) return;
+    const diff = diffDaysIso(nextStart, nextEnd);
+    if (diff >= 1) {
+      setNights(String(diff));
+      setDurationLabel(formatDurationFromNights(diff));
+    }
+  }
   const [leadOwnerId, setLeadOwnerId] = useState(trip.leadOwnerId || "");
 
   const [dealStage, setDealStage] = useState(trip.dealStage || "Enquiry");
@@ -329,8 +375,8 @@ export function EditTripModal({
                 <input
                   type="text"
                   value={durationLabel}
-                  onChange={(e) => setDurationLabel(e.target.value)}
-                  placeholder="e.g. 6N/7D"
+                  onChange={(e) => handleDurationLabelChange(e.target.value)}
+                  placeholder="e.g. 5N/6D"
                   className={inputClass}
                 />
               </div>
@@ -338,9 +384,9 @@ export function EditTripModal({
                 <label className={labelClass}>Nights</label>
                 <input
                   type="number"
-                  min={0}
+                  min={1}
                   value={nights}
-                  onChange={(e) => setNights(e.target.value)}
+                  onChange={(e) => handleNightsChange(e.target.value)}
                   className={inputClass}
                 />
               </div>
@@ -358,12 +404,21 @@ export function EditTripModal({
                     </span>
                   )}
                 </div>
-                <input
-                  type="date"
+                <SmartDatePicker
+                  ariaLabel="Start Date"
                   value={startDate}
                   disabled={!canEditDates}
-                  onChange={(e) => setStartDate(e.target.value)}
-                  className={`${inputClass} disabled:opacity-60 disabled:cursor-not-allowed`}
+                  onChange={(nextStart) => {
+                    let resolvedEnd = endDate;
+                    if (nextStart && resolvedEnd && resolvedEnd < nextStart) {
+                      const n = parseInt(nights, 10);
+                      resolvedEnd =
+                        Number.isFinite(n) && n >= 1 ? addDaysToIso(nextStart, n) : "";
+                      setEndDate(resolvedEnd);
+                    }
+                    setStartDate(nextStart);
+                    syncNightsFromDates(nextStart, resolvedEnd);
+                  }}
                 />
               </div>
               <div>
@@ -377,12 +432,16 @@ export function EditTripModal({
                     </span>
                   )}
                 </div>
-                <input
-                  type="date"
+                <SmartDatePicker
+                  ariaLabel="End Date"
                   value={endDate}
+                  minDate={startDate || undefined}
+                  syncMonthFrom={startDate}
                   disabled={!canEditDates}
-                  onChange={(e) => setEndDate(e.target.value)}
-                  className={`${inputClass} disabled:opacity-60 disabled:cursor-not-allowed`}
+                  onChange={(nextEnd) => {
+                    setEndDate(nextEnd);
+                    syncNightsFromDates(startDate, nextEnd);
+                  }}
                 />
               </div>
             </div>
@@ -392,10 +451,11 @@ export function EditTripModal({
                 <label className={labelClass}>Party Type</label>
                 <select
                   value={travelPartyType}
-                  onChange={(e) => setTravelPartyType(e.target.value)}
+                  onChange={(e) => handleTravelPartyChange(e.target.value)}
                   className={inputClass}
                 >
                   <option value="Family">Family</option>
+                  <option value="Couple">Couple</option>
                   <option value="Solo">Solo</option>
                   <option value="Group">Group</option>
                   <option value="Corporate">Corporate</option>
@@ -407,9 +467,11 @@ export function EditTripModal({
                 <input
                   type="number"
                   min={1}
-                  value={paxAdults}
+                  disabled={isSolo}
+                  title={isSolo ? "Solo journeys are fixed to 1 adult. Select another travel type to add guests." : undefined}
+                  value={isSolo ? "1" : paxAdults}
                   onChange={(e) => setPaxAdults(e.target.value)}
-                  className={inputClass}
+                  className={`${inputClass} disabled:bg-slate-200 dark:disabled:bg-white/5 disabled:text-slate-500 dark:disabled:text-white/40 disabled:cursor-not-allowed`}
                 />
               </div>
               <div>
@@ -417,12 +479,19 @@ export function EditTripModal({
                 <input
                   type="number"
                   min={0}
-                  value={paxChildren}
+                  disabled={isSolo}
+                  title={isSolo ? "Solo journeys are fixed to 1 adult. Select another travel type to add guests." : undefined}
+                  value={isSolo ? "0" : paxChildren}
                   onChange={(e) => setPaxChildren(e.target.value)}
-                  className={inputClass}
+                  className={`${inputClass} disabled:bg-slate-200 dark:disabled:bg-white/5 disabled:text-slate-500 dark:disabled:text-white/40 disabled:cursor-not-allowed`}
                 />
               </div>
             </div>
+            {isSolo && (
+              <p className="text-[11px] text-[#64748B] dark:text-white/60">
+                Solo journeys are fixed to 1 adult. Select another travel type to add guests.
+              </p>
+            )}
           </div>
 
           {/* 2. Status Pipeline */}

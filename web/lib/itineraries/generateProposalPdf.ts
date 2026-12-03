@@ -413,7 +413,7 @@ export async function generateBrandedProposalPdf(
 
   const doc = new PDFDocument({
     size: "A4",
-    margin: 44,
+    margins: { top: 44, bottom: 16, left: 44, right: 44 },
     bufferPages: true,
     info: {
       Title: `${parsed.title} - ${parsed.clientName}`,
@@ -431,27 +431,64 @@ export async function generateBrandedProposalPdf(
   const contentWidth = pageWidth - margin * 2;
   let pageNumber = 0;
 
-  function drawWatermark() {
+  function drawWatermark(centerYOverride?: number) {
     if (!watermarkImg) return;
     doc.save();
-    doc.opacity(0.08);
+    // Match Andaman reference soft rainbow arch watermark
+    doc.opacity(0.11);
     const wmWidth = 310;
-    doc.image(watermarkImg, (pageWidth - wmWidth) / 2, (pageHeight - wmWidth * 0.88) / 2, {
+    const wmHeight = wmWidth * 0.88;
+    const wmY = centerYOverride ?? (pageHeight - wmHeight) / 2;
+    doc.image(watermarkImg, (pageWidth - wmWidth) / 2, wmY, {
       width: wmWidth,
     });
     doc.restore();
   }
 
+  function drawTranslucentBox(
+    x: number,
+    y: number,
+    w: number,
+    h: number,
+    fillColor: string,
+    alpha = 0.45,
+    strokeColor?: string,
+    radius = 0
+  ) {
+    doc.save();
+    doc.opacity(alpha);
+    if (radius > 0) {
+      doc.roundedRect(x, y, w, h, radius).fill(fillColor);
+    } else {
+      doc.rect(x, y, w, h).fill(fillColor);
+    }
+    doc.restore();
+    if (strokeColor) {
+      doc.save();
+      doc.strokeColor(strokeColor).lineWidth(0.75);
+      if (radius > 0) {
+        doc.roundedRect(x, y, w, h, radius).stroke();
+      } else {
+        doc.rect(x, y, w, h).stroke();
+      }
+      doc.restore();
+    }
+  }
+
   function drawFooter() {
-    const footerY = pageHeight - 36;
+    const footerY = pageHeight - 34;
     doc.save();
     doc.strokeColor("#CBD5E1").lineWidth(0.5).moveTo(margin, footerY - 8).lineTo(pageWidth - margin, footerY - 8).stroke();
     doc.fillColor("#64748B").font("Helvetica").fontSize(8);
     const leftText = stripUnsupportedUnicode(
       `${parsed.title} | ${parsed.duration} | Prepared for ${parsed.clientName}`
     );
-    doc.text(leftText, margin, footerY, { width: contentWidth - 60, lineBreak: false });
-    doc.text(`Page ${pageNumber}`, pageWidth - margin - 55, footerY, { width: 55, align: "right" });
+    doc.text(leftText, margin, footerY, { width: contentWidth - 65, lineBreak: false });
+    doc.text(`Page ${pageNumber}`, pageWidth - margin - 55, footerY, {
+      width: 55,
+      align: "right",
+      lineBreak: false,
+    });
     doc.restore();
   }
 
@@ -517,13 +554,13 @@ export async function generateBrandedProposalPdf(
     { width: contentWidth }
   );
 
-  // Watermark on lower white half
-  drawWatermark();
+  // Watermark on lower white half (centered below cover hero)
+  drawWatermark(heroHeight + (pageHeight - heroHeight - 310 * 0.88) / 2 - 12);
 
-  // 3-column summary card
+  // 3-column summary card (translucent so watermark shows through naturally)
   const cardY = heroHeight + 28;
   const cardH = 82;
-  doc.roundedRect(margin, cardY, contentWidth, cardH, 8).fillAndStroke("#F4F7FA", "#DCE4EC");
+  drawTranslucentBox(margin, cardY, contentWidth, cardH, "#F4F7FA", 0.45, "#DCE4EC", 8);
   const colW = contentWidth / 3;
   const summaryCols = [
     { label: "TRAVEL WINDOW", val: parsed.travelWindow || parsed.duration },
@@ -578,7 +615,9 @@ export async function generateBrandedProposalPdf(
       y = 85;
     }
     const rowH = 28;
-    doc.rect(margin, y, contentWidth, rowH).fill(idx % 2 === 0 ? "#FFFFFF" : LIGHT_BG);
+    if (idx % 2 === 1) {
+      drawTranslucentBox(margin, y, contentWidth, rowH, LIGHT_BG, 0.45);
+    }
     doc.strokeColor("#E2E8F0").lineWidth(0.5).moveTo(margin, y + rowH).lineTo(pageWidth - margin, y + rowH).stroke();
 
     const vals = [
@@ -664,7 +703,9 @@ export async function generateBrandedProposalPdf(
           width: sCols[2] - 12,
         });
         const rowH = Math.max(24, detailH + 12);
-        doc.rect(margin, dy, contentWidth, rowH).fill(sIdx % 2 === 0 ? "#FFFFFF" : LIGHT_BG);
+        if (sIdx % 2 === 1) {
+          drawTranslucentBox(margin, dy, contentWidth, rowH, LIGHT_BG, 0.45);
+        }
         doc.strokeColor("#E2E8F0").lineWidth(0.5).moveTo(margin, dy + rowH).lineTo(pageWidth - margin, dy + rowH).stroke();
 
         doc.fillColor(NAVY).font("Helvetica-Bold").fontSize(8).text(stripUnsupportedUnicode(item.time), margin + 8, dy + 6, {
@@ -713,7 +754,7 @@ export async function generateBrandedProposalPdf(
     if (day.tip && dy < pageHeight - 100) {
       const tipText = stripUnsupportedUnicode(day.tip);
       const tipH = doc.font("Helvetica").fontSize(8.5).heightOfString(tipText, { width: contentWidth - 28 }) + 20;
-      doc.rect(margin, dy, contentWidth, tipH).fill(TIP_BG);
+      drawTranslucentBox(margin, dy, contentWidth, tipH, TIP_BG, 0.5);
       doc.rect(margin, dy, 3.5, tipH).fill(TIP_BORDER);
       doc.fillColor(NAVY).font("Helvetica").fontSize(8.5).text(tipText, margin + 14, dy + 10, {
         width: contentWidth - 28,
@@ -736,15 +777,31 @@ export async function generateBrandedProposalPdf(
       });
       hy += 24;
       parsed.hotels.forEach((h, i) => {
-        doc.rect(margin, hy, contentWidth, 26).fill(i % 2 === 0 ? "#FFFFFF" : LIGHT_BG);
         const vals = [h.location, h.nights || "-", h.hotelName || "3* Deluxe / 4* Curated", `${h.roomCategory} (${h.meals})`];
+        let maxCellH = 18;
+        vals.forEach((v, cIdx) => {
+          const ch = doc.font("Helvetica").fontSize(8.5).heightOfString(stripUnsupportedUnicode(v), {
+            width: hCols[cIdx] - 10,
+          });
+          if (ch > maxCellH) maxCellH = ch;
+        });
+        const rowH = Math.max(26, maxCellH + 12);
+        if (hy + rowH > pageHeight - 70) {
+          doc.addPage();
+          drawInnerHeader();
+          hy = 82;
+        }
+        if (i % 2 === 1) {
+          drawTranslucentBox(margin, hy, contentWidth, rowH, LIGHT_BG, 0.45);
+        }
+        doc.strokeColor("#E2E8F0").lineWidth(0.5).moveTo(margin, hy + rowH).lineTo(pageWidth - margin, hy + rowH).stroke();
         vals.forEach((v, cIdx) => {
           const x = margin + hCols.slice(0, cIdx).reduce((a, b) => a + b, 0) + 8;
           doc.fillColor(INK).font("Helvetica").fontSize(8.5).text(stripUnsupportedUnicode(v), x, hy + 7, {
             width: hCols[cIdx] - 10,
           });
         });
-        hy += 26;
+        hy += rowH;
       });
       hy += 20;
     }
@@ -803,7 +860,7 @@ export async function generateBrandedProposalPdf(
     "More than a Trip. It's an Experience.",
     margin,
     pageHeight - 95,
-    { width: contentWidth, align: "center" }
+    { width: contentWidth, align: "center", lineBreak: false }
   );
   doc.rect((pageWidth - 52) / 2, pageHeight - 75, 52, 2.5).fill(GOLD);
 
