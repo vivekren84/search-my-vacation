@@ -429,13 +429,12 @@
 
   function countPdfCandidates() {
     let count = collectPdfUrls().length;
-    const cards = document.querySelectorAll('button, [role="button"], div');
+    const cards = document.querySelectorAll('button, [role="button"], [data-testid*="artifact"]');
     for (const el of cards) {
-      if (el.children.length > 6) continue;
       const text = (el.textContent || "").trim();
       if (
         text.length > 0 &&
-        text.length < 220 &&
+        text.length < 260 &&
         (/Document\s*[·•]\s*PDF/i.test(text) || /\b[A-Za-z0-9_-]+\.pdf\b/i.test(text))
       ) {
         count++;
@@ -483,17 +482,18 @@
       }
     }
 
-    // Step 2: Click the newest "Document · PDF" artifact card to open it, then click Download
-    const cards = Array.from(document.querySelectorAll('button, [role="button"], div')).reverse();
+    // Step 2: Click the newest clickable "Document · PDF" artifact card to open it, then click Download
+    const cards = Array.from(document.querySelectorAll('button, [role="button"], [data-testid*="artifact"]')).reverse();
     for (const card of cards) {
       const text = (card.textContent || "").trim();
       if (
         text.length > 0 &&
-        text.length < 220 &&
-        (/Document\s*[·•]\s*PDF/i.test(text) || /\.pdf\b/i.test(text))
+        text.length < 260 &&
+        (/Document\s*[·•]\s*PDF/i.test(text) || /\b[A-Za-z0-9_-]+\.pdf\b/i.test(text))
       ) {
-        card.click();
-        await new Promise((r) => setTimeout(r, 700));
+        const clickable = card.closest('button, [role="button"]') || card;
+        clickable.click();
+        await new Promise((r) => setTimeout(r, 1200));
         if (latestCapturedPdf && latestCapturedPdf.capturedAt > prevTime) {
           return {
             pdfBase64: latestCapturedPdf.pdfBase64,
@@ -502,14 +502,13 @@
         }
         const dlBtn = Array.from(document.querySelectorAll('button, [role="button"], a[download]'))
           .reverse()
-          .find((b) =>
-            /download/i.test(
-              `${b.getAttribute("aria-label") || ""} ${b.getAttribute("data-testid") || ""} ${b.getAttribute("title") || ""}`
-            )
-          );
+          .find((b) => {
+            const combined = `${b.getAttribute("aria-label") || ""} ${b.getAttribute("data-testid") || ""} ${b.getAttribute("title") || ""} ${b.textContent || ""}`;
+            return /download/i.test(combined) && (b.textContent || "").trim().length < 50;
+          });
         if (dlBtn) {
           dlBtn.click();
-          for (let i = 0; i < 15; i++) {
+          for (let i = 0; i < 30; i++) {
             await new Promise((r) => setTimeout(r, 200));
             if (latestCapturedPdf && latestCapturedPdf.capturedAt > prevTime) {
               return {
@@ -573,12 +572,18 @@
 
   async function extractAndSend(taskId) {
     const rawText = extractAssistantText();
-    const pdfPayload = await tryFetchGeneratedPdf(true);
+    let pdfPayload = await tryFetchGeneratedPdf(true);
+
+    // Retry up to 3 times if Claude's PDF artifact/download took a few extra seconds to mount
+    for (let attempt = 0; !pdfPayload && attempt < 3; attempt++) {
+      await new Promise((r) => setTimeout(r, 4000));
+      pdfPayload = await tryFetchGeneratedPdf(true);
+    }
 
     // Guardrail: never convert Claude's internal advisor cost/note summary into a fake client PDF
     if (!pdfPayload && looksLikeAdvisorNoteOrIntro(rawText)) {
       showBannerNotice(
-        "⚠️ Claude finished with a summary note — click the PDF download in Claude, then click 'Send Latest Output to SMV' below.",
+        "⚠️ Claude finished — click the PDF download in Claude, then click 'Send Latest Output to SMV' below.",
         true
       );
       showFloatingButton(taskId);
@@ -600,6 +605,9 @@
         }
       }
     );
+    if (pdfPayload) {
+      showBannerNotice(`✅ Auto-synced ${pdfPayload.pdfFileName} to SMV & attached to trip!`, false);
+    }
     showFloatingButton(taskId);
   }
 
