@@ -19,6 +19,7 @@ import { DestinationAutocomplete } from "@/components/portal/DestinationAutocomp
 import { MultiContactEditor, StructuredContact } from "@/components/portal/MultiContactEditor";
 import { ZohoGstImportModal } from "@/components/portal/ZohoGstImportModal";
 import { ExportTripsModal } from "@/components/portal/ExportTripsModal";
+import { PendingTestimonialsModal } from "@/components/portal/PendingTestimonialsModal";
 
 interface StaffSession {
   fullName: string;
@@ -222,6 +223,8 @@ export default function PortalDashboardPage() {
   // Team Provisioning State (US-001)
   const [teamMembers, setTeamMembers] = useState<TeamMember[]>(DEFAULT_TEAM_MEMBERS);
   const [showInviteModal, setShowInviteModal] = useState(false);
+  const [showTestimonialsModal, setShowTestimonialsModal] = useState(false);
+  const [pendingTestimonialsCount, setPendingTestimonialsCount] = useState(0);
   const [inviteName, setInviteName] = useState("");
   const [inviteEmail, setInviteEmail] = useState("");
   const [invitePhone, setInvitePhone] = useState("+91 ");
@@ -720,6 +723,51 @@ export default function PortalDashboardPage() {
 
     return () => window.removeEventListener("message", handleBridgeMessage);
   }, []);
+
+  // R1.5.6.1 M3: Super Admin Pending Testimonials Auto-Check & Deep-Link
+  useEffect(() => {
+    if (!session) return;
+    const superAdminUser =
+      session.role === "super_admin" ||
+      session.email?.toLowerCase() === "vivek@searchmyvacation.com";
+    if (!superAdminUser) return;
+
+    let cancelled = false;
+    fetch(
+      `/api/portal/testimonials?status=pending&callerEmail=${encodeURIComponent(
+        session.email
+      )}`,
+      {
+        headers: {
+          "x-staff-email": session.email,
+          "x-staff-role": session.role,
+        },
+        cache: "no-store",
+      }
+    )
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (cancelled || !data) return;
+        const count = typeof data.pendingCount === "number" ? data.pendingCount : 0;
+        setPendingTestimonialsCount(count);
+
+        const openViaQuery =
+          typeof window !== "undefined" &&
+          new URLSearchParams(window.location.search).get("open_testimonials") === "1";
+        const dismissedThisSession =
+          typeof window !== "undefined" &&
+          sessionStorage.getItem("smv_testimonials_dismissed") === "1";
+
+        if (openViaQuery || (count > 0 && !dismissedThisSession)) {
+          setShowTestimonialsModal(true);
+        }
+      })
+      .catch(() => {});
+
+    return () => {
+      cancelled = true;
+    };
+  }, [session]);
 
   useEffect(() => {
     // Check staff session
@@ -1698,6 +1746,25 @@ COMMERCIAL & PRICING GOVERNANCE:
         </div>
 
         <div className="flex items-center gap-1.5 sm:gap-3.5 shrink-0">
+          {/* Pending Traveler Reviews Pill (Super Admin Only) */}
+          {isSuperAdmin && (
+            <button
+              onClick={() => setShowTestimonialsModal(true)}
+              className={`flex items-center gap-1.5 rounded-full px-2.5 sm:px-3.5 py-1.5 text-[11px] sm:text-xs font-bold uppercase tracking-wider transition shadow-md whitespace-nowrap ${
+                pendingTestimonialsCount > 0
+                  ? "bg-amber-400 text-[#0F172A] hover:bg-amber-300"
+                  : "border border-white/20 bg-white/10 text-white hover:border-[#F5951C]"
+              }`}
+              title="Moderate Pending Traveler Reviews (Super Admin Only)"
+            >
+              <span>⭐</span>
+              <span className="hidden sm:inline">
+                Reviews ({pendingTestimonialsCount} Pending)
+              </span>
+              <span className="sm:hidden">{pendingTestimonialsCount}</span>
+            </button>
+          )}
+
           {/* Invite Team Members Button (Super Admin & Admin Only) */}
           {canManageTeam && (
             <button
@@ -5269,6 +5336,26 @@ COMMERCIAL & PRICING GOVERNANCE:
             );
             setDirectoryNotice(msg);
             setTimeout(() => setDirectoryNotice(null), 5000);
+          }}
+        />
+      )}
+
+      {/* Super Admin Pending Traveler Reviews Modal (EPIC 6) */}
+      {isSuperAdmin && (
+        <PendingTestimonialsModal
+          isOpen={showTestimonialsModal}
+          callerEmail={session.email}
+          callerRole={session.role}
+          onClose={() => {
+            setShowTestimonialsModal(false);
+            try {
+              sessionStorage.setItem("smv_testimonials_dismissed", "1");
+            } catch {}
+          }}
+          onPendingCountChange={(count) => setPendingTestimonialsCount(count)}
+          onNotice={(msg) => {
+            setCrmNotice(msg);
+            setTimeout(() => setCrmNotice(null), 5000);
           }}
         />
       )}

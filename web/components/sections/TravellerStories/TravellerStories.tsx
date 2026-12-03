@@ -2,6 +2,7 @@ import Image from "next/image";
 import Link from "next/link";
 
 import type { HomepageTravellerStory } from "@/lib/traveller-stories/getHomepageTravellerStories";
+import { VerifiedReviewsStrip } from "@/components/sections/TravellerStories/VerifiedReviewsStrip";
 
 /**
  * Homepage Traveller Stories — curated preview (Release 1.1).
@@ -126,6 +127,8 @@ export default function TravellerStories({ stories }: { stories: HomepageTravell
             Explore All Traveller Stories <span aria-hidden="true" className="ml-2">→</span>
           </Link>
         </div>
+
+        <VerifiedReviewsStrip limit={3} />
       </div>
     </section>
   );

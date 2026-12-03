@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import PublicPage from "@/components/layout/PublicPage";
 import { EditorialContinuation } from "@/components/discovery/EditorialCards";
 import { TravellerStoryGrid } from "@/components/discovery/TravellerStoryCards";
+import { VerifiedReviewsStrip } from "@/components/sections/TravellerStories/VerifiedReviewsStrip";
 import { getApprovedTravellerJourneys } from "@/lib/traveller-stories/getTravellerJourneys";
 import { siteBrand } from "@/config/brand.config";
 
@@ -41,6 +42,8 @@ export default async function TravellerStoriesPage() {
           </h2>
 
           <TravellerStoryGrid journeys={journeys} />
+
+          <VerifiedReviewsStrip limit={12} />
         </div>
       </section>
 
