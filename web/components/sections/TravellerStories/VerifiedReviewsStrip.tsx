@@ -51,16 +51,16 @@ export function VerifiedReviewsStrip({
   }
 
   return (
-    <div className="mt-12 sm:mt-16 pt-10 border-t border-black/10 dark:border-white/10">
+    <div className="mt-12 sm:mt-16 pt-10 border-t border-[#e4d2b5]">
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2 mb-6">
         <div>
           <p className="text-[11px] font-bold uppercase tracking-[0.2em] text-[#F5951C]">
             Live Guest Feedback
           </p>
-          <h3 className="mt-1 text-xl sm:text-2xl font-bold text-[#0F172A] dark:text-white">
+          <h3 className="mt-1 font-serif text-xl sm:text-2xl font-bold text-[#2A211C]">
             {title}
           </h3>
-          <p className="mt-1 text-sm text-[#475569] dark:text-white/65">
+          <p className="mt-1 text-sm text-[#5B3712]">
             {subtitle}
           </p>
         </div>
@@ -78,28 +78,31 @@ export function VerifiedReviewsStrip({
           return (
             <article
               key={review.id}
-              className="rounded-2xl border border-black/10 dark:border-white/10 bg-white dark:bg-white/[0.04] p-5 shadow-sm flex flex-col justify-between gap-4"
+              className="rounded-[1.5rem] border border-[#e4d2b5] bg-white p-6 shadow-[0_14px_34px_rgba(91,55,18,.07)] flex flex-col justify-between gap-4"
             >
               <div className="space-y-3">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-sm font-semibold text-[#F5951C]" aria-label={`${review.rating} out of 5 stars`}>
+                  <span
+                    className="text-sm font-semibold text-[#F5951C]"
+                    aria-label={`${review.rating} out of 5 stars`}
+                  >
                     {stars}
                   </span>
-                  <span className="rounded-full bg-[#F1F5F9] dark:bg-white/10 px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-[#475569] dark:text-white/70">
+                  <span className="rounded-full bg-[#FFF7EC] border border-[#e4d2b5] px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-[#5B3712]">
                     {sourceLabel}
                   </span>
                 </div>
-                <p className="text-sm leading-relaxed text-[#334155] dark:text-white/85">
+                <p className="text-sm leading-relaxed text-[#2A211C]">
                   &ldquo;{review.published_text}&rdquo;
                 </p>
               </div>
 
-              <div className="pt-3 border-t border-black/5 dark:border-white/10 flex items-center justify-between gap-2 text-xs">
-                <span className="font-bold text-[#0F172A] dark:text-white">
+              <div className="pt-3 border-t border-[#f0e4d2] flex items-center justify-between gap-2 text-xs">
+                <span className="font-bold text-[#2A211C]">
                   {review.author_name}
                 </span>
                 {review.destination_or_trip && (
-                  <span className="text-[#64748B] dark:text-white/60 truncate max-w-[55%]">
+                  <span className="text-[#5B3712] truncate max-w-[55%]">
                     {review.destination_or_trip}
                   </span>
                 )}
