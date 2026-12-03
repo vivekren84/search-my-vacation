@@ -60,7 +60,10 @@
             let name = "";
             const disp = response.headers.get("content-disposition") || "";
             const m = /filename[^;=\n]*=((['"]).*?\2|[^;\n]*)/i.exec(disp);
-            if (m && m[1]) name = m[1].replace(/['"]/g, "").trim();
+            if (m && m[1]) {
+              name = m[1].replace(/['"]/g, "").replace(/^utf-8''/i, "").trim();
+              try { name = decodeURIComponent(name); } catch {}
+            }
             if (!name && url) {
               const qp = /[?&]path=([^&]+)/i.exec(url);
               if (qp && qp[1]) {

@@ -29,7 +29,7 @@
 | Milestone | Branch | Epics Included | Status |
 | :--- | :--- | :--- | :--- |
 | **Milestone 1** | `feature/r1.5.6.1-m1-qa-accounts-tiger-purge` | **EPIC 4** (3 Pre-Prod-Only QA Accounts), **EPIC 5** (Purge Legacy `"Tiger"` + Active `staffOptions` Filter) | Done & Verified (Pre-Prod) |
-| **Milestone 2** | `feature/r1.5.6.1-m2-portal-bridge-extension` | **EPIC 1** (SMV Portal Handshake & Auto-Receive), **EPIC 2** (Cross-Browser MV3 Extension) | Deployed to Pre-Prod (UI & Fallback Verified; Live Extension UAT Ready) |
+| **Milestone 2** | `feature/r1.5.6.1-m2-portal-bridge-extension` | **EPIC 1** (SMV Portal Handshake & Auto-Receive), **EPIC 2** (Cross-Browser MV3 Extension) | Done & Verified (Pre-Prod) |
 | **Milestone 3** | `feature/r1.5.6.1-m3-testimonials-automation` | **EPIC 6** (Automated Google Reviews & Feedback Form Testimonials + `super_admin` Moderation) | Planned |
 | **Milestone 4** | `feature/r1.5.6.1-m4-packaging-cross-browser-qa` | **EPIC 3** (Packaging, Setup Guide & Multi-Device / RBAC / Testimonials QA) | Planned |
 

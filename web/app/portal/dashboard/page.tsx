@@ -4266,25 +4266,6 @@ COMMERCIAL & PRICING GOVERNANCE:
                   )}
                 </div>
 
-                <div className="p-4 rounded-xl bg-[#F8FAFC] dark:bg-[#09090B] border border-[#E2E8F0] dark:border-white/10 space-y-3 text-xs">
-                  <div className="flex justify-between items-center">
-                    <span className="font-bold text-[#0F172A] dark:text-white">Proposal PDF Ready for Download:</span>
-                    <span className="text-emerald-600 dark:text-emerald-400 font-mono text-[11px]">Format: Official Client PDF</span>
-                  </div>
-                  <div className="p-3 bg-[#F1F5F9] dark:bg-black/40 rounded-lg flex justify-between items-center">
-                    <div>
-                      <p className="font-bold text-[#F5951C]">8-Day_Kashmir_Serenity_Circuit_Proposal_v1.0.pdf</p>
-                      <p className="text-[10px] text-[#475569] dark:text-white/50">Includes Day-by-Day schedule, boutique stays, pure-veg dining & GST pricing</p>
-                    </div>
-                    <button
-                      onClick={() => window.print()}
-                      className="px-3 py-1.5 rounded-lg bg-[#F5951C] text-[#0F172A] font-bold text-xs uppercase tracking-wider hover:bg-[#e08515]"
-                    >
-                      Download PDF
-                    </button>
-                  </div>
-                </div>
-
                 <div className="flex justify-end gap-3">
                   <button
                     onClick={() => {

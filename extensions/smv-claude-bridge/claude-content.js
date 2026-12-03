@@ -594,7 +594,8 @@
         const disp = res.headers.get("content-disposition") || "";
         const m = /filename[^;=\n]*=((['"]).*?\2|[^;\n]*)/i.exec(disp);
         if (m && m[1]) {
-          fileName = m[1].replace(/['"]/g, "").trim();
+          fileName = m[1].replace(/['"]/g, "").replace(/^utf-8''/i, "").trim();
+          try { fileName = decodeURIComponent(fileName); } catch {}
         }
         if (!fileName || !/\.pdf$/i.test(fileName)) {
           fileName = "SMV_Claude_Itinerary.pdf";
