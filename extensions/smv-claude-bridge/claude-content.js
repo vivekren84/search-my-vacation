@@ -457,13 +457,19 @@
   async function triggerDownloadButtonCapture() {
     const prevTime = latestCapturedPdf?.capturedAt || 0;
 
-    // Step 1: Look for an explicit Download button (e.g. inside an already-open Artifact pane)
+    // Step 1: Look for an explicit Download button (e.g. "Download as PDF" in Artifact pane)
     const allButtons = Array.from(document.querySelectorAll('button, [role="button"], a[download]')).reverse();
     for (const btn of allButtons) {
       const aria = (btn.getAttribute("aria-label") || "").trim();
       const testId = (btn.getAttribute("data-testid") || "").trim();
       const title = (btn.getAttribute("title") || "").trim();
-      if (/download/i.test(aria) || /download/i.test(testId) || /download/i.test(title)) {
+      const txt = (btn.textContent || "").trim();
+      if (
+        /download/i.test(aria) ||
+        /download/i.test(testId) ||
+        /download/i.test(title) ||
+        (/download/i.test(txt) && txt.length < 40)
+      ) {
         btn.click();
         for (let i = 0; i < 15; i++) {
           await new Promise((r) => setTimeout(r, 200));
@@ -535,7 +541,7 @@
         const res = await fetch(cand.url, { credentials: "include" });
         if (!res.ok) continue;
         const buf = await res.arrayBuffer();
-        if (buf.byteLength < 100 || buf.byteLength > 10_000_000) continue;
+        if (buf.byteLength < 100 || buf.byteLength > 25_000_000) continue;
 
         const header = new Uint8Array(buf.slice(0, 4));
         const isPdf = header[0] === 0x25 && header[1] === 0x50 && header[2] === 0x44 && header[3] === 0x46;

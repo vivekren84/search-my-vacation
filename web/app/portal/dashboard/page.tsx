@@ -1541,13 +1541,57 @@ COMMERCIAL & PRICING GOVERNANCE:
     setClaudePdfLoading(true);
     setClaudePdfError(null);
     try {
+      let uploadedStoragePath: string | undefined;
+      let uploadedFileSize: number | undefined;
+      let resolvedFileName = effectivePdfFileName;
+
+      // For incoming Claude PDFs when a trip is selected, upload directly to Supabase Storage
+      // via signed upload URL so large PDFs (>4.5 MB) never hit Vercel's serverless body limit.
+      if (effectivePdfBase64 && effectiveTripId) {
+        const binStr = atob(effectivePdfBase64);
+        const bytes = new Uint8Array(binStr.length);
+        for (let i = 0; i < binStr.length; i++) {
+          bytes[i] = binStr.charCodeAt(i);
+        }
+        const pdfBlob = new Blob([bytes], { type: "application/pdf" });
+        uploadedFileSize = pdfBlob.size;
+
+        const signRes = await fetch("/api/portal/itineraries/upload-url", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            tripId: effectiveTripId,
+            fileName: effectivePdfFileName || `${effectiveTripCode || "SMV"}_Itinerary.pdf`,
+          }),
+        });
+        const signData = await signRes.json();
+        if (!signRes.ok || !signData.ok || !signData.signedUploadUrl) {
+          setClaudePdfError(signData?.message || "Failed to initialize direct PDF upload.");
+          return;
+        }
+
+        const putRes = await fetch(signData.signedUploadUrl, {
+          method: "PUT",
+          headers: { "Content-Type": "application/pdf" },
+          body: pdfBlob,
+        });
+        if (!putRes.ok) {
+          setClaudePdfError(`Direct PDF upload failed (${putRes.status}).`);
+          return;
+        }
+        uploadedStoragePath = signData.storagePath;
+        resolvedFileName = signData.fileName;
+      }
+
       const res = await fetch("/api/portal/itineraries/generate-pdf", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           rawText: effectiveRawText,
-          pdfBase64: effectivePdfBase64,
-          pdfFileName: effectivePdfFileName,
+          pdfBase64: uploadedStoragePath ? undefined : effectivePdfBase64,
+          pdfFileName: resolvedFileName,
+          uploadedStoragePath,
+          uploadedFileSize,
           tripId: effectiveTripId || undefined,
           tripCode: effectiveTripCode,
           clientName: effectiveClientName,
@@ -1564,7 +1608,14 @@ COMMERCIAL & PRICING GOVERNANCE:
           callerRole: session?.role || "",
         }),
       });
-      const data = await res.json();
+      const rawResp = await res.text();
+      let data: any = {};
+      try {
+        data = JSON.parse(rawResp);
+      } catch {
+        setClaudePdfError(rawResp.slice(0, 180) || `Server error (${res.status}).`);
+        return;
+      }
       if (!res.ok || !data.ok) {
         setClaudePdfError(data.message || "Failed to generate branded PDF.");
         return;
@@ -1577,7 +1628,7 @@ COMMERCIAL & PRICING GOVERNANCE:
       setItineraryRefreshSeq((n) => n + 1);
       setClaudeGeneratedPdf({
         fileName: data.fileName,
-        pdfBase64: data.pdfBase64,
+        pdfBase64: data.pdfBase64 || effectivePdfBase64 || "",
         unsplashCount: data.unsplashCount || 0,
       });
       setClaudeImportSuccess(

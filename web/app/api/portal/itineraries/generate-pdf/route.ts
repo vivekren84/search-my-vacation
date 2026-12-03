@@ -12,6 +12,8 @@ export async function POST(request: Request) {
       rawText,
       pdfBase64: incomingPdfBase64,
       pdfFileName: incomingPdfFileName,
+      uploadedStoragePath,
+      uploadedFileSize,
       tripId,
       tripCode,
       clientName,
@@ -28,17 +30,19 @@ export async function POST(request: Request) {
       callerRole = "",
     } = body || {};
 
+    const hasUploadedStorage =
+      typeof uploadedStoragePath === "string" && uploadedStoragePath.trim().length > 0;
     const hasIncomingPdf =
       typeof incomingPdfBase64 === "string" && incomingPdfBase64.trim().length > 100;
 
-    if (!hasIncomingPdf && (!rawText || typeof rawText !== "string" || !rawText.trim())) {
+    if (!hasUploadedStorage && !hasIncomingPdf && (!rawText || typeof rawText !== "string" || !rawText.trim())) {
       return NextResponse.json(
         { ok: false, message: "Please paste the Claude Project output before generating the PDF." },
         { status: 400 }
       );
     }
 
-    let buffer: Buffer;
+    let buffer: Buffer = Buffer.alloc(0);
     let fileName: string;
     let unsplashCount = 0;
     const safeRawText = typeof rawText === "string" && rawText.trim() ? rawText : `${destination || "Bespoke"} ${duration || ""}`.trim();
@@ -54,7 +58,15 @@ export async function POST(request: Request) {
       planningDetails,
     });
 
-    if (hasIncomingPdf) {
+    if (hasUploadedStorage) {
+      const safeCode = (parsed.tripCode || "SMV").replace(/[^a-zA-Z0-9_-]/g, "");
+      const safeClient = (parsed.clientName || "Proposal").replace(/[^a-zA-Z0-9_-]+/g, "_");
+      const rawName =
+        typeof incomingPdfFileName === "string" && incomingPdfFileName.trim()
+          ? incomingPdfFileName.trim().replace(/[^a-zA-Z0-9._-]/g, "_")
+          : `${safeCode}_${safeClient}_Itinerary.pdf`;
+      fileName = rawName.toLowerCase().endsWith(".pdf") ? rawName : `${rawName}.pdf`;
+    } else if (hasIncomingPdf) {
       const decoded = Buffer.from(incomingPdfBase64.trim(), "base64");
       if (decoded.subarray(0, 4).toString("ascii") !== "%PDF") {
         return NextResponse.json(
@@ -97,28 +109,35 @@ export async function POST(request: Request) {
 
       const caller = await resolveStaffCaller(request, callerEmail, callerName, callerRole);
       const safeName = fileName.replace(/[^a-zA-Z0-9._-]/g, "_");
-      const storagePath = `${tripId}/${Date.now()}_${safeName}`;
+      const storagePath = hasUploadedStorage
+        ? String(uploadedStoragePath).trim()
+        : `${tripId}/${Date.now()}_${safeName}`;
+      const effectiveSize = hasUploadedStorage
+        ? Number(uploadedFileSize || 0) || 0
+        : buffer.length;
 
-      const uploadRes = await fetch(
-        `${config.projectUrl}/storage/v1/object/trip-documents/${storagePath}`,
-        {
-          method: "POST",
-          headers: {
-            apikey: config.secretKey,
-            Authorization: `Bearer ${config.secretKey}`,
-            "Content-Type": "application/pdf",
-          },
-          body: new Uint8Array(buffer),
-          signal: AbortSignal.timeout(15000),
-        }
-      );
-
-      if (!uploadRes.ok) {
-        const errText = await uploadRes.text();
-        return NextResponse.json(
-          { ok: false, message: `PDF generated, but storage upload failed: ${errText}` },
-          { status: 502 }
+      if (!hasUploadedStorage) {
+        const uploadRes = await fetch(
+          `${config.projectUrl}/storage/v1/object/trip-documents/${storagePath}`,
+          {
+            method: "POST",
+            headers: {
+              apikey: config.secretKey,
+              Authorization: `Bearer ${config.secretKey}`,
+              "Content-Type": "application/pdf",
+            },
+            body: new Uint8Array(buffer),
+            signal: AbortSignal.timeout(15000),
+          }
         );
+
+        if (!uploadRes.ok) {
+          const errText = await uploadRes.text();
+          return NextResponse.json(
+            { ok: false, message: `PDF generated, but storage upload failed: ${errText}` },
+            { status: 502 }
+          );
+        }
       }
 
       const headers = getAdminHeaders(config.secretKey, { Prefer: "return=representation" });
@@ -131,7 +150,7 @@ export async function POST(request: Request) {
           file_name: fileName,
           storage_path: storagePath,
           mime_type: "application/pdf",
-          file_size: buffer.length,
+          file_size: effectiveSize,
           uploaded_by: caller.userId,
           uploaded_by_name: caller.displayName,
         }),
@@ -275,12 +294,12 @@ export async function POST(request: Request) {
     return NextResponse.json({
       ok: true,
       fileName,
-      fileSize: buffer.length,
+      fileSize: hasUploadedStorage ? Number(uploadedFileSize || 0) || 0 : buffer.length,
       dayCount: parsed.days.length,
       unsplashCount,
       attachedDocument,
       persistedItineraryId,
-      pdfBase64: buffer.toString("base64"),
+      pdfBase64: hasUploadedStorage ? undefined : buffer.toString("base64"),
       message: attachedDocument
         ? `Generated ${fileName} (${unsplashCount} Unsplash visuals) and attached to trip ${parsed.tripCode || ""}!`
         : `Generated ${fileName} (${unsplashCount} Unsplash visuals).`,

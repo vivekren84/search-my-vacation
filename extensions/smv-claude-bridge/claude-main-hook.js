@@ -9,7 +9,7 @@
   window.__SMV_CLAUDE_MAIN_HOOK__ = true;
 
   function emitPdfBlob(blob, hintName) {
-    if (!blob || blob.size < 100 || blob.size > 10_000_000) return;
+    if (!blob || blob.size < 100 || blob.size > 25_000_000) return;
     const reader = new FileReader();
     reader.onloadend = () => {
       const dataUrl = typeof reader.result === "string" ? reader.result : "";
