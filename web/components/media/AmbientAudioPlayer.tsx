@@ -29,19 +29,50 @@ export function AmbientAudioPlayer() {
   const pathname = usePathname();
   const audioContext = useAmbientAudio();
   const [isPlaying, setIsPlaying] = useState(false);
+  const [hasOpenModal, setHasOpenModal] = useState(false);
 
   useEffect(() => {
     setIsPlaying(audioContext.isPlaying && !audioContext.isMuted);
   }, [audioContext.isPlaying, audioContext.isMuted]);
 
+  useEffect(() => {
+    if (typeof document === "undefined") return;
+    const checkModal = () => {
+      setHasOpenModal(
+        Boolean(document.querySelector('[role="dialog"], [aria-modal="true"]'))
+      );
+    };
+    checkModal();
+    const observer = new MutationObserver(checkModal);
+    observer.observe(document.body, { childList: true, subtree: true });
+    return () => observer.disconnect();
+  }, []);
+
   const { isMuted, showDiscoveryTooltip, toggleMute, dismissDiscoveryTooltip } = audioContext;
   const isPlayingActive = !isMuted;
 
-  // Collision avoidance on Journey Passport & bottom-right placement
-  const isPassportRoute = pathname?.startsWith("/journey-passport");
-  const positionClasses = isPassportRoute
-    ? "bottom-24 right-4 md:bottom-28 md:right-6"
-    : "bottom-4 right-4 md:bottom-5 md:right-5";
+  // Suppress floating control on multi-step wizards, staff portal, or open modals
+  const isWizardOrPortalRoute =
+    pathname?.startsWith("/journey-passport") ||
+    pathname?.startsWith("/journey-director") ||
+    pathname?.startsWith("/portal");
+
+  if (isWizardOrPortalRoute || hasOpenModal) {
+    return (
+      <aside aria-label="Ambient soundscape player" className="hidden" aria-hidden="true">
+        <audio
+          src="/audio/smv-ambient-journey.mp3"
+          preload="metadata"
+          className="hidden"
+          aria-hidden="true"
+        />
+        <span aria-label="Ambient soundscape player: Sanctuary of Silence" className="sr-only" />
+      </aside>
+    );
+  }
+
+  // Anchor to bottom-4 left-4 across all viewports (away from right-aligned "Continue" CTAs)
+  const positionClasses = "bottom-4 left-4 md:bottom-5 md:left-5";
 
   return (
     <aside
@@ -61,7 +92,7 @@ export function AmbientAudioPlayer() {
       {showDiscoveryTooltip ? (
         <div
           role="status"
-          className="journey-passport-enter absolute bottom-full right-0 mb-3 w-64 max-w-[calc(100vw-2rem)] rounded-2xl border border-[#e4d2b5] bg-[#2A211C]/95 p-3.5 text-xs text-white shadow-2xl backdrop-blur-md"
+          className="journey-passport-enter absolute bottom-full left-0 mb-3 w-64 max-w-[calc(100vw-2rem)] rounded-2xl border border-[#e4d2b5] bg-[#2A211C]/95 p-3.5 text-xs text-white shadow-2xl backdrop-blur-md"
         >
           <div className="flex items-start justify-between gap-2">
             <div>
@@ -80,7 +111,7 @@ export function AmbientAudioPlayer() {
             </button>
           </div>
           {/* Tooltip pointer arrow */}
-          <div className="absolute -bottom-1.5 right-4 size-3 rotate-45 border-b border-r border-[#e4d2b5] bg-[#2A211C]" />
+          <div className="absolute -bottom-1.5 left-4 size-3 rotate-45 border-b border-r border-[#e4d2b5] bg-[#2A211C]" />
         </div>
       ) : null}
 
