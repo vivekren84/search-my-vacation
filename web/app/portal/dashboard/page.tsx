@@ -319,7 +319,13 @@ export default function PortalDashboardPage() {
   const [lastPersistedItineraryId, setLastPersistedItineraryId] = useState<string | null>(null);
   const [claudeSyncDayCount, setClaudeSyncDayCount] = useState<number | null>(null);
   const handleAutoPdfFromBridgeRef = useRef<
-    (payload: { rawText: string; tripId?: string; tripCode?: string }) => void
+    (payload: {
+      rawText: string;
+      tripId?: string;
+      tripCode?: string;
+      pdfBase64?: string;
+      pdfFileName?: string;
+    }) => void
   >(() => {});
   const [claudeGeneratedPdf, setClaudeGeneratedPdf] = useState<{
     fileName: string;
@@ -665,21 +671,35 @@ export default function PortalDashboardPage() {
       }
       if (e.data.type === "SMV_CLAUDE_OUTPUT_READY") {
         const rawText = typeof e.data.rawText === "string" ? e.data.rawText : "";
-        if (rawText.trim()) {
+        const incomingPdfBase64 =
+          typeof e.data.pdfBase64 === "string" && e.data.pdfBase64.trim()
+            ? e.data.pdfBase64.trim()
+            : undefined;
+        const incomingPdfFileName =
+          typeof e.data.pdfFileName === "string" && e.data.pdfFileName.trim()
+            ? e.data.pdfFileName.trim()
+            : undefined;
+        if (rawText.trim() || incomingPdfBase64) {
           const incomingTripId =
             typeof e.data.tripId === "string" && e.data.tripId.trim() ? e.data.tripId.trim() : undefined;
           const incomingTripCode =
             typeof e.data.tripCode === "string" && e.data.tripCode.trim() ? e.data.tripCode.trim() : undefined;
-          setClaudeInputText(rawText);
+          if (rawText.trim()) setClaudeInputText(rawText);
           if (incomingTripId) setClaudeSelectedTripId(incomingTripId);
           if (incomingTripCode) setClaudeTripCode(incomingTripCode);
           setShowClaudeModal(true);
-          setBridgeToast("Claude output received — generating branded PDF & attaching to trip…");
+          setBridgeToast(
+            incomingPdfBase64
+              ? "Claude PDF received — saving & attaching directly to trip…"
+              : "Claude output received — generating branded PDF & attaching to trip…"
+          );
           setTimeout(() => setBridgeToast(null), 6000);
           handleAutoPdfFromBridgeRef.current({
             rawText,
             tripId: incomingTripId,
             tripCode: incomingTripCode,
+            pdfBase64: incomingPdfBase64,
+            pdfFileName: incomingPdfFileName,
           });
         }
       }
@@ -1490,8 +1510,12 @@ COMMERCIAL & PRICING GOVERNANCE:
     rawText?: string;
     tripId?: string;
     tripCode?: string;
+    pdfBase64?: string;
+    pdfFileName?: string;
   }) {
     const effectiveRawText = override?.rawText ?? claudeInputText;
+    const effectivePdfBase64 = override?.pdfBase64;
+    const effectivePdfFileName = override?.pdfFileName;
     const effectiveTripId = override?.tripId ?? claudeSelectedTripId;
     const matchedTrip = effectiveTripId
       ? crmTrips.find((t) => t.id === effectiveTripId)
@@ -1501,7 +1525,7 @@ COMMERCIAL & PRICING GOVERNANCE:
     const effectiveClientMobile = claudeClientMobile || matchedTrip?.customerMobile || "";
     const effectiveDestination = claudeBriefLocation || matchedTrip?.destination || "";
 
-    if (!effectiveRawText.trim()) {
+    if (!effectivePdfBase64 && !effectiveRawText.trim()) {
       setClaudePdfError("Please paste the Claude Project output first.");
       return;
     }
@@ -1513,6 +1537,8 @@ COMMERCIAL & PRICING GOVERNANCE:
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           rawText: effectiveRawText,
+          pdfBase64: effectivePdfBase64,
+          pdfFileName: effectivePdfFileName,
           tripId: effectiveTripId || undefined,
           tripCode: effectiveTripCode,
           clientName: effectiveClientName,

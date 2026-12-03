@@ -71,8 +71,8 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
 
   // ── 2. Claude content script: output is ready ─────────────────────────────
   if (msg.type === "CLAUDE_OUTPUT_READY") {
-    const { taskId, rawText, sourceUrl } = msg;
-    if (!taskId || !rawText) {
+    const { taskId, rawText, sourceUrl, pdfBase64, pdfFileName } = msg;
+    if (!taskId || (!rawText && !pdfBase64)) {
       sendResponse({ ok: false });
       return;
     }
@@ -80,7 +80,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     // Keep task metadata alive so advisor can click floating re-sync button after edits
     loadTask(taskId, (task) => {
       if (task) {
-        deliverOutputToSmv(task, rawText, sourceUrl);
+        deliverOutputToSmv(task, rawText, sourceUrl, pdfBase64, pdfFileName);
       } else {
         // Fallback: deliver to any open SMV portal tab
         chrome.tabs.query(
@@ -96,7 +96,9 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
               deliverOutputToSmv(
                 { taskId, tripId: null, tripCode: null, smvTabId: smvTabs[0].id },
                 rawText,
-                sourceUrl
+                sourceUrl,
+                pdfBase64,
+                pdfFileName
               );
             }
           }
@@ -182,7 +184,7 @@ function injectPromptToClaudeTab(tabId, taskId, attempt = 0) {
   });
 }
 
-function deliverOutputToSmv(task, rawText, sourceUrl) {
+function deliverOutputToSmv(task, rawText, sourceUrl, pdfBase64, pdfFileName) {
   const { smvTabId, tripId, tripCode, taskId } = task;
   chrome.tabs.sendMessage(
     smvTabId,
@@ -192,7 +194,9 @@ function deliverOutputToSmv(task, rawText, sourceUrl) {
       tripId: tripId || null,
       tripCode: tripCode || null,
       sourceUrl: sourceUrl || null,
-      rawText,
+      rawText: rawText || "",
+      pdfBase64: pdfBase64 || null,
+      pdfFileName: pdfFileName || null,
     },
     () => {
       if (chrome.runtime.lastError) {

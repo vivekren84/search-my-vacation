@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { getSupabaseAdminConfig } from "@/lib/supabase/admin";
 import { getAdminHeaders, resolveStaffCaller } from "@/lib/portal/trip-helpers";
-import { generateBrandedProposalPdf } from "@/lib/itineraries/generateProposalPdf";
+import { generateBrandedProposalPdf, parseClaudeItineraryText } from "@/lib/itineraries/generateProposalPdf";
 
 export const runtime = "nodejs";
 
@@ -10,6 +10,8 @@ export async function POST(request: Request) {
     const body = await request.json();
     const {
       rawText,
+      pdfBase64: incomingPdfBase64,
+      pdfFileName: incomingPdfFileName,
       tripId,
       tripCode,
       clientName,
@@ -26,15 +28,22 @@ export async function POST(request: Request) {
       callerRole = "",
     } = body || {};
 
-    if (!rawText || typeof rawText !== "string" || !rawText.trim()) {
+    const hasIncomingPdf =
+      typeof incomingPdfBase64 === "string" && incomingPdfBase64.trim().length > 100;
+
+    if (!hasIncomingPdf && (!rawText || typeof rawText !== "string" || !rawText.trim())) {
       return NextResponse.json(
         { ok: false, message: "Please paste the Claude Project output before generating the PDF." },
         { status: 400 }
       );
     }
 
-    const { buffer, fileName, unsplashCount, parsed } = await generateBrandedProposalPdf({
-      rawText,
+    let buffer: Buffer;
+    let fileName: string;
+    let unsplashCount = 0;
+    const safeRawText = typeof rawText === "string" && rawText.trim() ? rawText : `${destination || "Bespoke"} ${duration || ""}`.trim();
+    const parsed = parseClaudeItineraryText({
+      rawText: safeRawText,
       tripCode,
       clientName,
       clientMobile,
@@ -44,6 +53,39 @@ export async function POST(request: Request) {
       sourceCity,
       planningDetails,
     });
+
+    if (hasIncomingPdf) {
+      const decoded = Buffer.from(incomingPdfBase64.trim(), "base64");
+      if (decoded.subarray(0, 4).toString("ascii") !== "%PDF") {
+        return NextResponse.json(
+          { ok: false, message: "Attached Claude file is not a valid PDF." },
+          { status: 400 }
+        );
+      }
+      buffer = decoded;
+      const safeCode = (parsed.tripCode || "SMV").replace(/[^a-zA-Z0-9_-]/g, "");
+      const safeClient = (parsed.clientName || "Proposal").replace(/[^a-zA-Z0-9_-]+/g, "_");
+      const rawName =
+        typeof incomingPdfFileName === "string" && incomingPdfFileName.trim()
+          ? incomingPdfFileName.trim().replace(/[^a-zA-Z0-9._-]/g, "_")
+          : `${safeCode}_${safeClient}_Itinerary.pdf`;
+      fileName = rawName.toLowerCase().endsWith(".pdf") ? rawName : `${rawName}.pdf`;
+    } else {
+      const generated = await generateBrandedProposalPdf({
+        rawText: safeRawText,
+        tripCode,
+        clientName,
+        clientMobile,
+        clientType,
+        destination,
+        duration,
+        sourceCity,
+        planningDetails,
+      });
+      buffer = generated.buffer;
+      fileName = generated.fileName;
+      unsplashCount = generated.unsplashCount;
+    }
 
     let attachedDocument: any = null;
 
@@ -194,7 +236,7 @@ export async function POST(request: Request) {
                       const [createdDay] = await dayRes.json();
                       const segDesc = sanitizeText(
                         (d.schedule || [])
-                          .map((s) => `${s.time ? s.time + ": " : ""}${s.activity}`)
+                          .map((s: any) => `${s.time ? s.time + ": " : ""}${s.activity}`)
                           .join("; ") ||
                           d.highlights ||
                           ""

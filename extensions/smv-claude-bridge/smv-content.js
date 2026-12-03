@@ -66,6 +66,8 @@
           tripCode: msg.tripCode || null,
           sourceUrl: msg.sourceUrl || null,
           rawText: msg.rawText || "",
+          pdfBase64: msg.pdfBase64 || null,
+          pdfFileName: msg.pdfFileName || null,
         },
         "*"
       );

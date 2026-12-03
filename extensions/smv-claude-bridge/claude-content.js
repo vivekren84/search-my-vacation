@@ -4,11 +4,9 @@
  * R1.5.6.1 M2 — EPIC 2
  *
  * Receives INJECT_PROMPT from background, injects the prompt text into
- * Claude's ProseMirror editor, clicks Send, waits for streaming to finish,
- * extracts the final assistant response, and sends CLAUDE_OUTPUT_READY back.
- *
- * Also renders a floating "Send Latest Output to SMV & Attach PDF →" button
- * inside claude.ai so advisors can re-sync after follow-up edits.
+ * Claude's ProseMirror editor, clicks Send, waits for streaming + tool/PDF
+ * generation to finish, extracts the generated PDF binary (if present) and
+ * assistant/artifact text, and sends CLAUDE_OUTPUT_READY back to SMV.
  */
 
 (function () {
@@ -36,6 +34,7 @@
   function injectPromptWhenReady(prompt, taskId) {
     const baselineText = extractAssistantText();
     const baselineCount = countAssistantNodes();
+    const baselinePdfCount = countPdfCandidates();
 
     waitForElement(
       'div[contenteditable="true"].ProseMirror, div[contenteditable="true"][data-placeholder], div[contenteditable="true"]',
@@ -45,7 +44,7 @@
         injectText(editor, prompt);
         setTimeout(() => {
           clickSend();
-          waitForStreamingComplete(taskId, baselineText, baselineCount);
+          waitForStreamingComplete(taskId, baselineText, baselineCount, baselinePdfCount);
         }, 650);
       })
       .catch(() => {
@@ -56,7 +55,6 @@
   function injectText(editor, text) {
     editor.focus();
 
-    // Ensure selection is inside the editor so execCommand targets ProseMirror cleanly
     const sel = window.getSelection();
     if (sel) {
       const range = document.createRange();
@@ -67,7 +65,6 @@
 
     const inserted = document.execCommand("insertText", false, text);
 
-    // Fallback: populate ProseMirror paragraph nodes directly & emit InputEvent
     if (!inserted || !editor.textContent || !editor.textContent.trim()) {
       editor.textContent = "";
       const lines = String(text || "").split("\n");
@@ -98,8 +95,8 @@
     console.warn("[SMV Bridge] Send button not found — advisor may press Enter manually.");
   }
 
-  // ── 3. Wait for streaming to finish ──────────────────────────────────────
-  function waitForStreamingComplete(taskId, baselineText, baselineCount) {
+  // ── 3. Wait for streaming + PDF/artifact generation to finish ────────────
+  function waitForStreamingComplete(taskId, baselineText, baselineCount, baselinePdfCount) {
     if (activeObserver) activeObserver.disconnect();
     clearTimeout(activeTimeoutHandle);
     clearTimeout(activeStableTimer);
@@ -107,8 +104,10 @@
     let lastText = baselineText;
     let sawNewOrStreaming = false;
     let finished = false;
+    let settledAt = 0;
     const TIMEOUT = 5 * 60 * 1000; // 5 minutes max
-    const STABLE_MS = 2000;
+    const STABLE_MS = 2500;
+    const SHORT_INTRO_PDF_GRACE_MS = 35000;
 
     function complete() {
       if (finished) return;
@@ -116,7 +115,7 @@
       clearTimeout(activeTimeoutHandle);
       clearTimeout(activeStableTimer);
       if (activeObserver) activeObserver.disconnect();
-      extractAndSend(taskId);
+      void extractAndSend(taskId);
     }
 
     activeTimeoutHandle = setTimeout(complete, TIMEOUT);
@@ -124,25 +123,41 @@
     function evaluate() {
       if (finished) return;
       const stopBtn = document.querySelector(
-        'button[aria-label*="Stop"], button[data-testid="stop-button"]'
+        'button[aria-label*="Stop" i], button[data-testid="stop-button"]'
+      );
+      const isBusy = Boolean(
+        stopBtn ||
+          document.querySelector('[data-is-streaming="true"], [aria-busy="true"]')
       );
       const currentText = extractAssistantText();
       const currentCount = countAssistantNodes();
+      const pdfCount = countPdfCandidates();
+      const hasNewPdf = pdfCount > baselinePdfCount;
 
-      if (stopBtn || currentCount > baselineCount || (currentText && currentText !== baselineText)) {
+      if (isBusy || currentCount > baselineCount || hasNewPdf || (currentText && currentText !== baselineText)) {
         sawNewOrStreaming = true;
       }
 
       if (!sawNewOrStreaming) return;
 
-      if (!stopBtn && currentText) {
-        if (currentText !== lastText || !activeStableTimer) {
+      if (!isBusy && (currentText || hasNewPdf)) {
+        if (!settledAt) settledAt = Date.now();
+        // If Claude only printed a short intro ("I'll build...") without a PDF yet,
+        // give tool execution / PDF generation up to 35s to mount the PDF card.
+        const looksLikeShortIntro = currentText.length < 450 && !hasNewPdf;
+        if (looksLikeShortIntro && Date.now() - settledAt < SHORT_INTRO_PDF_GRACE_MS) {
+          clearTimeout(activeStableTimer);
+          activeStableTimer = setTimeout(evaluate, 1500);
+          return;
+        }
+
+        if (currentText !== lastText || hasNewPdf || !activeStableTimer) {
           lastText = currentText;
           clearTimeout(activeStableTimer);
           activeStableTimer = setTimeout(complete, STABLE_MS);
         }
-      } else if (stopBtn) {
-        // Still streaming — reset stable timer
+      } else if (isBusy) {
+        settledAt = 0;
         clearTimeout(activeStableTimer);
         activeStableTimer = null;
       }
@@ -150,9 +165,11 @@
 
     activeObserver = new MutationObserver(evaluate);
     activeObserver.observe(document.body, { childList: true, subtree: true, characterData: true });
+    // Show floating button early so advisor can also trigger manually anytime
+    showFloatingButton(taskId);
   }
 
-  // ── 4. Extract the last assistant message ─────────────────────────────────
+  // ── 4. Extract generated PDF (if present) + assistant/artifact text ──────
   const ASSISTANT_SELECTORS = [
     ".message-content.assistant .prose",
     "[data-testid='message-content'] .prose",
@@ -170,28 +187,134 @@
   }
 
   function extractAssistantText() {
+    // Prefer artifact body if a long text artifact is open, else latest chat response
+    const artifactNodes = document.querySelectorAll(
+      '[data-testid*="artifact"] .prose, [class*="artifact"] .prose, [data-testid="artifact-content"]'
+    );
+    if (artifactNodes.length > 0) {
+      const artText = artifactNodes[artifactNodes.length - 1].innerText?.trim();
+      if (artText && artText.length > 300) return artText;
+    }
+
     for (const sel of ASSISTANT_SELECTORS) {
       const nodes = document.querySelectorAll(sel);
       if (nodes.length > 0) {
         const last = nodes[nodes.length - 1];
         const text = last.innerText?.trim();
-        if (text && text.length > 80) return text;
+        if (text && text.length > 60) return text;
       }
     }
     return "";
   }
 
-  function extractAndSend(taskId) {
+  function collectPdfUrls() {
+    const urls = [];
+    const seen = new Set();
+
+    function addCandidate(url, name) {
+      if (!url || seen.has(url)) return;
+      if (
+        url.startsWith("blob:") ||
+        /\.pdf(\?|$)/i.test(url) ||
+        /\/files\/|\/download/i.test(url) ||
+        (name && /\.pdf$/i.test(name))
+      ) {
+        seen.add(url);
+        urls.push({ url, name: name || "" });
+      }
+    }
+
+    // 1. Direct download links & file links (prefer newest / bottom-most)
+    const anchors = Array.from(
+      document.querySelectorAll(
+        'a[download], a[href$=".pdf" i], a[href^="blob:"], a[href*="/files/"], a[href*="download"]'
+      )
+    ).reverse();
+    for (const a of anchors) {
+      const dlName = a.getAttribute("download") || a.textContent?.trim() || "";
+      addCandidate(a.href, dlName);
+    }
+
+    // 2. Embedded PDF viewers (iframe / embed / object)
+    const frames = Array.from(
+      document.querySelectorAll(
+        'iframe[src^="blob:"], iframe[src*=".pdf" i], embed[type="application/pdf"], object[type="application/pdf"]'
+      )
+    ).reverse();
+    for (const f of frames) {
+      const src = f.getAttribute("src") || f.getAttribute("data") || "";
+      const title = f.getAttribute("title") || f.getAttribute("aria-label") || "";
+      addCandidate(src, title);
+    }
+
+    return urls;
+  }
+
+  function countPdfCandidates() {
+    return collectPdfUrls().length;
+  }
+
+  function arrayBufferToBase64(buffer) {
+    const bytes = new Uint8Array(buffer);
+    let binary = "";
+    const chunk = 0x8000;
+    for (let i = 0; i < bytes.length; i += chunk) {
+      binary += String.fromCharCode.apply(null, bytes.subarray(i, i + chunk));
+    }
+    return btoa(binary);
+  }
+
+  async function tryFetchGeneratedPdf() {
+    const candidates = collectPdfUrls();
+    for (const cand of candidates) {
+      try {
+        const res = await fetch(cand.url, { credentials: "include" });
+        if (!res.ok) continue;
+        const buf = await res.arrayBuffer();
+        if (buf.byteLength < 100 || buf.byteLength > 4_000_000) continue;
+
+        const header = new Uint8Array(buf.slice(0, 4));
+        const isPdf = header[0] === 0x25 && header[1] === 0x50 && header[2] === 0x44 && header[3] === 0x46; // %PDF
+        if (!isPdf) continue;
+
+        // Derive clean filename
+        let fileName = cand.name || "";
+        const disp = res.headers.get("content-disposition") || "";
+        const m = /filename[^;=\n]*=((['"]).*?\2|[^;\n]*)/i.exec(disp);
+        if (m && m[1]) {
+          fileName = m[1].replace(/['"]/g, "").trim();
+        }
+        if (!fileName || !/\.pdf$/i.test(fileName)) {
+          fileName = "SMV_Claude_Itinerary.pdf";
+        }
+
+        return {
+          pdfBase64: arrayBufferToBase64(buf),
+          pdfFileName: fileName,
+        };
+      } catch {
+        // Try next candidate
+      }
+    }
+    return null;
+  }
+
+  async function extractAndSend(taskId) {
     const rawText = extractAssistantText();
-    if (!rawText) {
-      console.warn("[SMV Bridge] Could not extract assistant output.");
+    const pdfPayload = await tryFetchGeneratedPdf();
+
+    if (!rawText && !pdfPayload) {
+      console.warn("[SMV Bridge] Could not extract assistant output or PDF.");
       return;
     }
+
     chrome.runtime.sendMessage(
       {
         type: "CLAUDE_OUTPUT_READY",
         taskId: currentTaskId || taskId,
-        rawText,
+        rawText: rawText || "",
+        pdfBase64: pdfPayload?.pdfBase64 || null,
+        pdfFileName: pdfPayload?.pdfFileName || null,
         sourceUrl: window.location.href,
       },
       () => {
@@ -231,25 +354,33 @@
       fontFamily: "system-ui, sans-serif",
     });
 
-    floatingBtn.addEventListener("click", () => {
+    floatingBtn.addEventListener("click", async () => {
+      floatingBtn.innerHTML = `<span>⏳ Reading Claude PDF & syncing to SMV…</span>`;
       const rawText = extractAssistantText();
-      if (rawText) {
+      const pdfPayload = await tryFetchGeneratedPdf();
+      if (rawText || pdfPayload) {
         chrome.runtime.sendMessage({
           type: "CLAUDE_OUTPUT_READY",
           taskId: currentTaskId || taskId,
-          rawText,
+          rawText: rawText || "",
+          pdfBase64: pdfPayload?.pdfBase64 || null,
+          pdfFileName: pdfPayload?.pdfFileName || null,
           sourceUrl: window.location.href,
         });
-        floatingBtn.innerHTML = `<span>✅ Sent! Generating PDF in SMV…</span>`;
-        setTimeout(() => {
-          if (floatingBtn) {
-            floatingBtn.innerHTML = `
-              <span style="font-size:16px">✈️</span>
-              <span style="font-weight:700;font-size:12px;letter-spacing:0.04em">Send Latest Output to SMV & Attach PDF →</span>
-            `;
-          }
-        }, 4000);
+        floatingBtn.innerHTML = pdfPayload
+          ? `<span>✅ Synced Claude PDF (${pdfPayload.pdfFileName}) to SMV!</span>`
+          : `<span>✅ Sent! Generating PDF in SMV…</span>`;
+      } else {
+        floatingBtn.innerHTML = `<span>⚠️ No output or PDF found yet</span>`;
       }
+      setTimeout(() => {
+        if (floatingBtn) {
+          floatingBtn.innerHTML = `
+            <span style="font-size:16px">✈️</span>
+            <span style="font-weight:700;font-size:12px;letter-spacing:0.04em">Send Latest Output to SMV & Attach PDF →</span>
+          `;
+        }
+      }, 4000);
     });
 
     document.body.appendChild(floatingBtn);
