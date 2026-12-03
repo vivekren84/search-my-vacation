@@ -310,6 +310,14 @@ export default function PortalDashboardPage() {
   const [claudePromptCustomEdited, setClaudePromptCustomEdited] = useState(false);
   const [claudePdfLoading, setClaudePdfLoading] = useState(false);
   const [claudePdfError, setClaudePdfError] = useState<string | null>(null);
+
+  // R1.5.6.1 M2 — Claude Bridge Extension State
+  const [claudeBridgeActive, setClaudeBridgeActive] = useState(false);
+  const [claudeBridgeVersion, setClaudeBridgeVersion] = useState<string | null>(null);
+  const [bridgeToast, setBridgeToast] = useState<string | null>(null);
+  const handleAutoPdfFromBridgeRef = useRef<
+    (payload: { rawText: string; tripId?: string; tripCode?: string }) => void
+  >(() => {});
   const [claudeGeneratedPdf, setClaudeGeneratedPdf] = useState<{
     fileName: string;
     pdfBase64: string;
@@ -641,6 +649,45 @@ export default function PortalDashboardPage() {
       setVendorSubmitLoading(false);
     }
   }
+
+  // R1.5.6.1 M2 — Claude Bridge Extension: Ping on mount, receive PONG, receive output
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+
+    function handleBridgeMessage(e: MessageEvent) {
+      if (e.source !== window || !e.data || typeof e.data !== "object") return;
+      if (e.data.type === "SMV_BRIDGE_PONG") {
+        setClaudeBridgeActive(true);
+        setClaudeBridgeVersion(typeof e.data.version === "string" ? e.data.version : "1.0.0");
+      }
+      if (e.data.type === "SMV_CLAUDE_OUTPUT_READY") {
+        const rawText = typeof e.data.rawText === "string" ? e.data.rawText : "";
+        if (rawText.trim()) {
+          const incomingTripId =
+            typeof e.data.tripId === "string" && e.data.tripId.trim() ? e.data.tripId.trim() : undefined;
+          const incomingTripCode =
+            typeof e.data.tripCode === "string" && e.data.tripCode.trim() ? e.data.tripCode.trim() : undefined;
+          setClaudeInputText(rawText);
+          if (incomingTripId) setClaudeSelectedTripId(incomingTripId);
+          if (incomingTripCode) setClaudeTripCode(incomingTripCode);
+          setShowClaudeModal(true);
+          setBridgeToast("Claude output received — generating branded PDF & attaching to trip…");
+          setTimeout(() => setBridgeToast(null), 6000);
+          handleAutoPdfFromBridgeRef.current({
+            rawText,
+            tripId: incomingTripId,
+            tripCode: incomingTripCode,
+          });
+        }
+      }
+    }
+
+    window.addEventListener("message", handleBridgeMessage);
+    // Announce our presence so the extension content-script can PONG back
+    window.postMessage({ type: "SMV_BRIDGE_PING" }, "*");
+
+    return () => window.removeEventListener("message", handleBridgeMessage);
+  }, []);
 
   useEffect(() => {
     // Check staff session
@@ -1384,19 +1431,45 @@ COMMERCIAL & PRICING GOVERNANCE:
   // Launch Claude Project Pop-Up & Copy Confirmed Brief
   function handleConfirmAndLaunchClaudePopup() {
     const prompt = getActiveClaudePrompt();
-    if (typeof navigator !== "undefined" && navigator.clipboard) {
-      navigator.clipboard.writeText(prompt);
-    }
-    setCopiedPrompt(true);
-    setTimeout(() => setCopiedPrompt(false), 3000);
     setShowClaudeConfirmModal(false);
 
-    const targetUrl = claudeProjectUrl.trim() || "https://claude.ai";
-    window.open(
-      targetUrl,
-      "ClaudeProject",
-      "width=1200,height=850,top=60,left=100,resizable=yes,scrollbars=yes"
-    );
+    if (claudeBridgeActive) {
+      // Extension bridge mode — no popup, no clipboard; extension handles it all
+      const taskId = crypto.randomUUID();
+      window.postMessage(
+        {
+          type: "SMV_LAUNCH_CLAUDE_TASK",
+          taskId,
+          tripId: claudeSelectedTripId || undefined,
+          tripCode: claudeTripCode || undefined,
+          clientName: claudeClientName || undefined,
+          clientMobile: claudeClientMobile || undefined,
+          clientType: claudeClientType || undefined,
+          destination: claudeBriefLocation || undefined,
+          duration: claudeBriefDuration || undefined,
+          sourceCity: claudeSourceCity || undefined,
+          planningDetails: claudeBriefAsks || undefined,
+          prompt,
+          projectUrl: claudeProjectUrl.trim() || "https://claude.ai",
+        },
+        "*"
+      );
+      setBridgeToast("🤖 Sending brief to Claude via Bridge Extension…");
+      setTimeout(() => setBridgeToast(null), 5000);
+    } else {
+      // Fallback: clipboard + manual popup window
+      if (typeof navigator !== "undefined" && navigator.clipboard) {
+        navigator.clipboard.writeText(prompt);
+      }
+      setCopiedPrompt(true);
+      setTimeout(() => setCopiedPrompt(false), 3000);
+      const targetUrl = claudeProjectUrl.trim() || "https://claude.ai";
+      window.open(
+        targetUrl,
+        "ClaudeProject",
+        "width=1200,height=850,top=60,left=100,resizable=yes,scrollbars=yes"
+      );
+    }
   }
 
   // Copy Claude Prompt Handler
@@ -1410,8 +1483,22 @@ COMMERCIAL & PRICING GOVERNANCE:
   }
 
   // Parse Claude Output & Generate Branded PDF + Auto-Attach to Selected Trip
-  async function handleGenerateAndAttachClaudePdf() {
-    if (!claudeInputText.trim()) {
+  async function handleGenerateAndAttachClaudePdf(override?: {
+    rawText?: string;
+    tripId?: string;
+    tripCode?: string;
+  }) {
+    const effectiveRawText = override?.rawText ?? claudeInputText;
+    const effectiveTripId = override?.tripId ?? claudeSelectedTripId;
+    const matchedTrip = effectiveTripId
+      ? crmTrips.find((t) => t.id === effectiveTripId)
+      : undefined;
+    const effectiveTripCode = override?.tripCode ?? (claudeTripCode || matchedTrip?.dealReferenceId || "");
+    const effectiveClientName = claudeClientName || matchedTrip?.customerName || "";
+    const effectiveClientMobile = claudeClientMobile || matchedTrip?.customerMobile || "";
+    const effectiveDestination = claudeBriefLocation || matchedTrip?.destination || "";
+
+    if (!effectiveRawText.trim()) {
       setClaudePdfError("Please paste the Claude Project output first.");
       return;
     }
@@ -1422,18 +1509,18 @@ COMMERCIAL & PRICING GOVERNANCE:
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          rawText: claudeInputText,
-          tripId: claudeSelectedTripId || undefined,
-          tripCode: claudeTripCode,
-          clientName: claudeClientName,
-          clientMobile: claudeClientMobile,
+          rawText: effectiveRawText,
+          tripId: effectiveTripId || undefined,
+          tripCode: effectiveTripCode,
+          clientName: effectiveClientName,
+          clientMobile: effectiveClientMobile,
           clientType: claudeClientType,
-          destination: claudeBriefLocation,
+          destination: effectiveDestination,
           duration: claudeBriefDuration,
           sourceCity: claudeSourceCity,
           planningDetails: claudeBriefAsks,
           category: "Accepted Itinerary",
-          attachToTrip: Boolean(claudeSelectedTripId),
+          attachToTrip: Boolean(effectiveTripId),
           callerEmail: session?.email || "",
           callerName: session?.fullName || "",
           callerRole: session?.role || "",
@@ -1445,7 +1532,7 @@ COMMERCIAL & PRICING GOVERNANCE:
         return;
       }
 
-      setImportedClaudeForBuilder(claudeInputText);
+      setImportedClaudeForBuilder(effectiveRawText);
       setItineraryUpdatedFromClaude(true);
       setClaudeGeneratedPdf({
         fileName: data.fileName,
@@ -1454,7 +1541,7 @@ COMMERCIAL & PRICING GOVERNANCE:
       });
       setClaudeImportSuccess(
         data.attachedDocument
-          ? `Generated ${data.fileName} (${data.dayCount} days, ${data.unsplashCount} Unsplash visuals) and auto-attached to ${claudeTripCode || "the trip"}'s Accepted Itinerary documents!`
+          ? `Generated ${data.fileName} (${data.dayCount} days, ${data.unsplashCount} Unsplash visuals) and auto-attached to ${effectiveTripCode || "the trip"}'s Accepted Itinerary documents!`
           : `Generated ${data.fileName} (${data.dayCount} days, ${data.unsplashCount} Unsplash visuals). Select a Trip Code to auto-attach directly to a trip.`
       );
       if (data.attachedDocument) {
@@ -1466,6 +1553,11 @@ COMMERCIAL & PRICING GOVERNANCE:
       setClaudePdfLoading(false);
     }
   }
+
+  // Keep bridge callback pointed at latest state & session to avoid stale closures
+  handleAutoPdfFromBridgeRef.current = (payload) => {
+    void handleGenerateAndAttachClaudePdf(payload);
+  };
 
   if (!session) {
     return (
@@ -3077,6 +3169,18 @@ COMMERCIAL & PRICING GOVERNANCE:
               <div>
                 <h2 className="text-xl font-bold tracking-tight text-[#0F172A] dark:text-white">Bespoke Itinerary & Commercial Governance</h2>
                 <p className="text-xs text-[#475569] dark:text-zinc-400">Day-by-day scheduler, line-item pricing & white-label proposal exports</p>
+                {/* R1.5.6.1 M2 — Bridge Status Badge */}
+                <div className="mt-1.5">
+                  {claudeBridgeActive ? (
+                    <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-xl sm:rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-700 dark:text-emerald-300 text-[10px] font-semibold">
+                      🟢 Claude Bridge Active (Auto-Run &amp; Auto-Attach){claudeBridgeVersion ? ` v${claudeBridgeVersion}` : ""}
+                    </span>
+                  ) : (
+                    <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-xl sm:rounded-full bg-amber-500/10 border border-amber-500/20 text-amber-700 dark:text-amber-400 text-[10px] font-semibold">
+                      📋 Manual Clipboard Mode (Install Bridge on Desktop for 1-Click Automation)
+                    </span>
+                  )}
+                </div>
               </div>
               <div className="flex items-center gap-2">
                 <button
@@ -3110,9 +3214,15 @@ COMMERCIAL & PRICING GOVERNANCE:
                   <div>
                     <div className="flex items-center gap-2">
                       <h3 className="text-sm font-bold text-[#0F172A] dark:text-white">Claude Project Integration Bridge</h3>
-                      <span className="px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30 text-[10px] font-semibold">
-                        Zero API Cost Pop-Up Active
-                      </span>
+                      {claudeBridgeActive ? (
+                        <span className="px-2 py-0.5 rounded-xl sm:rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30 text-[10px] font-semibold">
+                          🟢 Claude Bridge Active (Auto-Run &amp; Auto-Attach)
+                        </span>
+                      ) : (
+                        <span className="px-2 py-0.5 rounded-xl sm:rounded-full bg-amber-500/10 text-amber-700 dark:text-amber-400 border border-amber-500/20 text-[10px] font-semibold">
+                          📋 Manual Clipboard Mode
+                        </span>
+                      )}
                     </div>
                     <p className="text-xs text-[#475569] dark:text-zinc-400">
                       Copy your client brief directly into your custom Claude project to generate 18-20 page proposal PDFs with Unsplash visuals at $0.00 added cost.
@@ -3126,7 +3236,13 @@ COMMERCIAL & PRICING GOVERNANCE:
                     className="px-3.5 py-1.5 rounded-lg bg-[#F5951C] text-[#0F172A] font-bold text-xs uppercase tracking-wider hover:bg-[#e08515] transition flex items-center gap-1.5 shadow-sm"
                   >
                     <span>🚀</span>
-                    <span>{copiedPrompt ? "✓ Copied! Launching..." : "Launch Claude Project Pop-Up"}</span>
+                    <span>
+                      {claudeBridgeActive
+                        ? "Auto-Run via Bridge Extension →"
+                        : copiedPrompt
+                        ? "✓ Copied! Launching..."
+                        : "Launch Claude Project Pop-Up"}
+                    </span>
                   </button>
                   <button
                     onClick={() => {
@@ -3620,6 +3736,17 @@ COMMERCIAL & PRICING GOVERNANCE:
                 <p className="text-xs text-[#475569] dark:text-white/60 mt-0.5">
                   Review, complete, or edit the gathered trip details and prompt before launching your Claude Project.
                 </p>
+                <div className="mt-2">
+                  {claudeBridgeActive ? (
+                    <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-700 dark:text-emerald-300 text-[10px] font-semibold">
+                      🟢 Claude Bridge Active (Auto-Run &amp; Auto-Attach){claudeBridgeVersion ? ` v${claudeBridgeVersion}` : ""}
+                    </span>
+                  ) : (
+                    <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-amber-500/10 border border-amber-500/20 text-amber-700 dark:text-amber-400 text-[10px] font-semibold">
+                      📋 Manual Clipboard Mode (Install Bridge on Desktop for 1-Click Automation)
+                    </span>
+                  )}
+                </div>
               </div>
               <button
                 type="button"
@@ -4231,7 +4358,7 @@ COMMERCIAL & PRICING GOVERNANCE:
                   <button
                     type="button"
                     disabled={claudePdfLoading}
-                    onClick={handleGenerateAndAttachClaudePdf}
+                    onClick={() => void handleGenerateAndAttachClaudePdf()}
                     className="px-4 py-2 rounded-xl bg-[#F5951C] text-[#0F172A] font-bold uppercase tracking-wider hover:bg-[#e08515] transition disabled:opacity-60"
                   >
                     {claudePdfLoading
@@ -5065,6 +5192,19 @@ COMMERCIAL & PRICING GOVERNANCE:
 
       {/* 30-Min Inactivity Prompt + 2-Min Grace Countdown */}
       <SessionIdleGuard onLogout={handleSignOut} />
+
+      {/* R1.5.6.1 M2 — Bridge Toast Notification */}
+      {bridgeToast && (
+        <div className="fixed bottom-6 right-6 z-[99999] flex items-center gap-3 rounded-2xl bg-[#0F172A] dark:bg-[#1E293B] text-white px-5 py-3 shadow-2xl border border-[#F5951C]/40 text-sm font-medium max-w-sm animate-in fade-in slide-in-from-bottom-4">
+          <span className="text-lg">🤖</span>
+          <span>{bridgeToast}</span>
+          <button
+            onClick={() => setBridgeToast(null)}
+            className="ml-2 text-white/50 hover:text-white transition text-xs"
+            aria-label="Dismiss"
+          >✕</button>
+        </div>
+      )}
     </div>
   );
 }
