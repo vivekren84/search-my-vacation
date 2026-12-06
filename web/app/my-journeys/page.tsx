@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
 import Header from "@/components/layout/Header";
 import PublicFooter from "@/components/layout/PublicFooter";
 import Container from "@/components/layout/Container";
@@ -10,7 +11,8 @@ import type { CustomerFamilyPreferences } from "@/lib/customer-auth/types";
 type WorkspaceTab = "profile" | "journeys" | "board" | "planner" | "audit";
 
 export default function MyJourneysPage() {
-  const { customer, preferences, isLoading, openAuthModal, refreshSession, signOut } = useCustomerAuth();
+  const router = useRouter();
+  const { customer, preferences, isLoading, refreshSession, signOut } = useCustomerAuth();
   const [activeTab, setActiveTab] = useState<WorkspaceTab>("profile");
 
   const [fullName, setFullName] = useState("");
@@ -28,6 +30,12 @@ export default function MyJourneysPage() {
   const [saving, setSaving] = useState(false);
   const [saveMessage, setSaveMessage] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
+
+  useEffect(() => {
+    if (!isLoading && !customer) {
+      router.replace("/login");
+    }
+  }, [customer, isLoading, router]);
 
   useEffect(() => {
     if (customer) {
@@ -94,37 +102,9 @@ export default function MyJourneysPage() {
       <Header />
       <main className="min-h-[75vh] bg-[#FFFDFC] py-10 text-[#2A211C] dark:bg-[#0E0D0C] dark:text-[#F5EFEA]">
         <Container variant="wide" className="px-4">
-          {isLoading ? (
+          {isLoading || !customer ? (
             <div className="rounded-2xl border border-[#2A211C]/10 p-10 text-center text-sm dark:border-white/10">
               Loading your travel workspace...
-            </div>
-          ) : !customer ? (
-            <div className="mx-auto max-w-xl rounded-2xl border border-[#2A211C]/15 bg-white p-10 text-center shadow-sm dark:border-white/15 dark:bg-[#161412]">
-              <p className="text-xs font-semibold uppercase tracking-[0.2em] text-[#F36523]">
-                My Journeys Workspace
-              </p>
-              <h1 className="mt-2 font-[family-name:var(--font-editorial)] text-3xl font-bold">
-                Sign In to Your Travel Hub
-              </h1>
-              <p className="mt-2 text-sm text-[#2A211C]/75 dark:text-white/75">
-                Access your saved family preferences, shortlisted destinations, and Journey Synopses in one place.
-              </p>
-              <div className="mt-6 flex justify-center gap-3">
-                <button
-                  type="button"
-                  onClick={() => openAuthModal("signin")}
-                  className="rounded-full bg-[#F36523] px-6 py-2.5 text-xs font-bold uppercase tracking-wider text-white hover:bg-[#B72027]"
-                >
-                  Sign In
-                </button>
-                <button
-                  type="button"
-                  onClick={() => openAuthModal("signup")}
-                  className="rounded-full border border-[#2A211C]/20 px-6 py-2.5 text-xs font-bold uppercase tracking-wider hover:border-[#F36523] dark:border-white/20"
-                >
-                  Create Account
-                </button>
-              </div>
             </div>
           ) : (
             <div className="space-y-6">
@@ -142,7 +122,10 @@ export default function MyJourneysPage() {
                 </div>
                 <button
                   type="button"
-                  onClick={signOut}
+                  onClick={async () => {
+                    await signOut();
+                    router.push("/login");
+                  }}
                   className="self-start rounded-full border border-[#2A211C]/20 px-4 py-2 text-xs font-semibold hover:border-[#F36523] hover:text-[#F36523] dark:border-white/20"
                 >
                   Sign Out

@@ -7,7 +7,6 @@ import { siteBrand } from "@/config/brand.config";
 import { siteContact } from "@/config/contact.config";
 import { ThemeProvider } from "@/context/ThemeContext";
 import { CustomerAuthProvider } from "@/context/CustomerAuthContext";
-import { CustomerAuthModal } from "@/components/auth/CustomerAuthModal";
 import { JourneySessionProvider } from "@/context/JourneySessionContext";
 import { AmbientAudioProvider } from "@/context/AmbientAudioContext";
 import { AmbientAudioPlayer } from "@/components/media/AmbientAudioPlayer";
@@ -137,7 +136,6 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
             <JourneySessionProvider>
               <AmbientAudioProvider>
                 {children}
-                <CustomerAuthModal />
                 <AmbientAudioPlayer />
               </AmbientAudioProvider>
             </JourneySessionProvider>

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useState, useEffect } from "react";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 
 import SiteBrand from "@/components/brand/SiteBrand";
 import { siteConfig } from "@/config/site.config";
@@ -13,8 +13,9 @@ import { useCustomerAuth } from "@/context/CustomerAuthContext";
 export default function Header() {
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [staffSession, setStaffSession] = useState<{ fullName: string; role: string; email: string } | null>(null);
-  const { customer, openAuthModal, signOut } = useCustomerAuth();
+  const { customer, signOut } = useCustomerAuth();
   const pathname = usePathname();
+  const router = useRouter();
 
   useEffect(() => {
     try {
@@ -29,7 +30,7 @@ export default function Header() {
     try {
       localStorage.removeItem("smv_staff_session");
       setStaffSession(null);
-      window.location.reload();
+      router.push("/login");
     } catch {}
   }
 
@@ -107,7 +108,10 @@ export default function Header() {
                 </Link>
                 <button
                   type="button"
-                  onClick={signOut}
+                  onClick={async () => {
+                    await signOut();
+                    router.push("/login");
+                  }}
                   className="text-[11px] text-white/60 hover:text-[#F5951C] px-2 py-1 rounded transition"
                 >
                   Sign Out
@@ -115,21 +119,19 @@ export default function Header() {
               </div>
             ) : (
               <>
-                <button
-                  type="button"
-                  onClick={() => openAuthModal("signin")}
+                <Link
+                  href="/login"
                   className="shrink-0 whitespace-nowrap rounded-full border border-white/30 px-3.5 py-2 text-xs font-semibold uppercase tracking-[0.1em] text-white transition hover:border-[#F5951C] hover:text-[#F5951C] inline-flex"
                 >
                   Sign In
-                </button>
+                </Link>
 
-                <button
-                  type="button"
-                  onClick={() => openAuthModal("signup")}
+                <Link
+                  href="/login?tab=signup"
                   className="shrink-0 whitespace-nowrap rounded-full bg-[#F5951C] px-3.5 py-2 text-xs font-bold uppercase tracking-[0.1em] text-[#0E0D0C] transition hover:bg-[#F36523] hover:text-white inline-flex"
                 >
                   Sign Up
-                </button>
+                </Link>
               </>
             )}
           </div>
@@ -214,26 +216,20 @@ export default function Header() {
                   ))}
                   {!staffSession && !customer && (
                     <li className="mt-2 border-t border-white/10 pt-2 flex flex-col gap-2 md:hidden">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setIsMenuOpen(false);
-                          openAuthModal("signin");
-                        }}
+                      <Link
+                        href="/login"
+                        onClick={() => setIsMenuOpen(false)}
                         className="block rounded-xl border border-white/30 px-4 py-2.5 text-center text-xs font-semibold uppercase tracking-[0.1em] text-white hover:border-[#F5951C] hover:text-[#F5951C]"
                       >
                         Sign In
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setIsMenuOpen(false);
-                          openAuthModal("signup");
-                        }}
-                        className="w-full rounded-xl bg-[#F5951C] px-4 py-2 text-center text-xs font-bold uppercase tracking-[0.1em] text-[#0E0D0C]"
+                      </Link>
+                      <Link
+                        href="/login?tab=signup"
+                        onClick={() => setIsMenuOpen(false)}
+                        className="block w-full rounded-xl bg-[#F5951C] px-4 py-2 text-center text-xs font-bold uppercase tracking-[0.1em] text-[#0E0D0C]"
                       >
                         Sign Up
-                      </button>
+                      </Link>
                     </li>
                   )}
                   {customer && !staffSession && (
@@ -247,9 +243,10 @@ export default function Header() {
                       </Link>
                       <button
                         type="button"
-                        onClick={() => {
+                        onClick={async () => {
                           setIsMenuOpen(false);
-                          signOut();
+                          await signOut();
+                          router.push("/login");
                         }}
                         className="w-full text-left rounded-xl px-4 py-2 text-xs font-semibold uppercase tracking-wider text-white/60 hover:text-[#F5951C]"
                       >

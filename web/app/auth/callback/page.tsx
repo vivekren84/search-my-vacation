@@ -55,7 +55,8 @@ export default function AuthCallbackPage() {
         } catch {}
 
         if (data.needsMobileVerification) {
-          openAuthModal("complete_mobile");
+          router.replace("/login?tab=complete_mobile");
+          return;
         }
         router.replace(nextPath);
       } catch {
