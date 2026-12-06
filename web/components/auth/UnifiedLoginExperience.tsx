@@ -424,9 +424,11 @@ function UnifiedLoginInner({ passwordRotationTitle }: { passwordRotationTitle: s
           <ThemeToggle variant="compact" surface="auto" />
           <Link
             href="/"
-            className="text-xs font-medium uppercase tracking-widest text-[#5B3712] dark:text-zinc-400 hover:text-[#F5951C] transition"
+            aria-label="Close sign in"
+            title="Close"
+            className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-[#e4d2b5] text-sm font-semibold text-[#5B3712] transition hover:border-[#F5951C] hover:text-[#F5951C] dark:border-white/15 dark:text-zinc-300 dark:hover:border-[#F5951C] dark:hover:text-[#F5951C]"
           >
-            ← Back to Site
+            ✕
           </Link>
         </div>
       </header>
