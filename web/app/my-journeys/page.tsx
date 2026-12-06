@@ -15,6 +15,8 @@ import type {
   FamilyMemberRecord,
 } from "@/lib/customer-journeys/types";
 import { getDefaultSelectedMemberIds } from "@/lib/customer-journeys/service";
+import { AnnualPlannerTab } from "@/components/raahi/AnnualPlannerTab";
+import { DealAuditTab } from "@/components/raahi/DealAuditTab";
 
 type WorkspaceTab = "profile" | "journeys" | "board" | "planner" | "audit";
 
@@ -227,8 +229,8 @@ export default function MyJourneysPage() {
     { id: "profile", label: "Family Profile" },
     { id: "journeys", label: `My Journeys & Synopses (${wishlist.length + enquiries.length + raahiPlans.length})` },
     { id: "board", label: `Family Decision Board (${boards.length})` },
-    { id: "planner", label: "Annual Planner", badge: "M4" },
-    { id: "audit", label: "Deal Audit", badge: "M4" },
+    { id: "planner", label: "Annual Planner" },
+    { id: "audit", label: "Deal Audit" },
   ];
 
   return (
@@ -818,20 +820,8 @@ export default function MyJourneysPage() {
                 </div>
               )}
 
-              {/* M4 PLACEHOLDERS */}
-              {(activeTab === "planner" || activeTab === "audit") && (
-                <div className="rounded-2xl border border-[#2A211C]/10 bg-white p-10 text-center dark:border-white/10 dark:bg-[#161412]">
-                  <p className="text-xs font-semibold uppercase tracking-widest text-[#F36523]">
-                    Coming in Milestone 4
-                  </p>
-                  <h2 className="mt-2 font-[family-name:var(--font-editorial)] text-2xl font-bold">
-                    {tabs.find((t) => t.id === activeTab)?.label}
-                  </h2>
-                  <p className="mx-auto mt-2 max-w-md text-sm text-[#2A211C]/70 dark:text-white/70">
-                    Your account, family roster, and saved destinations are ready. This module activates automatically in Milestone 4.
-                  </p>
-                </div>
-              )}
+              {activeTab === "planner" && <AnnualPlannerTab familyMembers={familyMembers} />}
+              {activeTab === "audit" && <DealAuditTab />}
             </div>
           )}
         </Container>

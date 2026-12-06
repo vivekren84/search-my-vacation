@@ -2,6 +2,8 @@
 
 import { useEffect, useRef, useState } from "react";
 
+const LAST_ACTIVITY_STORAGE_KEY = "smv_last_activity_at";
+
 interface SessionIdleGuardProps {
   /** Idle threshold before showing the warning prompt (default: 30 minutes). */
   idleLimitMs?: number;
@@ -12,8 +14,9 @@ interface SessionIdleGuardProps {
 }
 
 /**
- * Monitors staff session activity and prompts for explicit confirmation
- * after 30 minutes of inactivity with a 2-minute countdown before auto-logout.
+ * Monitors session activity across tabs/sleep using persisted timestamps and
+ * wall-clock deadlines. Logs out immediately if idle exceeds limit + grace,
+ * or shows a 2-minute confirmation prompt at 30 minutes of inactivity.
  */
 export function SessionIdleGuard({
   idleLimitMs = 30 * 60 * 1000,
@@ -21,68 +24,110 @@ export function SessionIdleGuard({
   onLogout,
 }: SessionIdleGuardProps) {
   const lastActivityRef = useRef<number>(Date.now());
+  const promptDeadlineRef = useRef<number | null>(null);
   const [showPrompt, setShowPrompt] = useState(false);
   const [secondsLeft, setSecondsLeft] = useState(graceDurationSeconds);
   const onLogoutRef = useRef(onLogout);
   onLogoutRef.current = onLogout;
 
-  // Track user activity only while the warning modal is NOT open
+  const graceMs = graceDurationSeconds * 1000;
+
   useEffect(() => {
-    const handleActivity = () => {
-      if (!showPrompt) {
-        lastActivityRef.current = Date.now();
+    const now = Date.now();
+    lastActivityRef.current = now;
+    try {
+      localStorage.setItem(LAST_ACTIVITY_STORAGE_KEY, String(now));
+    } catch {}
+
+    const checkIdle = () => {
+      let last = lastActivityRef.current;
+      try {
+        const stored = Number(localStorage.getItem(LAST_ACTIVITY_STORAGE_KEY) || "0");
+        if (stored > last) last = stored;
+      } catch {}
+
+      const idleTimeMs = Date.now() - last;
+
+      // If laptop slept or tab was away past limit + grace, log out immediately
+      if (idleTimeMs >= idleLimitMs + graceMs) {
+        setShowPrompt(false);
+        promptDeadlineRef.current = null;
+        onLogoutRef.current();
+        return;
+      }
+
+      if (idleTimeMs >= idleLimitMs && !promptDeadlineRef.current) {
+        const deadline = last + idleLimitMs + graceMs;
+        promptDeadlineRef.current = deadline;
+        setSecondsLeft(Math.max(1, Math.ceil((deadline - Date.now()) / 1000)));
+        setShowPrompt(true);
       }
     };
 
-    window.addEventListener("mousemove", handleActivity);
+    const handleActivity = () => {
+      if (promptDeadlineRef.current) return;
+      const t = Date.now();
+      lastActivityRef.current = t;
+      try {
+        localStorage.setItem(LAST_ACTIVITY_STORAGE_KEY, String(t));
+      } catch {}
+    };
+
+    window.addEventListener("mousemove", handleActivity, { passive: true });
     window.addEventListener("keydown", handleActivity);
     window.addEventListener("click", handleActivity);
-    window.addEventListener("scroll", handleActivity);
+    window.addEventListener("scroll", handleActivity, { passive: true });
+    window.addEventListener("focus", checkIdle);
+    document.addEventListener("visibilitychange", checkIdle);
 
-    const watchdogTimer = setInterval(() => {
-      if (showPrompt) return;
-      const idleTimeMs = Date.now() - lastActivityRef.current;
-      if (idleTimeMs >= idleLimitMs) {
-        setSecondsLeft(graceDurationSeconds);
-        setShowPrompt(true);
-      }
-    }, 15000);
+    const watchdogTimer = setInterval(checkIdle, 10000);
 
     return () => {
       window.removeEventListener("mousemove", handleActivity);
       window.removeEventListener("keydown", handleActivity);
       window.removeEventListener("click", handleActivity);
       window.removeEventListener("scroll", handleActivity);
+      window.removeEventListener("focus", checkIdle);
+      document.removeEventListener("visibilitychange", checkIdle);
       clearInterval(watchdogTimer);
     };
-  }, [idleLimitMs, graceDurationSeconds, showPrompt]);
+  }, [graceMs, graceDurationSeconds, idleLimitMs]);
 
-  // 2-minute countdown while warning modal is visible
   useEffect(() => {
-    if (!showPrompt) return;
+    if (!showPrompt || !promptDeadlineRef.current) return;
 
-    const countdown = setInterval(() => {
-      setSecondsLeft((prev) => {
-        if (prev <= 1) {
-          clearInterval(countdown);
-          setShowPrompt(false);
-          onLogoutRef.current();
-          return 0;
-        }
-        return prev - 1;
-      });
-    }, 1000);
+    const tick = () => {
+      const deadline = promptDeadlineRef.current;
+      if (!deadline) return;
+      const remaining = Math.ceil((deadline - Date.now()) / 1000);
+      if (remaining <= 0) {
+        promptDeadlineRef.current = null;
+        setShowPrompt(false);
+        onLogoutRef.current();
+        setSecondsLeft(0);
+      } else {
+        setSecondsLeft(remaining);
+      }
+    };
 
+    tick();
+    const countdown = setInterval(tick, 1000);
     return () => clearInterval(countdown);
   }, [showPrompt]);
 
   function handleStayOn() {
-    lastActivityRef.current = Date.now();
+    const now = Date.now();
+    lastActivityRef.current = now;
+    promptDeadlineRef.current = null;
+    try {
+      localStorage.setItem(LAST_ACTIVITY_STORAGE_KEY, String(now));
+    } catch {}
     setSecondsLeft(graceDurationSeconds);
     setShowPrompt(false);
   }
 
   function handleConfirmLogout() {
+    promptDeadlineRef.current = null;
     setShowPrompt(false);
     onLogoutRef.current();
   }
@@ -118,20 +163,20 @@ export function SessionIdleGuard({
           </span>
         </div>
 
-        <div className="flex justify-end items-center gap-3 pt-1">
+        <div className="flex gap-2 pt-2">
           <button
             type="button"
             onClick={handleConfirmLogout}
-            className="px-4 py-2 rounded-xl border border-[#CBD5E1] dark:border-white/15 text-xs font-semibold text-[#475569] dark:text-zinc-300 hover:bg-black/5 dark:hover:bg-white/5 transition"
+            className="flex-1 rounded-xl border border-[#E2E8F0] dark:border-white/15 py-2.5 text-xs font-semibold hover:bg-black/5 dark:hover:bg-white/5"
           >
             Log Out
           </button>
           <button
             type="button"
             onClick={handleStayOn}
-            className="px-5 py-2 rounded-xl bg-[#F5951C] text-[#0F172A] text-xs font-bold uppercase tracking-wider hover:bg-[#e08515] transition shadow-md"
+            className="flex-1 rounded-xl bg-[#F5951C] py-2.5 text-xs font-bold text-[#0E0D0C] hover:bg-[#F5951C]/90"
           >
-            Stay On
+            Stay Signed In
           </button>
         </div>
       </div>

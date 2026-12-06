@@ -1,6 +1,7 @@
 "use client";
 
 import React, { createContext, useCallback, useContext, useEffect, useState } from "react";
+import { SessionIdleGuard } from "@/components/portal/SessionIdleGuard";
 import type { CustomerAccountRecord, CustomerFamilyPreferences } from "@/lib/customer-auth/types";
 import type { WishlistItem } from "@/lib/customer-journeys/types";
 
@@ -190,6 +191,16 @@ export function CustomerAuthProvider({ children }: { children: React.ReactNode }
       }}
     >
       {children}
+      {customer && (
+        <SessionIdleGuard
+          onLogout={async () => {
+            await signOut();
+            if (typeof window !== "undefined") {
+              window.location.href = "/login";
+            }
+          }}
+        />
+      )}
     </CustomerAuthContext.Provider>
   );
 }
