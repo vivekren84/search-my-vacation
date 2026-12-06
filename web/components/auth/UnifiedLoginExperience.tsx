@@ -5,7 +5,6 @@ import { useRouter, useSearchParams } from "next/navigation";
 import React, { Suspense, useEffect, useState } from "react";
 import SiteBrand from "@/components/brand/SiteBrand";
 import { ThemeToggle } from "@/components/theme/ThemeToggle";
-import { useTheme } from "@/context/ThemeContext";
 import { useCustomerAuth } from "@/context/CustomerAuthContext";
 
 const DEFAULT_BANNERS = [
@@ -36,7 +35,6 @@ type ModeTab = "signin" | "signup" | "complete_mobile";
 function UnifiedLoginInner({ passwordRotationTitle }: { passwordRotationTitle: string }) {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const { resolvedTheme } = useTheme();
   const { refreshSession } = useCustomerAuth();
 
   const initialTabParam = searchParams.get("tab");
@@ -415,18 +413,18 @@ function UnifiedLoginInner({ passwordRotationTitle }: { passwordRotationTitle: s
 
   return (
     <div className="min-h-screen bg-[#FFFDFC] text-[#2A211C] dark:bg-[#09090B] dark:text-[#F4F4F5] flex flex-col justify-between transition-colors duration-200">
-      {/* Top Minimal Header */}
-      <header className="px-6 py-4 flex items-center justify-between border-b border-[#e4d2b5] dark:border-white/10">
+      {/* Top Minimal Header — consistent dark brand bar across Light & Dark modes */}
+      <header className="px-6 py-4 flex items-center justify-between border-b border-white/10 bg-[#0E0D0C]/95 dark:bg-[#09090B]/95 text-white">
         <Link href="/">
-          <SiteBrand variant="header" surface={resolvedTheme === "dark" ? "dark" : "light"} linked={false} className="w-40" />
+          <SiteBrand variant="header" surface="dark" linked={false} className="w-40" />
         </Link>
         <div className="flex items-center gap-4">
-          <ThemeToggle variant="compact" surface="auto" />
+          <ThemeToggle variant="compact" surface="dark" />
           <Link
             href="/"
             aria-label="Close sign in"
             title="Close"
-            className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-[#e4d2b5] text-sm font-semibold text-[#5B3712] transition hover:border-[#F5951C] hover:text-[#F5951C] dark:border-white/15 dark:text-zinc-300 dark:hover:border-[#F5951C] dark:hover:text-[#F5951C]"
+            className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-white/25 text-sm font-semibold text-white transition hover:border-[#F5951C] hover:text-[#F5951C]"
           >
             ✕
           </Link>
