@@ -117,6 +117,11 @@
    Dark Mode: True Obsidian & Charcoal (Neutral Dark)
    ---------------------------------------------------------- */
 [data-theme="dark"] {
+  --background: #0E0D0C;
+  --foreground: #F5EFEA;
+  --surface-inspiration-base: #12100E;
+  --surface-inspiration-gold: rgba(245, 149, 28, .14);
+  --surface-inspiration-champagne: rgba(255, 255, 255, .04);
   --portal-canvas: #09090B; /* Deep Obsidian Zinc 950 */
   --portal-header: #000000; /* Pure Black */
   --portal-card: #121215; /* Midnight Charcoal Zinc 900 */
