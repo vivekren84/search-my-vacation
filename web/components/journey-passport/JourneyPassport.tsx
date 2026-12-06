@@ -452,14 +452,40 @@ export default function JourneyPassport() {
               </p>
               <p>We’ve carefully captured what matters most to you.</p>
 
-              {customer?.profileCompleted && customer?.mobileE164 && !leadSubmissionFailed ? (
-                <div className="passport-closure-contact" aria-live="polite">
-                  <h2>Connecting your Journey Passport</h2>
-                  <p>
-                    Using your verified Search My Vacation profile ({customer.fullName || passport.state.name}).
-                    Preparing your Journey Director itinerary…
-                  </p>
-                </div>
+              {customer?.profileCompleted && customer?.mobileE164 ? (
+                leadSubmissionFailed ? (
+                  <div className="passport-closure-contact" aria-live="polite">
+                    <h2>We couldn’t automatically save your passport just now.</h2>
+                    <p>
+                      Your travel preferences are safe in this window. You can retry connecting, or continue directly with your advisor via WhatsApp.
+                    </p>
+                    <div className="mt-4 flex flex-col gap-3">
+                      <button
+                        type="button"
+                        onClick={() => void finalizeJourneyPassportSubmission("authenticated_customer_session")}
+                        disabled={contactSubmission === "submitting"}
+                        className="journey-passport-cta w-full"
+                      >
+                        {contactSubmission === "submitting" ? "Retrying…" : "Retry Connecting My Passport"}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleWhatsAppFallback}
+                        className="min-h-11 w-full rounded-full border border-[#d9c4a4] bg-white px-5 py-2.5 text-sm font-semibold text-[#2A211C] hover:bg-[#FFF8EE]"
+                      >
+                        Continue Directly via WhatsApp →
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="passport-closure-contact" aria-live="polite">
+                    <h2>Connecting your Journey Passport</h2>
+                    <p>
+                      Using your verified Search My Vacation profile ({customer.fullName || passport.state.name}).
+                      Preparing your Journey Director itinerary…
+                    </p>
+                  </div>
+                )
               ) : contactStage === "details" ? (
                 <ClosureContactStage
                   name={passport.state.name}
