@@ -24,7 +24,7 @@
 | ID | Area / Phase | Requirement Title | Disposition | Priority | PO Approval Status | PO Notes |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
 | **AUTH-02** | Customer | Optional customer registration (Mandatory Mobile + Email) | Keep | High | Approved (Baseline) | Existing Backlog; dual-channel E.164 Mobile + Email mandatory |
-| **AUTH-03** | Customer | Customer login & seamless password reset | Keep | High | Approved (Baseline) | Existing Backlog; unified OTP / password engine |
+| **AUTH-03** | Customer | Customer login & seamless password reset | Keep | High | Approved (Baseline) | Existing Backlog; unified OTP / password engine + Google Sign-In (Apple deferred) |
 | **PORTAL-01** | Unified Client UX | **Unified Client Website Architecture (In-Place Portal & Split Auth)** | **New (PO)** | **High** | **Approved (Option A Locked)** | Website itself is the client portal: Journey Hub strip on `/`, Split-Card In-Place Modal auth, Full-Width `/my-journeys` workspace, strict Staff vs. Client routing |
 | **ACCT-01** | Customer | Customer profile & family preferences (Family Profile) | Keep | Medium | Approved (Baseline) | Existing Backlog; powers Raahi TripFit™ personalization |
 | **ACCT-02** | Customer | Wishlist / Saved Destinations | Keep | High | Approved (Baseline) | Existing Backlog; supports guest-to-authenticated merge |
@@ -35,7 +35,7 @@
 | **V-02** | Destination intelligence | Journey Clusters (internal recommendation grouping) | Keep | Medium | Approved (Baseline) | Existing Backlog; core data layer for Raahi TripFit™ |
 | **V-04** | Destination intelligence | Journey feasibility intelligence | Keep | Medium | Approved (Baseline) | Existing Backlog; core pacing & senior/kid comfort logic |
 | **AI-04** | Recommendations / AI | Consented traveller preference learning | Keep | Low | Approved (Baseline) | Existing Backlog |
-| **G-04** | Governance | OAuth / Third-party sign-in operational playbook | Keep | Medium | Approved (Baseline) | Existing Backlog |
+| **G-04** | Governance | OAuth / Third-party sign-in operational playbook | Keep | Medium | Approved (Baseline) | Existing Backlog; Google OAuth active in R1.6; Apple Sign-In deferred |
 | **THEME-01** | Customer & Public UX | Customer Portal & Public Website Light/Dark Mode Theme Support | Keep | Medium | Approved (Baseline) | Warm Cream/Espresso/Sunset Light Mode & WCAG AA Dark Mode |
 | **RAAHI-01** | Raahi Discovery | **Mood-First Discovery, TripFit™ Engine & Explainable Raahi Score** | **New (PO)** | **High** | **Approved (Scope)** | Uses `V-02`/`V-04` matrix; free 1–2 runs to capture verified leads |
 | **RAAHI-02** | Raahi Planning | **All-In Two-Bucket Cost Estimator & Inclusion/Out-of-Pocket Audit** | **New (PO)** | **High** | **Approved (Scope)** | Consolidated Land Journey + Indicative Flights; no itemized hotel/cab split |
@@ -85,7 +85,7 @@
 
 ### SUB-01 — Raahi Membership Entitlements, Credit Ledger & Checkout Lifecycle
 - **Area / Phase:** Monetization | **Disposition:** `New (PO)` | **Priority:** `High` | **PO Approval Status:** `Pending Final Pricing Sign-Off`
-- **Scope & Functional Intent:** Extend the customer account schema with subscription tier, validity dates, Deal Audit quota, and conditional booking credit ledger integrated with Razorpay checkout and GST-compliant invoicing.
+- **Scope & Functional Intent:** Extend the customer account schema with subscription tier, validity dates, Deal Audit quota, and conditional booking credit ledger integrated with Cashfree Payment Gateway checkout and GST-compliant invoicing.
 - **Commercial Structure Held for Final Partner Confirmation:**
   - **Explorer (Free — ₹0):** Mood discovery, basic TripFit™ matching, Raahi Score, two-bucket indicative budgets, Wishlist (`ACCT-02`), and Family Decision Board (`PO-04`).
   - **Raahi Blueprint & Deal Audit Pass (₹999 / trip):** Full All-In Inclusion/Out-of-Pocket Audit, custom pacing review, 1 Human Deal Audit, and **100% ₹999 credit adjustable** against any custom SMV booking ≥ ₹50,000 within 180 days.
@@ -114,7 +114,7 @@
 ### Existing R1.6 Baseline Items (Retained Unchanged)
 
 - **AUTH-02 — Optional customer registration:** Mandatory verified E.164 Mobile and mandatory Email without forcing registration before Passport completion; strict separation from Passport OTP (`BOUND-01`).
-- **AUTH-03 — Customer login & seamless password reset:** Single-channel OTP password reset via `/auth/forgot-password` plus OTP/password sign-in.
+- **AUTH-03 — Customer login & seamless password reset:** Single-channel OTP password reset via `/auth/forgot-password`, OTP/password sign-in, plus Google Sign-In (with post-OAuth mandatory E.164 mobile verification per `AUTH-02`; Apple Sign-In deferred).
 - **ACCT-01 — Customer profile & family preferences:** Reusable traveller mix, dietary, accessibility, and comfort preferences (`PO-03`), with minimal PII retention and self-service edit/delete controls.
 - **ACCT-02 — Wishlist / Saved Destinations:** Guest local session persistence with automatic merge upon login.
 - **PO-04 — Collaborative 'Family Decision Board':** Shareable 2–3 destination shortlist with WhatsApp family voting.
@@ -124,5 +124,5 @@
 - **V-02 — Journey Clusters:** Internal destination grouping by theme, contrast, and pacing (with UI guardrail hiding internal taxonomy labels).
 - **V-04 — Journey feasibility intelligence:** Advisory guidance on transfer times, route pacing, and seasonal accessibility.
 - **AI-04 — Consented traveller preference learning:** Opt-in refinement of future destination matches.
-- **G-04 — OAuth / Third-party sign-in operational playbook:** Security and operations runbook prior to enabling OAuth.
+- **G-04 — OAuth / Third-party sign-in operational playbook:** Security and operations runbook for Google Sign-In (active in R1.6) and future Apple Sign-In enablement.
 - **THEME-01 — Light/Dark Mode Theme Support:** Accessible Light/Dark/System theme across the unified client website.
