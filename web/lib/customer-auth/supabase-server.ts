@@ -372,7 +372,7 @@ export async function dispatchCustomerOtp(params: {
   channel: CustomerOtpChannel;
   target: string;
   purpose: CustomerOtpPurpose;
-}): Promise<{ ok: boolean; message: string }> {
+}): Promise<{ ok: boolean; message: string; previewOtp?: string }> {
   const config = getSupabaseAdminConfig();
   if (!config) {
     return { ok: false, message: "Database not configured for OTP." };
@@ -386,7 +386,16 @@ export async function dispatchCustomerOtp(params: {
     return { ok: false, message: "Invalid email or E.164 mobile number." };
   }
 
-  const code = Math.floor(100000 + Math.random() * 900000).toString();
+  const smsApiKey = (process.env.SMS_PROVIDER_API_KEY || process.env.MSG91_AUTH_KEY)?.trim();
+  const smsTemplateId = (process.env.SMS_PROVIDER_TEMPLATE_ID || process.env.MSG91_OTP_TEMPLATE_ID)?.trim();
+  const isPreviewSmsMock =
+    params.channel === "sms" &&
+    !smsApiKey &&
+    (process.env.VERCEL_ENV === "preview" || process.env.NODE_ENV !== "production");
+
+  const code = isPreviewSmsMock
+    ? "123456"
+    : Math.floor(100000 + Math.random() * 900000).toString();
   const expiresAt = new Date(Date.now() + 10 * 60 * 1000).toISOString();
 
   const insertRes = await fetch(`${config.projectUrl}/rest/v1/customer_auth_otps`, {
@@ -425,27 +434,29 @@ export async function dispatchCustomerOtp(params: {
         }),
       }).catch(() => {});
     }
-  } else {
-    const msg91Key = process.env.MSG91_AUTH_KEY?.trim();
-    const templateId = process.env.MSG91_OTP_TEMPLATE_ID?.trim();
-    if (msg91Key && templateId) {
-      const phoneDigits = normalizedTarget.replace(/^\+/, "");
-      await fetch("https://control.msg91.com/api/v5/otp", {
-        method: "POST",
-        headers: {
-          authkey: msg91Key,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          template_id: templateId,
-          mobile: phoneDigits,
-          otp: code,
-        }),
-      }).catch(() => {});
-    }
+  } else if (smsApiKey && smsTemplateId) {
+    const phoneDigits = normalizedTarget.replace(/^\+/, "");
+    await fetch("https://control.msg91.com/api/v5/otp", {
+      method: "POST",
+      headers: {
+        authkey: smsApiKey,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        template_id: smsTemplateId,
+        mobile: phoneDigits,
+        otp: code,
+      }),
+    }).catch(() => {});
   }
 
-  return { ok: true, message: "Verification code sent." };
+  return {
+    ok: true,
+    message: isPreviewSmsMock
+      ? `Pre-Prod QA Mode: Use verification code ${code} (live SMS disabled in Pre-Prod).`
+      : "Verification code sent.",
+    ...(isPreviewSmsMock ? { previewOtp: code } : {}),
+  };
 }
 
 export async function verifyCustomerOtpInSupabase(params: {

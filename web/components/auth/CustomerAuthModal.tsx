@@ -161,7 +161,7 @@ export function SplitCardAuth({ mode, initialTab = "signin", onClose }: SplitCar
         setError(data.message || "Could not send SMS verification code.");
       } else {
         setSignupOtpSent(true);
-        setInfo("6-digit verification code sent to your mobile.");
+        setInfo(data.message || "6-digit verification code sent to your mobile.");
       }
     } catch {
       setError("Network error sending code.");
@@ -218,7 +218,7 @@ export function SplitCardAuth({ mode, initialTab = "signin", onClose }: SplitCar
         setError(data.message || "Could not send SMS code.");
       } else {
         setCompleteMobileOtpSent(true);
-        setInfo("Verification code sent to your mobile.");
+        setInfo(data.message || "Verification code sent to your mobile.");
       }
     } catch {
       setError("Network error sending code.");

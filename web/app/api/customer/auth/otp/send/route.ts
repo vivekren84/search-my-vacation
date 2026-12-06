@@ -74,9 +74,12 @@ export async function POST(request: Request) {
       });
       return NextResponse.json({
         ok: result.ok,
-        message: result.ok
-          ? `Verification code sent via ${actualChannel === "sms" ? "SMS" : "email"}.`
-          : result.message,
+        message: result.previewOtp
+          ? result.message
+          : result.ok
+            ? `Verification code sent via ${actualChannel === "sms" ? "SMS" : "email"}.`
+            : result.message,
+        ...(result.previewOtp ? { previewOtp: result.previewOtp } : {}),
         accountKind: "customer",
       });
     }
@@ -107,7 +110,11 @@ export async function POST(request: Request) {
       target,
       purpose: resolvedPurpose,
     });
-    return NextResponse.json({ ok: result.ok, message: result.message });
+    return NextResponse.json({
+      ok: result.ok,
+      message: result.message,
+      ...(result.previewOtp ? { previewOtp: result.previewOtp } : {}),
+    });
   } catch (err) {
     console.error("Customer OTP send error:", err);
     return NextResponse.json({ ok: false, message: "Unable to send verification code." }, { status: 500 });
