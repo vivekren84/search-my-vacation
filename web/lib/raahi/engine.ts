@@ -90,6 +90,27 @@ export function runRaahiTripFit(input: TripFitInput, limit = 6): TripFitResultIt
     }
     whyItFits.push(dest.feasibilityNote);
 
+    // 4. RAAHI-02 Two-Bucket Cost Estimator (zero hotel vs. cab split)
+    const totalTravellers = Math.max(1, input.adults + input.seniors + input.children * 0.65);
+    const nightsCount = Math.max(2, input.nights);
+    const seasonMultiplier =
+      seasonBadge === "Peak Window" ? 1.18 : seasonBadge === "Off-Season Advisory" ? 0.88 : 1.0;
+    const basePerNightPerTraveller = dest.scope === "International" ? 11500 : 6800;
+    const landMid = Math.round(
+      (basePerNightPerTraveller * nightsCount * totalTravellers * seasonMultiplier) / 1000
+    ) * 1000;
+    const landMin = Math.round((landMid * 0.9) / 1000) * 1000;
+    const landMax = Math.round((landMid * 1.18) / 1000) * 1000;
+
+    const flightPerHeadMin = dest.scope === "International" ? 28000 : 7500;
+    const flightPerHeadMax = dest.scope === "International" ? 48000 : 14500;
+    const flightHeadCount = Math.max(1, input.adults + input.seniors + input.children);
+    const flightMin = Math.round((flightPerHeadMin * flightHeadCount) / 1000) * 1000;
+    const flightMax = Math.round((flightPerHeadMax * flightHeadCount) / 1000) * 1000;
+    const outOfPocketBufferInr =
+      Math.round(((dest.scope === "International" ? 3500 : 1800) * nightsCount * flightHeadCount) / 500) *
+      500;
+
     return {
       slug: dest.slug,
       name: dest.name,
@@ -107,6 +128,20 @@ export function runRaahiTripFit(input: TripFitInput, limit = 6): TripFitResultIt
       whyItFits,
       feasibilityAdvisories: advisories,
       recommendedNightsLabel: `${dest.idealNights[0]}–${dest.idealNights[1]} Nights`,
+      costEstimate: {
+        landJourneyInrRange: [landMin, landMax],
+        indicativeFlightTrainInrRange: [flightMin, flightMax],
+        outOfPocketBufferInr,
+        protectedInclusions: [
+          "Handpicked stays & daily breakfast",
+          "Dedicated private vehicle, tolls, permits & driver allowance",
+          "24×7 Search My Vacation ground concierge",
+        ],
+        explicitExclusions: [
+          "Flights / train fares (booked transparently at actuals)",
+          "Monument tickets, tips & personal café stops",
+        ],
+      },
     };
   });
 

@@ -493,6 +493,49 @@ export function RaahiPlannerExperience({ isModal = false, onClose }: RaahiPlanne
                         ))}
                       </ul>
 
+                      {/* RAAHI-02 Two-Bucket Cost Clarity */}
+                      {item.costEstimate && (
+                        <div className="rounded-xl border border-[#e4d2b5] bg-[#FFFDF8] p-3 text-xs space-y-2 dark:border-white/10 dark:bg-black/25">
+                          <div className="flex items-center justify-between">
+                            <span className="font-bold uppercase tracking-wider text-[10px] text-[#ad762d] dark:text-[#F5951C]">
+                              Two-Bucket Cost Clarity
+                            </span>
+                            <span className="text-[10px] text-[#5B3712]/80 dark:text-white/60">
+                              {nights}N · {guestAdults + guestSeniors + guestChildren} pax
+                            </span>
+                          </div>
+                          <div className="flex items-center justify-between">
+                            <span className="text-[#5B3712] dark:text-white/75">
+                              All-In Curated Land Journey
+                            </span>
+                            <strong className="text-[#2A211C] dark:text-white">
+                              ₹{item.costEstimate.landJourneyInrRange[0].toLocaleString("en-IN")} – ₹
+                              {item.costEstimate.landJourneyInrRange[1].toLocaleString("en-IN")}
+                            </strong>
+                          </div>
+                          <div className="flex items-center justify-between">
+                            <span className="text-[#5B3712] dark:text-white/75">
+                              Indicative Flights / Train (at actuals)
+                            </span>
+                            <strong className="text-[#2A211C] dark:text-white">
+                              ₹{item.costEstimate.indicativeFlightTrainInrRange[0].toLocaleString("en-IN")} – ₹
+                              {item.costEstimate.indicativeFlightTrainInrRange[1].toLocaleString("en-IN")}
+                            </strong>
+                          </div>
+                          <div className="flex items-center justify-between border-t border-[#e4d2b5]/60 pt-1.5 text-[11px] dark:border-white/10">
+                            <span className="text-[#5B3712]/85 dark:text-white/70">
+                              Est. Out-of-Pocket Buffer
+                            </span>
+                            <span className="font-semibold">
+                              ~₹{item.costEstimate.outOfPocketBufferInr.toLocaleString("en-IN")}
+                            </span>
+                          </div>
+                          <p className="text-[10px] leading-4 text-[#5B3712]/80 dark:text-white/60">
+                            Includes stays, breakfast, private vehicle, tolls/permits &amp; 24×7 concierge.
+                          </p>
+                        </div>
+                      )}
+
                       {item.feasibilityAdvisories.length > 0 && (
                         <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-xs text-amber-900 dark:text-amber-200 space-y-1">
                           <p className="font-bold">Feasibility Advisory:</p>
