@@ -6,7 +6,7 @@ import Container from "@/components/layout/Container";
 import { useCustomerAuth } from "@/context/CustomerAuthContext";
 
 export function HomeJourneyHub() {
-  const { customer, preferences, isLoading } = useCustomerAuth();
+  const { customer, preferences, wishlist, isLoading } = useCustomerAuth();
 
   if (isLoading || !customer) return null;
 
@@ -27,6 +27,7 @@ export function HomeJourneyHub() {
               Welcome back, {firstName}
             </h2>
             <p className="mt-0.5 text-xs text-[#2A211C]/75 dark:text-white/75">
+              {wishlist.length > 0 ? `${wishlist.length} Saved Destination${wishlist.length === 1 ? "" : "s"} • ` : ""}
               {preferences
                 ? `Default Profile: ${preferences.defaultPartyType} (${preferences.adultsCount} Adults${
                     preferences.childrenCount > 0 ? `, ${preferences.childrenCount} Children` : ""
