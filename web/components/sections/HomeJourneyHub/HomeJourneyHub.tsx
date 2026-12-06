@@ -6,7 +6,7 @@ import Container from "@/components/layout/Container";
 import { useCustomerAuth } from "@/context/CustomerAuthContext";
 
 export function HomeJourneyHub() {
-  const { customer, preferences, wishlist, isLoading } = useCustomerAuth();
+  const { customer, preferences, wishlist, isLoading, openRaahiModal } = useCustomerAuth();
 
   if (isLoading || !customer) return null;
 
@@ -45,12 +45,13 @@ export function HomeJourneyHub() {
                 Resume Draft
               </Link>
             )}
-            <Link
-              href="/plan"
+            <button
+              type="button"
+              onClick={() => openRaahiModal()}
               className="rounded-full border border-[#F36523] px-4 py-2 text-xs font-bold uppercase tracking-wider text-[#F36523] transition hover:bg-[#F36523] hover:text-white"
             >
               Plan with Raahi
-            </Link>
+            </button>
             <Link
               href="/my-journeys"
               className="rounded-full bg-[#F36523] px-5 py-2 text-xs font-bold uppercase tracking-wider text-white transition hover:bg-[#B72027]"

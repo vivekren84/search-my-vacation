@@ -1,6 +1,7 @@
 "use client";
 
 import React, { createContext, useCallback, useContext, useEffect, useState } from "react";
+import { SessionIdleGuard } from "@/components/portal/SessionIdleGuard";
 import type { CustomerAccountRecord, CustomerFamilyPreferences } from "@/lib/customer-auth/types";
 import type { WishlistItem } from "@/lib/customer-journeys/types";
 
@@ -19,6 +20,9 @@ interface CustomerAuthContextValue {
   authModalTab: AuthModalTab;
   openAuthModal: (tab?: AuthModalTab) => void;
   closeAuthModal: () => void;
+  isRaahiModalOpen: boolean;
+  openRaahiModal: () => void;
+  closeRaahiModal: () => void;
   refreshSession: () => Promise<void>;
   signOut: () => Promise<void>;
 }
@@ -34,6 +38,9 @@ const CustomerAuthContext = createContext<CustomerAuthContextValue>({
   authModalTab: "signin",
   openAuthModal: () => {},
   closeAuthModal: () => {},
+  isRaahiModalOpen: false,
+  openRaahiModal: () => {},
+  closeRaahiModal: () => {},
   refreshSession: async () => {},
   signOut: async () => {},
 });
@@ -62,6 +69,7 @@ export function CustomerAuthProvider({ children }: { children: React.ReactNode }
   const [isLoading, setIsLoading] = useState(true);
   const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
   const [authModalTab, setAuthModalTab] = useState<AuthModalTab>("signin");
+  const [isRaahiModalOpen, setIsRaahiModalOpen] = useState(false);
 
   const syncWishlistAfterAuth = useCallback(async () => {
     const guestItems = readGuestWishlist();
@@ -165,6 +173,14 @@ export function CustomerAuthProvider({ children }: { children: React.ReactNode }
     setIsAuthModalOpen(false);
   }, []);
 
+  const openRaahiModal = useCallback(() => {
+    setIsRaahiModalOpen(true);
+  }, []);
+
+  const closeRaahiModal = useCallback(() => {
+    setIsRaahiModalOpen(false);
+  }, []);
+
   const signOut = useCallback(async () => {
     await fetch("/api/customer/auth/session", { method: "DELETE" }).catch(() => {});
     setCustomer(null);
@@ -185,11 +201,24 @@ export function CustomerAuthProvider({ children }: { children: React.ReactNode }
         authModalTab,
         openAuthModal,
         closeAuthModal,
+        isRaahiModalOpen,
+        openRaahiModal,
+        closeRaahiModal,
         refreshSession,
         signOut,
       }}
     >
       {children}
+      {customer && (
+        <SessionIdleGuard
+          onLogout={async () => {
+            await signOut();
+            if (typeof window !== "undefined") {
+              window.location.href = "/login";
+            }
+          }}
+        />
+      )}
     </CustomerAuthContext.Provider>
   );
 }

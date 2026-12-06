@@ -20,6 +20,7 @@ import { MultiContactEditor, StructuredContact } from "@/components/portal/Multi
 import { ZohoGstImportModal } from "@/components/portal/ZohoGstImportModal";
 import { ExportTripsModal } from "@/components/portal/ExportTripsModal";
 import { PendingTestimonialsModal } from "@/components/portal/PendingTestimonialsModal";
+import { DealAuditsModal } from "@/components/portal/DealAuditsModal";
 
 interface StaffSession {
   fullName: string;
@@ -225,6 +226,8 @@ export default function PortalDashboardPage() {
   const [showInviteModal, setShowInviteModal] = useState(false);
   const [showTestimonialsModal, setShowTestimonialsModal] = useState(false);
   const [pendingTestimonialsCount, setPendingTestimonialsCount] = useState(0);
+  const [showDealAuditsModal, setShowDealAuditsModal] = useState(false);
+  const [pendingDealAuditsCount, setPendingDealAuditsCount] = useState(0);
   const [inviteName, setInviteName] = useState("");
   const [inviteEmail, setInviteEmail] = useState("");
   const [invitePhone, setInvitePhone] = useState("+91 ");
@@ -1746,6 +1749,20 @@ COMMERCIAL & PRICING GOVERNANCE:
         </div>
 
         <div className="flex items-center gap-1.5 sm:gap-3.5 shrink-0">
+          {/* Deal Audits Queue Pill (RAAHI-04) */}
+          <button
+            onClick={() => setShowDealAuditsModal(true)}
+            className={`flex items-center gap-1.5 rounded-full px-2.5 sm:px-3.5 py-1.5 text-[11px] sm:text-xs font-bold uppercase tracking-wider transition shadow-md whitespace-nowrap ${
+              pendingDealAuditsCount > 0
+                ? "bg-[#F36523] text-white hover:bg-[#B72027]"
+                : "border border-white/20 bg-white/10 text-white hover:border-[#F5951C]"
+            }`}
+            title="Review Customer External Deal Audits (RAAHI-04)"
+          >
+            <span className="hidden sm:inline">Deal Audits ({pendingDealAuditsCount})</span>
+            <span className="sm:hidden">Audits ({pendingDealAuditsCount})</span>
+          </button>
+
           {/* Pending Traveler Reviews Pill (Super Admin Only) */}
           {isSuperAdmin && (
             <button
@@ -5359,6 +5376,14 @@ COMMERCIAL & PRICING GOVERNANCE:
           }}
         />
       )}
+
+      {/* External Deal Audits Modal (RAAHI-04) */}
+      <DealAuditsModal
+        isOpen={showDealAuditsModal}
+        reviewerName={session.fullName}
+        onClose={() => setShowDealAuditsModal(false)}
+        onPendingCountChange={(count) => setPendingDealAuditsCount(count)}
+      />
 
       {/* 30-Min Inactivity Prompt + 2-Min Grace Countdown */}
       <SessionIdleGuard onLogout={handleSignOut} />
