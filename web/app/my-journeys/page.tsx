@@ -22,7 +22,7 @@ type WorkspaceTab = "profile" | "journeys" | "board" | "planner" | "audit";
 
 export default function MyJourneysPage() {
   const router = useRouter();
-  const { customer, preferences, wishlist, toggleWishlist, isLoading, refreshSession, signOut } =
+  const { customer, preferences, wishlist, toggleWishlist, isLoading, refreshSession, signOut, openRaahiModal } =
     useCustomerAuth();
   const [activeTab, setActiveTab] = useState<WorkspaceTab>("profile");
 
@@ -256,12 +256,13 @@ export default function MyJourneysPage() {
                     {customer.email} • {customer.mobileE164 || "Mobile pending verification"}
                   </p>
                 </div>
-                <Link
-                  href="/plan"
+                <button
+                  type="button"
+                  onClick={() => openRaahiModal()}
                   className="self-start rounded-full bg-[#F5951C] px-5 py-2 text-xs font-bold uppercase tracking-wider text-[#0E0D0C] hover:bg-[#F36523] hover:text-white transition"
                 >
                   Open Raahi TripFit™ →
-                </Link>
+                </button>
               </div>
 
               {/* Workspace Tabs */}

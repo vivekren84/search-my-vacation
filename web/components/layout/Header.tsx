@@ -13,7 +13,7 @@ import { useCustomerAuth } from "@/context/CustomerAuthContext";
 export default function Header() {
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [staffSession, setStaffSession] = useState<{ fullName: string; role: string; email: string } | null>(null);
-  const { customer, signOut } = useCustomerAuth();
+  const { customer, signOut, openRaahiModal } = useCustomerAuth();
   const pathname = usePathname();
   const router = useRouter();
 
@@ -53,13 +53,23 @@ export default function Header() {
           <ul className="flex items-center gap-3.5 2xl:gap-6">
             {siteConfig.navigation.map((item) => (
               <li key={`${item.label}-${item.href}`}>
-                <Link
-                  href={item.href}
-                  aria-current={pathname === item.href ? "page" : undefined}
-                  className="whitespace-nowrap text-sm font-medium tracking-wide text-white transition-colors duration-300 hover:text-white/75"
-                >
-                  {item.label}
-                </Link>
+                {item.href === "/plan" ? (
+                  <button
+                    type="button"
+                    onClick={() => openRaahiModal()}
+                    className="whitespace-nowrap text-sm font-medium tracking-wide text-white transition-colors duration-300 hover:text-[#F5951C]"
+                  >
+                    {item.label}
+                  </button>
+                ) : (
+                  <Link
+                    href={item.href}
+                    aria-current={pathname === item.href ? "page" : undefined}
+                    className="whitespace-nowrap text-sm font-medium tracking-wide text-white transition-colors duration-300 hover:text-white/75"
+                  >
+                    {item.label}
+                  </Link>
+                )}
               </li>
             ))}
           </ul>
@@ -195,14 +205,27 @@ export default function Header() {
                   )}
                   {siteConfig.navigation.map((item) => (
                     <li key={`${item.label}-${item.href}`}>
-                      <Link
-                        href={item.href}
-                        onClick={() => setIsMenuOpen(false)}
-                        aria-current={pathname === item.href ? "page" : undefined}
-                        className="block rounded-xl px-4 py-3 text-sm font-medium text-white transition hover:bg-white/10 focus-visible:bg-white/10 focus-visible:outline-none"
-                      >
-                        {item.label}
-                      </Link>
+                      {item.href === "/plan" ? (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setIsMenuOpen(false);
+                            openRaahiModal();
+                          }}
+                          className="w-full text-left block rounded-xl px-4 py-3 text-sm font-medium text-white transition hover:bg-white/10"
+                        >
+                          {item.label}
+                        </button>
+                      ) : (
+                        <Link
+                          href={item.href}
+                          onClick={() => setIsMenuOpen(false)}
+                          aria-current={pathname === item.href ? "page" : undefined}
+                          className="block rounded-xl px-4 py-3 text-sm font-medium text-white transition hover:bg-white/10 focus-visible:bg-white/10 focus-visible:outline-none"
+                        >
+                          {item.label}
+                        </Link>
+                      )}
                     </li>
                   ))}
                   {!staffSession && !customer && (

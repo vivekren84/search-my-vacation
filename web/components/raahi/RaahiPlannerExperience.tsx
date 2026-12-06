@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   PLANNER_BRAND_NAME,
   PLANNER_TAGLINE,
@@ -19,8 +20,22 @@ import type { FamilyMemberRecord } from "@/lib/customer-journeys/types";
 import type { TripFitResultItem } from "@/lib/raahi/types";
 import Container from "@/components/layout/Container";
 
-export function RaahiPlannerExperience() {
+export interface RaahiPlannerExperienceProps {
+  isModal?: boolean;
+  onClose?: () => void;
+}
+
+export function RaahiPlannerExperience({ isModal = false, onClose }: RaahiPlannerExperienceProps = {}) {
+  const router = useRouter();
   const { customer } = useCustomerAuth();
+
+  const handleClose = () => {
+    if (onClose) {
+      onClose();
+    } else {
+      router.push("/");
+    }
+  };
 
   const [selectedMoods, setSelectedMoods] = useState<RaahiMoodId[]>(["relax", "memory-makers"]);
   const [departureCity, setDepartureCity] = useState<string>("Chennai");
@@ -162,9 +177,18 @@ export function RaahiPlannerExperience() {
   }
 
   return (
-    <div className="min-h-[80vh] bg-[#FFFDFC] text-[#2A211C] transition-colors dark:bg-[#0E0D0C] dark:text-[#F5EFEA]">
+    <div className={`${isModal ? "" : "min-h-[80vh]"} bg-[#FFFDFC] text-[#2A211C] transition-colors dark:bg-[#0E0D0C] dark:text-[#F5EFEA]`}>
       {/* Hero Banner */}
-      <section className="border-b border-[#e8d7bd] bg-[radial-gradient(circle_at_50%_0%,#f7dfb4,transparent_48%),#FFFDFC] py-12 dark:border-white/10 dark:bg-[radial-gradient(circle_at_50%_0%,rgba(245,149,28,0.14),transparent_52%),#0E0D0C]">
+      <section className="relative border-b border-[#e8d7bd] bg-[radial-gradient(circle_at_50%_0%,#f7dfb4,transparent_48%),#FFFDFC] py-10 sm:py-12 dark:border-white/10 dark:bg-[radial-gradient(circle_at_50%_0%,rgba(245,149,28,0.14),transparent_52%),#0E0D0C]">
+        <button
+          type="button"
+          onClick={handleClose}
+          aria-label="Close Raahi"
+          title="Close Raahi"
+          className="absolute right-4 top-4 z-10 inline-flex h-10 w-10 items-center justify-center rounded-full border border-[#d9c4a4] bg-white/90 text-base font-bold text-[#2A211C] shadow-sm transition hover:bg-[#FFF8EE] dark:border-white/20 dark:bg-[#1E1A17] dark:text-[#F5EFEA] dark:hover:bg-[#2A2521]"
+        >
+          ✕
+        </button>
         <Container variant="wide" className="px-4 text-center">
           <p className="text-xs font-bold uppercase tracking-[0.22em] text-[#F36523]">
             {PLANNER_BRAND_NAME} by Search My Vacation
@@ -481,7 +505,8 @@ export function RaahiPlannerExperience() {
                       {/* Journey Designer + Raahi Hand-Off */}
                       <div className="mt-auto pt-3 border-t border-[#e4d2b5]/60 dark:border-white/10 flex flex-col gap-2">
                         <Link
-                          href={`/journey-passport?destination=${encodeURIComponent(item.name)}`}
+                          href={`/journey-passport?destination=${encodeURIComponent(item.name)}&moods=${encodeURIComponent(selectedMoods.join(","))}&month=${encodeURIComponent(travelMonth)}&nights=${nights}&source=raahi`}
+                          onClick={() => onClose?.()}
                           className="w-full rounded-full bg-[#F36523] py-2.5 text-center text-xs font-bold uppercase tracking-wider text-white hover:bg-[#B72027]"
                         >
                           Review with a Journey Designer →
