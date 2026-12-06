@@ -74,11 +74,11 @@ export default function DestinationsExperience() {
     <Fragment>
       <Container>
         <div className="mb-12 flex justify-center">
-          <div role="group" aria-label="Filter destinations by category" className="inline-flex flex-wrap items-center justify-center gap-2 rounded-full border border-[#e4d2b5] bg-white/70 p-1.5">
+          <div role="group" aria-label="Filter destinations by category" className="inline-flex flex-wrap items-center justify-center gap-2 rounded-full border border-[#e4d2b5] bg-white/70 p-1.5 dark:border-white/15 dark:bg-white/5">
             {destinationCategories.map((category) => {
               const isActive = activeGroupId === category.id;
               return (
-                <button key={category.id} type="button" aria-pressed={isActive} onClick={() => setActiveGroupId(category.id)} className={`rounded-full px-5 py-2.5 text-sm font-bold transition focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#2A211C] ${isActive ? "bg-[#F5951C] text-[#2A211C] shadow-[0_10px_22px_rgba(245,149,28,.28)]" : "text-[#2A211C] hover:bg-[#2A211C]/10"}`}>
+                <button key={category.id} type="button" aria-pressed={isActive} onClick={() => setActiveGroupId(category.id)} className={`rounded-full px-5 py-2.5 text-sm font-bold transition focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#2A211C] ${isActive ? "bg-[#F5951C] text-[#2A211C] shadow-[0_10px_22px_rgba(245,149,28,.28)]" : "text-[#2A211C] hover:bg-[#2A211C]/10 dark:text-white/85 dark:hover:bg-white/10"}`}>
                   {category.label}
                 </button>
               );
@@ -90,9 +90,9 @@ export default function DestinationsExperience() {
         <section key={group.id} aria-labelledby={`${group.id}-destinations-heading`} hidden={activeGroupId !== group.id} className={index === 0 ? "pb-24" : "pb-24 pt-8"}>
           <Container>
             <div className="layout-section-heading mb-12">
-              <p className="text-xs font-bold uppercase tracking-[.18em] text-[#2A211C]">{group.eyebrow}</p>
+              <p className="text-xs font-bold uppercase tracking-[.18em] text-[#2A211C] dark:text-[#F5951C]">{group.eyebrow}</p>
               <h2 id={`${group.id}-destinations-heading`} className="mt-4 text-balance font-serif text-4xl leading-[1.08] tracking-[-.04em] sm:text-5xl">{group.title}</h2>
-              <p className="mx-auto mt-5 max-w-2xl leading-8 text-[#2A211C]">{group.copy}</p>
+              <p className="mx-auto mt-5 max-w-2xl leading-8 text-[#2A211C] dark:text-white/80">{group.copy}</p>
             </div>
             <EditorialCardGrid items={group.cards.map(editorialCard)} selectedId={selectedDestinationId} onSelect={openDestination} detailId="destination-itinerary-modal" />
           </Container>

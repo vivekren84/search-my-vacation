@@ -22,25 +22,25 @@ export default function ContactPage() {
     >
       <div className="layout-container layout-section">
         <div className="mx-auto grid max-w-5xl gap-8 lg:grid-cols-[0.9fr_1.1fr] lg:items-start">
-          <section className="rounded-[2rem] bg-[#FFFDFC] p-[clamp(2rem,5vw,3.25rem)] text-center">
+          <section className="rounded-[2rem] bg-[#FFFDFC] p-[clamp(2rem,5vw,3.25rem)] text-center dark:border dark:border-white/10 dark:bg-[#161412]">
             <WhatsAppLink href={whatsappHref} className="mx-auto" />
-            <div className="mt-10 space-y-8 text-[#2A211C]">
+            <div className="mt-10 space-y-8 text-[#2A211C] dark:text-[#F5EFEA]">
               <div>
-                <h2 className="font-semibold text-[#2A211C]">Phone</h2>
-                <a className="mt-2 inline-flex min-h-11 items-center font-semibold text-[#2A211C] underline decoration-[#F5951C] underline-offset-4" href={siteContact.primaryPhoneHref}>{siteContact.phoneDisplay}</a>
+                <h2 className="font-semibold text-[#2A211C] dark:text-white">Phone</h2>
+                <a className="mt-2 inline-flex min-h-11 items-center font-semibold text-[#2A211C] underline decoration-[#F5951C] underline-offset-4 dark:text-white" href={siteContact.primaryPhoneHref}>{siteContact.phoneDisplay}</a>
               </div>
               <div>
-                <h2 className="font-semibold text-[#2A211C]">Email</h2>
-                <a className="mt-2 inline-flex min-h-11 items-center underline" href={siteContact.emailHref}>{siteContact.email}</a>
-                <p className="mt-3 leading-7">We usually respond within four business hours.</p>
+                <h2 className="font-semibold text-[#2A211C] dark:text-white">Email</h2>
+                <a className="mt-2 inline-flex min-h-11 items-center underline dark:text-white" href={siteContact.emailHref}>{siteContact.email}</a>
+                <p className="mt-3 leading-7 dark:text-white/75">We usually respond within four business hours.</p>
               </div>
               <div>
-                <h2 className="font-semibold text-[#2A211C]">Visit us</h2>
+                <h2 className="font-semibold text-[#2A211C] dark:text-white">Visit us</h2>
                 <SiteAddress className="mt-2 leading-7" />
               </div>
               <div>
-                <h2 className="font-semibold text-[#2A211C]">Office visits</h2>
-                <p className="mt-2 leading-7">Available by prior appointment only<br/>Monday–Saturday • 10:00 AM–7:00 PM IST</p>
+                <h2 className="font-semibold text-[#2A211C] dark:text-white">Office visits</h2>
+                <p className="mt-2 leading-7 dark:text-white/75">Available by prior appointment only<br/>Monday–Saturday • 10:00 AM–7:00 PM IST</p>
               </div>
             </div>
           </section>

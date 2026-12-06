@@ -51,9 +51,9 @@ import { siteContact } from "@/config/contact.config";
  * token, and the divider colour (softened, see `divide-[#e4d2b5]/45` below).
  */
 
-const numberClassName = "text-xl font-extrabold tracking-[-0.01em] text-[#2A211C] sm:text-2xl";
-const labelClassName = "text-[0.78rem] font-semibold text-[#2A211C] sm:text-sm";
-const subLabelClassName = "text-[0.68rem] text-[#2A211C]/55";
+const numberClassName = "text-xl font-extrabold tracking-[-0.01em] text-[#2A211C] dark:text-[#F5EFEA] sm:text-2xl";
+const labelClassName = "text-[0.78rem] font-semibold text-[#2A211C] dark:text-white/90 sm:text-sm";
+const subLabelClassName = "text-[0.68rem] text-[#2A211C]/55 dark:text-white/60";
 
 // Shared premium shadow for every trust-strip icon (Google mark + the three
 // photographic cut-outs): a soft, warm champagne shadow rather than the
@@ -108,16 +108,16 @@ export default function TrustStrip() {
   return (
     <section
       aria-label="Search My Vacation traveller trust indicators"
-      className="bg-[#FFFDFC] py-8 sm:py-12"
+      className="bg-[#FFFDFC] py-8 dark:bg-[#0E0D0C] sm:py-12"
     >
       <div className="layout-container">
-        <div className="mx-auto flex max-w-[62rem] flex-col divide-y divide-[#e4d2b5]/45 rounded-[1.5rem] border border-[#e4d2b5] bg-white shadow-[0_8px_24px_rgba(91,55,18,.05)] sm:flex-row sm:divide-x sm:divide-y-0">
+        <div className="mx-auto flex max-w-[62rem] flex-col divide-y divide-[#e4d2b5]/45 rounded-[1.5rem] border border-[#e4d2b5] bg-white shadow-[0_8px_24px_rgba(91,55,18,.05)] dark:divide-white/10 dark:border-white/10 dark:bg-[#161412] sm:flex-row sm:divide-x sm:divide-y-0">
           <a
             href={siteContact.googleReviewsUrl}
             target="_blank"
             rel="noopener noreferrer"
             aria-label="See Search My Vacation's 4.9 out of 5 rating from 27 Google Reviews — opens in a new tab"
-            className="group flex flex-1 flex-col items-center gap-2 px-6 py-6 text-center transition hover:bg-[#faf3e6] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[#2A211C] sm:py-7"
+            className="group flex flex-1 flex-col items-center gap-2 px-6 py-6 text-center transition hover:bg-[#faf3e6] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[#2A211C] dark:hover:bg-white/5 sm:py-7"
           >
             <span className={googleIconClassName} aria-hidden="true">
               <Image

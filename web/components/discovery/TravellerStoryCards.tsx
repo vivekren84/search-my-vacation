@@ -29,7 +29,7 @@ export function TravellerStoryCard({
   return (
     <Link
       href={`/traveller-stories/${journey.slug}`}
-      className="group flex min-w-0 flex-col overflow-hidden rounded-[1.75rem] border border-[#e4d2b5] bg-white shadow-[0_14px_34px_rgba(91,55,18,.07)] transition duration-300 hover:-translate-y-1 hover:shadow-[0_22px_48px_rgba(91,55,18,.14)] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#2A211C] motion-reduce:transition-none motion-reduce:hover:translate-y-0"
+      className="group flex min-w-0 flex-col overflow-hidden rounded-[1.75rem] border border-[#e4d2b5] bg-white shadow-[0_14px_34px_rgba(91,55,18,.07)] transition duration-300 hover:-translate-y-1 hover:shadow-[0_22px_48px_rgba(91,55,18,.14)] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#2A211C] dark:border-white/10 dark:bg-[#161412] motion-reduce:transition-none motion-reduce:hover:translate-y-0"
     >
       {hasImage ? (
         <div className="relative aspect-[4/3] overflow-hidden bg-[#f5e4c5]">
@@ -49,21 +49,21 @@ export function TravellerStoryCard({
           ) : null}
         </div>
       ) : (
-        <div className="relative flex min-h-[11rem] flex-col justify-between bg-gradient-to-br from-[#fbf4ea] to-[#f5e4c5] p-7">
+        <div className="relative flex min-h-[11rem] flex-col justify-between bg-gradient-to-br from-[#fbf4ea] to-[#f5e4c5] p-7 dark:from-[#241b14] dark:to-[#161412]">
           <div className="flex items-start justify-between gap-3">
-            <span className="font-serif text-4xl leading-none text-[#986328]/40" aria-hidden="true">&ldquo;</span>
+            <span className="font-serif text-4xl leading-none text-[#986328]/40 dark:text-[#F5951C]/40" aria-hidden="true">&ldquo;</span>
             {journey.featured ? (
               <span className="rounded-full bg-[#F5951C] px-3 py-1 text-[0.65rem] font-bold uppercase tracking-[.12em] text-[#2A211C] shadow-sm">
                 Featured
               </span>
             ) : (
-              <span className="rounded-full border border-[#986328]/25 bg-white/70 px-2.5 py-0.5 text-[0.65rem] font-semibold tracking-wider text-[#986328]">
+              <span className="rounded-full border border-[#986328]/25 bg-white/70 px-2.5 py-0.5 text-[0.65rem] font-semibold tracking-wider text-[#986328] dark:border-white/15 dark:bg-white/10 dark:text-[#F5951C]">
                 Verified Traveller
               </span>
             )}
           </div>
           {testimonial ? (
-            <blockquote className="mt-3 line-clamp-3 font-serif text-sm italic leading-relaxed text-[#2A211C]">
+            <blockquote className="mt-3 line-clamp-3 font-serif text-sm italic leading-relaxed text-[#2A211C] dark:text-white/85">
               &ldquo;{testimonial.quote.slice(0, 150).trim()}&hellip;&rdquo;
             </blockquote>
           ) : null}
@@ -75,29 +75,29 @@ export function TravellerStoryCard({
           {journey.experienceType}
         </p>
 
-        <h3 className="mt-3 font-serif text-2xl leading-[1.15] tracking-[-.03em] text-[#2A211C]">
+        <h3 className="mt-3 font-serif text-2xl leading-[1.15] tracking-[-.03em] text-[#2A211C] dark:text-[#F5EFEA]">
           {journey.title}
         </h3>
 
-        <p className="mt-3 text-sm leading-6 text-[#80664d]">
+        <p className="mt-3 text-sm leading-6 text-[#80664d] dark:text-white/65">
           {journey.destination} · {journey.duration}
         </p>
 
-        <footer className="mt-5 flex items-center justify-between gap-3 border-t border-[#eadcc8] pt-4">
+        <footer className="mt-5 flex items-center justify-between gap-3 border-t border-[#eadcc8] pt-4 dark:border-white/10">
           <div className="flex items-center gap-3">
             {!hasImage ? (
               <span
                 aria-hidden="true"
-                className="grid size-8 shrink-0 place-items-center rounded-full bg-[#f5e4c5] text-xs font-bold text-[#986328]"
+                className="grid size-8 shrink-0 place-items-center rounded-full bg-[#f5e4c5] text-xs font-bold text-[#986328] dark:bg-[#F5951C]/15 dark:text-[#F5951C]"
               >
                 {initialsFor(journey.travellerName)}
               </span>
             ) : null}
-            <cite className="not-italic text-sm font-semibold text-[#2A211C]">
+            <cite className="not-italic text-sm font-semibold text-[#2A211C] dark:text-white">
               {journey.travellerName}
             </cite>
           </div>
-          <p className="text-right text-xs leading-5 text-[#2A211C]/70">
+          <p className="text-right text-xs leading-5 text-[#2A211C]/70 dark:text-white/65">
             {journey.travellerType}
             <br />
             {journey.travelMonth} {journey.travelYear}
@@ -111,11 +111,11 @@ export function TravellerStoryCard({
 export function TravellerStoryGrid({ journeys }: { journeys: TravellerJourneyCard[] }) {
   if (journeys.length === 0) {
     return (
-      <div className="mx-auto max-w-xl rounded-[1.75rem] border border-[#e4d2b5] bg-white px-8 py-14 text-center shadow-[0_14px_34px_rgba(91,55,18,.07)]">
-        <p className="font-serif text-2xl leading-tight text-[#2A211C]">
+      <div className="mx-auto max-w-xl rounded-[1.75rem] border border-[#e4d2b5] bg-white px-8 py-14 text-center shadow-[0_14px_34px_rgba(91,55,18,.07)] dark:border-white/10 dark:bg-[#161412]">
+        <p className="font-serif text-2xl leading-tight text-[#2A211C] dark:text-[#F5EFEA]">
           New stories are on their way.
         </p>
-        <p className="mt-3 text-sm leading-7 text-[#80664d]">
+        <p className="mt-3 text-sm leading-7 text-[#80664d] dark:text-white/70">
           We&apos;re preparing more traveller stories for this page. Please check back soon.
         </p>
       </div>
