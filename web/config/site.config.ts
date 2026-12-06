@@ -23,6 +23,7 @@ export const siteConfig = {
   // docs/09-Development/EBCR1.2-009-EXPERIENCES-RETIREMENT-IMPLEMENTATION.md.
   navigation: [
     { label: "Destinations", href: "/destinations" },
+    { label: "Raahi Plan", href: "/plan" },
     { label: "Traveller Stories", href: "/traveller-stories" },
     { label: "Travel Inspiration", href: "/travel-inspiration" },
     { label: "About Us", href: "/about" },

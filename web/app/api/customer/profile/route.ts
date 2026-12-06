@@ -1,7 +1,6 @@
 import { NextResponse } from "next/server";
 import { getSupabaseAdminConfig } from "@/lib/supabase/admin";
 import {
-  CUSTOMER_SESSION_COOKIE,
   getAuthenticatedCustomerFromCookies,
   getCustomerWithPreferencesById,
 } from "@/lib/customer-auth/supabase-server";
@@ -71,35 +70,4 @@ export async function PATCH(request: Request) {
 
   const refreshed = await getCustomerWithPreferencesById(session.customerId);
   return NextResponse.json({ ok: true, ...refreshed });
-}
-
-export async function DELETE() {
-  const session = await getAuthenticatedCustomerFromCookies();
-  if (!session) {
-    return NextResponse.json({ ok: false, message: "Unauthorized" }, { status: 401 });
-  }
-  const config = getSupabaseAdminConfig();
-  if (!config) {
-    return NextResponse.json({ ok: false, message: "Database not configured" }, { status: 500 });
-  }
-
-  const headers = {
-    apikey: config.secretKey,
-    Authorization: `Bearer ${config.secretKey}`,
-  };
-
-  await fetch(`${config.projectUrl}/auth/v1/admin/users/${encodeURIComponent(session.customerId)}`, {
-    method: "DELETE",
-    headers,
-  });
-
-  const response = NextResponse.json({ ok: true, message: "Account deleted." });
-  response.cookies.set(CUSTOMER_SESSION_COOKIE, "", {
-    httpOnly: true,
-    sameSite: "lax",
-    secure: process.env.NODE_ENV === "production",
-    path: "/",
-    maxAge: 0,
-  });
-  return response;
 }

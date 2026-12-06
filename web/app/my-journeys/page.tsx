@@ -39,7 +39,11 @@ export default function MyJourneysPage() {
   });
   const [saving, setSaving] = useState(false);
   const [saveMessage, setSaveMessage] = useState<string | null>(null);
-  const [confirmDelete, setConfirmDelete] = useState(false);
+
+  // Saved Raahi TripFit plans
+  const [raahiPlans, setRaahiPlans] = useState<
+    Array<{ id: string; title: string; travel_month: string; nights: number; departure_city: string; moods: string[] }>
+  >([]);
 
   // Named Family Roster (ACCT-01 extension)
   const [familyMembers, setFamilyMembers] = useState<FamilyMemberRecord[]>([]);
@@ -84,10 +88,11 @@ export default function MyJourneysPage() {
 
   const loadWorkspaceData = useCallback(async () => {
     if (!customer) return;
-    const [membersRes, journeysRes, boardsRes] = await Promise.all([
+    const [membersRes, journeysRes, boardsRes, raahiRes] = await Promise.all([
       fetch("/api/customer/family-members", { cache: "no-store" }),
       fetch("/api/customer/journeys", { cache: "no-store" }),
       fetch("/api/customer/boards", { cache: "no-store" }),
+      fetch("/api/customer/raahi-plans", { cache: "no-store" }),
     ]);
     if (membersRes.ok) {
       const mData = await membersRes.json();
@@ -103,6 +108,10 @@ export default function MyJourneysPage() {
     if (boardsRes.ok) {
       const bData = await boardsRes.json();
       setBoards(Array.isArray(bData.boards) ? bData.boards : []);
+    }
+    if (raahiRes.ok) {
+      const rData = await raahiRes.json();
+      setRaahiPlans(Array.isArray(rData.plans) ? rData.plans : []);
     }
   }, [customer]);
 
@@ -214,22 +223,9 @@ export default function MyJourneysPage() {
     }
   }
 
-  async function handleDeleteAccount() {
-    setSaving(true);
-    try {
-      const res = await fetch("/api/customer/profile", { method: "DELETE" });
-      if (res.ok) {
-        await signOut();
-        router.push("/login");
-      }
-    } finally {
-      setSaving(false);
-    }
-  }
-
   const tabs: Array<{ id: WorkspaceTab; label: string; badge?: string }> = [
     { id: "profile", label: "Family Profile" },
-    { id: "journeys", label: `My Journeys & Synopses (${wishlist.length + enquiries.length})` },
+    { id: "journeys", label: `My Journeys & Synopses (${wishlist.length + enquiries.length + raahiPlans.length})` },
     { id: "board", label: `Family Decision Board (${boards.length})` },
     { id: "planner", label: "Annual Planner", badge: "M4" },
     { id: "audit", label: "Deal Audit", badge: "M4" },
@@ -258,16 +254,12 @@ export default function MyJourneysPage() {
                     {customer.email} • {customer.mobileE164 || "Mobile pending verification"}
                   </p>
                 </div>
-                <button
-                  type="button"
-                  onClick={async () => {
-                    await signOut();
-                    router.push("/login");
-                  }}
-                  className="self-start rounded-full border border-[#2A211C]/20 px-4 py-2 text-xs font-semibold hover:border-[#F36523] hover:text-[#F36523] dark:border-white/20"
+                <Link
+                  href="/plan"
+                  className="self-start rounded-full bg-[#F5951C] px-5 py-2 text-xs font-bold uppercase tracking-wider text-[#0E0D0C] hover:bg-[#F36523] hover:text-white transition"
                 >
-                  Sign Out
-                </button>
+                  Open Raahi TripFit™ →
+                </Link>
               </div>
 
               {/* Workspace Tabs */}
@@ -401,33 +393,6 @@ export default function MyJourneysPage() {
                         >
                           {saving ? "Saving..." : "Save Family Profile"}
                         </button>
-
-                        {!confirmDelete ? (
-                          <button
-                            type="button"
-                            onClick={() => setConfirmDelete(true)}
-                            className="text-xs text-red-600 hover:underline dark:text-red-400"
-                          >
-                            Delete My Account
-                          </button>
-                        ) : (
-                          <div className="flex items-center gap-2">
-                            <button
-                              type="button"
-                              onClick={handleDeleteAccount}
-                              className="rounded-full bg-red-600 px-3 py-1.5 text-xs font-semibold text-white"
-                            >
-                              Confirm Delete
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => setConfirmDelete(false)}
-                              className="text-xs underline"
-                            >
-                              Cancel
-                            </button>
-                          </div>
-                        )}
                       </div>
                     </div>
                   </form>
@@ -592,6 +557,47 @@ export default function MyJourneysPage() {
                             </div>
                           );
                         })}
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Saved Raahi TripFit Plans */}
+                  <div className="rounded-2xl border border-[#2A211C]/10 bg-white p-6 shadow-sm dark:border-white/10 dark:bg-[#161412]">
+                    <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between mb-4">
+                      <div>
+                        <h2 className="font-[family-name:var(--font-editorial)] text-xl font-bold">
+                          Saved Raahi TripFit™ Plans ({raahiPlans.length})
+                        </h2>
+                        <p className="text-xs text-[#2A211C]/70 dark:text-white/70">
+                          Mood-first destination matches saved from Raahi.
+                        </p>
+                      </div>
+                      <Link
+                        href="/plan"
+                        className="rounded-full bg-[#F5951C] px-4 py-2 text-xs font-bold uppercase tracking-wider text-[#0E0D0C]"
+                      >
+                        Run Raahi TripFit™ →
+                      </Link>
+                    </div>
+                    {raahiPlans.length === 0 ? (
+                      <p className="text-sm text-[#2A211C]/70 dark:text-white/70">
+                        No saved Raahi plans yet. Try Raahi TripFit™ to discover destinations matched to your mood and family pace.
+                      </p>
+                    ) : (
+                      <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+                        {raahiPlans.map((p) => (
+                          <div
+                            key={p.id}
+                            className="rounded-xl border border-[#e4d2b5] bg-[#FFFDFC] p-4 dark:border-white/10 dark:bg-white/5"
+                          >
+                            <h3 className="font-[family-name:var(--font-editorial)] text-lg font-bold">
+                              {p.title}
+                            </h3>
+                            <p className="mt-1 text-xs text-[#2A211C]/70 dark:text-white/70">
+                              From {p.departure_city} • {p.travel_month} • {p.nights} Nights
+                            </p>
+                          </div>
+                        ))}
                       </div>
                     )}
                   </div>
