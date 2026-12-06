@@ -118,21 +118,12 @@ export default function Header() {
                 </button>
               </div>
             ) : (
-              <>
-                <Link
-                  href="/login"
-                  className="shrink-0 whitespace-nowrap rounded-full border border-white/30 px-3.5 py-2 text-xs font-semibold uppercase tracking-[0.1em] text-white transition hover:border-[#F5951C] hover:text-[#F5951C] inline-flex"
-                >
-                  Sign In
-                </Link>
-
-                <Link
-                  href="/login?tab=signup"
-                  className="shrink-0 whitespace-nowrap rounded-full bg-[#F5951C] px-3.5 py-2 text-xs font-bold uppercase tracking-[0.1em] text-[#0E0D0C] transition hover:bg-[#F36523] hover:text-white inline-flex"
-                >
-                  Sign Up
-                </Link>
-              </>
+              <Link
+                href="/login"
+                className="shrink-0 whitespace-nowrap rounded-full border border-white/30 px-4 py-2 text-xs font-semibold uppercase tracking-[0.1em] text-white transition hover:border-[#F5951C] hover:text-[#F5951C] inline-flex"
+              >
+                Sign In
+              </Link>
             )}
           </div>
 
@@ -222,13 +213,6 @@ export default function Header() {
                         className="block rounded-xl border border-white/30 px-4 py-2.5 text-center text-xs font-semibold uppercase tracking-[0.1em] text-white hover:border-[#F5951C] hover:text-[#F5951C]"
                       >
                         Sign In
-                      </Link>
-                      <Link
-                        href="/login?tab=signup"
-                        onClick={() => setIsMenuOpen(false)}
-                        className="block w-full rounded-xl bg-[#F5951C] px-4 py-2 text-center text-xs font-bold uppercase tracking-[0.1em] text-[#0E0D0C]"
-                      >
-                        Sign Up
                       </Link>
                     </li>
                   )}
