@@ -28,6 +28,7 @@
     "verify:r1.5-milestone-2": "tsc -p tsconfig.r15-m2-verification.json && node node_modules/.cache/smv-r15-m2-verification/lib/staff-portal/validation/verifyRelease15Milestone2.js",
     "verify:r1.5-milestone-3": "tsc -p tsconfig.r15-m3-verification.json && node node_modules/.cache/smv-r15-m3-verification/lib/staff-portal/validation/verifyRelease15Milestone3.js",
     "verify:r1.5-milestone-4": "tsc -p tsconfig.r15-m4-verification.json && node node_modules/.cache/smv-r15-m4-verification/lib/staff-portal/validation/verifyRelease15Milestone4.js",
+    "verify:r1.6-milestone-1": "tsc -p tsconfig.r16-m1-verification.json && node node_modules/.cache/smv-r16-m1-verification/lib/customer-auth/validation/verifyRelease16Milestone1.js",
     "smoke:r1.5": "node scripts/smoke-test-r15.mjs",
     "smoke:r1.5.1": "node scripts/smoke-test-r1.5.1.mjs",
     "test:staff-auth": "node scripts/test-staff-auth-e2e.mjs",

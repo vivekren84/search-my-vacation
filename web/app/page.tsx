@@ -1,6 +1,7 @@
 import Header from "@/components/layout/Header";
 import PublicFooter from "@/components/layout/PublicFooter";
 import HeroJourney from "@/components/sections/HeroJourney/HeroJourney";
+import { HomeJourneyHub } from "@/components/sections/HomeJourneyHub/HomeJourneyHub";
 import HomepageExperience from "@/components/sections/HomepageExperience/HomepageExperience";
 import { getHomepageTravellerStories } from "@/lib/traveller-stories/getHomepageTravellerStories";
 
@@ -17,6 +18,7 @@ export default async function Home() {
       <Header />
       <main>
         <HeroJourney />
+        <HomeJourneyHub />
         <HomepageExperience travellerStories={homepageTravellerStories} />
       </main>
       <PublicFooter />
