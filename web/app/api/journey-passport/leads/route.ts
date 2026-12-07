@@ -1,4 +1,5 @@
 import { journeyPassportOtpConfig } from "@/config/journey-passport-otp.config";
+import { getAuthenticatedCustomerFromCookies, getCustomerWithPreferencesById } from "@/lib/customer-auth/supabase-server";
 import { createJourneyLeadNotifier } from "@/lib/journey-leads/email";
 import { consumeJourneyLeadRateLimit, journeyLeadRateLimitKey } from "@/lib/journey-leads/rate-limit";
 import { createSupabaseJourneyLeadRepository } from "@/lib/journey-leads/repository";
@@ -64,13 +65,27 @@ export async function POST(request: Request) {
       journeyPassportOtpConfig,
     );
 
-    // DEC-R1.2-006 / TD-07 / UX-01: Pass passportReference so token can be idempotently
-    // retried within a 10-minute window if lead creation needs recovery.
-    const verified = await otpRepository.consumeVerificationToken(
-      parsed.value.mobileE164,
-      parsed.value.verificationToken,
-      parsed.value.passportReference,
-    );
+    let verified = false;
+    if (parsed.value.verificationToken === "authenticated_customer_session") {
+      const authUser = await getAuthenticatedCustomerFromCookies();
+      if (authUser) {
+        const profile = await getCustomerWithPreferencesById(authUser.customerId);
+        if (
+          profile?.account.profileCompleted &&
+          profile.account.mobileE164 === parsed.value.mobileE164
+        ) {
+          verified = true;
+        }
+      }
+    } else {
+      // DEC-R1.2-006 / TD-07 / UX-01: Pass passportReference so token can be idempotently
+      // retried within a 10-minute window if lead creation needs recovery.
+      verified = await otpRepository.consumeVerificationToken(
+        parsed.value.mobileE164,
+        parsed.value.verificationToken,
+        parsed.value.passportReference,
+      );
+    }
 
     if (!verified) {
       emitDiagnosticLog({

@@ -1,0 +1,285 @@
+"use client";
+
+import React, { useEffect, useState } from "react";
+import type { DealAuditScorecard } from "@/lib/raahi/milestone4-types";
+
+interface StaffDealAuditItem {
+  id: string;
+  destination_name: string;
+  quoted_price_text: string;
+  quote_url: string;
+  quote_summary: string;
+  travel_month: string;
+  nights: number;
+  status: "pending" | "in_review" | "completed";
+  scorecard: DealAuditScorecard | null;
+  created_at: string;
+  customer_accounts?: {
+    full_name?: string;
+    email?: string;
+    mobile_e164?: string;
+  } | null;
+}
+
+interface DealAuditsModalProps {
+  isOpen: boolean;
+  reviewerName: string;
+  onClose: () => void;
+  onPendingCountChange?: (count: number) => void;
+}
+
+export function DealAuditsModal({
+  isOpen,
+  reviewerName,
+  onClose,
+  onPendingCountChange,
+}: DealAuditsModalProps) {
+  const [audits, setAudits] = useState<StaffDealAuditItem[]>([]);
+  const [activeId, setActiveId] = useState<string | null>(null);
+  const [verdict, setVerdict] = useState<DealAuditScorecard["verdict"]>("Check Gaps Before Paying");
+  const [missingTransfers, setMissingTransfers] = useState("");
+  const [hiddenTaxesRisk, setHiddenTaxesRisk] = useState("");
+  const [roomTierRisk, setRoomTierRisk] = useState("");
+  const [pacingRisk, setPacingRisk] = useState("");
+  const [designerSummary, setDesignerSummary] = useState("");
+  const [saving, setSaving] = useState(false);
+
+  async function loadAudits() {
+    const res = await fetch("/api/portal/crm/deal-audits", { cache: "no-store" });
+    if (res.ok) {
+      const data = await res.json();
+      const list: StaffDealAuditItem[] = Array.isArray(data.audits) ? data.audits : [];
+      setAudits(list);
+      onPendingCountChange?.(list.filter((a) => a.status !== "completed").length);
+    }
+  }
+
+  useEffect(() => {
+    loadAudits();
+  }, [isOpen]);
+
+  function openEditor(item: StaffDealAuditItem) {
+    setActiveId(item.id);
+    if (item.scorecard) {
+      setVerdict(item.scorecard.verdict);
+      setMissingTransfers(item.scorecard.missingTransfers);
+      setHiddenTaxesRisk(item.scorecard.hiddenTaxesRisk);
+      setRoomTierRisk(item.scorecard.roomTierRisk);
+      setPacingRisk(item.scorecard.pacingRisk);
+      setDesignerSummary(item.scorecard.designerSummary);
+    } else {
+      setVerdict("Check Gaps Before Paying");
+      setMissingTransfers("Check if private airport/inter-city transfers are included.");
+      setHiddenTaxesRisk("Verify GST, 5% TCS (if international), and local resort/green taxes.");
+      setRoomTierRisk("Confirm exact room category and meal plan (CP vs MAP).");
+      setPacingRisk("Verify transfer drive hours vs. stay nights.");
+      setDesignerSummary("");
+    }
+  }
+
+  async function handlePublish(e: React.FormEvent) {
+    e.preventDefault();
+    if (!activeId) return;
+    setSaving(true);
+    try {
+      const res = await fetch("/api/portal/crm/deal-audits", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          id: activeId,
+          status: "completed",
+          scorecard: {
+            verdict,
+            missingTransfers,
+            hiddenTaxesRisk,
+            roomTierRisk,
+            pacingRisk,
+            designerSummary,
+            reviewedBy: reviewerName || "SMV Journey Designer",
+            reviewedAt: new Date().toISOString(),
+          },
+        }),
+      });
+      if (res.ok) {
+        setActiveId(null);
+        await loadAudits();
+      }
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  if (!isOpen) return null;
+
+  return (
+    <div className="fixed inset-0 z-[95] flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm">
+      <div className="max-h-[90vh] w-full max-w-4xl overflow-y-auto rounded-2xl border border-[#E2E8F0] dark:border-white/15 bg-white dark:bg-[#121215] p-6 text-[#0F172A] dark:text-white shadow-2xl space-y-5">
+        <div className="flex items-center justify-between border-b border-[#E2E8F0] dark:border-white/10 pb-3">
+          <div>
+            <h2 className="text-lg font-bold">External Deal Audits (Raahi RAAHI-04)</h2>
+            <p className="text-xs text-[#475569] dark:text-zinc-400">
+              Review customer-submitted OTA quotes and publish structured Journey Designer Scorecards.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="rounded-full px-3 py-1 text-sm font-semibold hover:bg-black/5 dark:hover:bg-white/10"
+          >
+            ✕
+          </button>
+        </div>
+
+        {audits.length === 0 ? (
+          <p className="py-8 text-center text-sm text-[#475569] dark:text-zinc-400">
+            No Deal Audit requests submitted yet.
+          </p>
+        ) : (
+          <div className="space-y-4">
+            {audits.map((a) => (
+              <div
+                key={a.id}
+                className="rounded-xl border border-[#E2E8F0] dark:border-white/10 bg-[#F8FAFC] dark:bg-[#09090B] p-4 space-y-2"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <p className="text-sm font-bold">
+                      {a.destination_name} {a.quoted_price_text ? `• ${a.quoted_price_text}` : ""}
+                    </p>
+                    <p className="text-xs text-[#475569] dark:text-zinc-400">
+                      Client: {a.customer_accounts?.full_name || "Traveller"} ({a.customer_accounts?.email || ""}) •{" "}
+                      {a.travel_month} • {a.nights}N
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <span
+                      className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold uppercase ${
+                        a.status === "completed"
+                          ? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-300"
+                          : "bg-amber-500/15 text-amber-700 dark:text-amber-300"
+                      }`}
+                    >
+                      {a.status}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => openEditor(a)}
+                      className="rounded-lg bg-[#F5951C] px-3 py-1.5 text-xs font-bold text-[#0E0D0C]"
+                    >
+                      {a.status === "completed" ? "Edit Scorecard" : "Audit & Publish"}
+                    </button>
+                  </div>
+                </div>
+
+                {a.quote_url && (
+                  <p className="text-xs">
+                    <strong>Quote URL:</strong>{" "}
+                    <a
+                      href={a.quote_url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-[#F5951C] underline break-all"
+                    >
+                      {a.quote_url}
+                    </a>
+                  </p>
+                )}
+                {a.quote_summary && (
+                  <p className="text-xs text-[#475569] dark:text-zinc-300">
+                    <strong>Summary:</strong> {a.quote_summary}
+                  </p>
+                )}
+
+                {activeId === a.id && (
+                  <form onSubmit={handlePublish} className="mt-3 pt-3 border-t border-[#E2E8F0] dark:border-white/10 space-y-3">
+                    <div>
+                      <label className="block text-xs font-semibold mb-1">Verdict</label>
+                      <select
+                        value={verdict}
+                        onChange={(e) => setVerdict(e.target.value as DealAuditScorecard["verdict"])}
+                        className="w-full rounded-lg border border-[#E2E8F0] dark:border-white/15 bg-white dark:bg-[#121215] px-3 py-2 text-xs"
+                      >
+                        <option value="Looks Solid">Looks Solid</option>
+                        <option value="Check Gaps Before Paying">Check Gaps Before Paying</option>
+                        <option value="High Hidden-Cost / Pacing Risk">High Hidden-Cost / Pacing Risk</option>
+                      </select>
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div>
+                        <label className="block text-xs font-semibold mb-1">Missing Transfers Check</label>
+                        <input
+                          type="text"
+                          required
+                          value={missingTransfers}
+                          onChange={(e) => setMissingTransfers(e.target.value)}
+                          className="w-full rounded-lg border border-[#E2E8F0] dark:border-white/15 bg-white dark:bg-[#121215] px-3 py-2 text-xs"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-semibold mb-1">Hidden Taxes / Fees Risk</label>
+                        <input
+                          type="text"
+                          required
+                          value={hiddenTaxesRisk}
+                          onChange={(e) => setHiddenTaxesRisk(e.target.value)}
+                          className="w-full rounded-lg border border-[#E2E8F0] dark:border-white/15 bg-white dark:bg-[#121215] px-3 py-2 text-xs"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-semibold mb-1">Room Tier Check</label>
+                        <input
+                          type="text"
+                          required
+                          value={roomTierRisk}
+                          onChange={(e) => setRoomTierRisk(e.target.value)}
+                          className="w-full rounded-lg border border-[#E2E8F0] dark:border-white/15 bg-white dark:bg-[#121215] px-3 py-2 text-xs"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-semibold mb-1">Pacing Risk</label>
+                        <input
+                          type="text"
+                          required
+                          value={pacingRisk}
+                          onChange={(e) => setPacingRisk(e.target.value)}
+                          className="w-full rounded-lg border border-[#E2E8F0] dark:border-white/15 bg-white dark:bg-[#121215] px-3 py-2 text-xs"
+                        />
+                      </div>
+                    </div>
+                    <div>
+                      <label className="block text-xs font-semibold mb-1">Journey Designer Summary *</label>
+                      <textarea
+                        rows={2}
+                        required
+                        value={designerSummary}
+                        onChange={(e) => setDesignerSummary(e.target.value)}
+                        placeholder="Clear, honest recommendation for the traveller (zero vendor margins)..."
+                        className="w-full rounded-lg border border-[#E2E8F0] dark:border-white/15 bg-white dark:bg-[#121215] px-3 py-2 text-xs"
+                      />
+                    </div>
+                    <div className="flex gap-2">
+                      <button
+                        type="submit"
+                        disabled={saving}
+                        className="rounded-lg bg-[#F5951C] px-4 py-2 text-xs font-bold text-[#0E0D0C]"
+                      >
+                        {saving ? "Publishing..." : "Publish Scorecard"}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setActiveId(null)}
+                        className="rounded-lg border border-[#E2E8F0] dark:border-white/15 px-4 py-2 text-xs"
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                  </form>
+                )}
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}

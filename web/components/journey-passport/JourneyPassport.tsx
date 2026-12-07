@@ -12,6 +12,8 @@ import { resolvePublicDestinationPassportContext } from "@/config/public-destina
 import { useJourneyPassport } from "@/hooks/useJourneyPassport";
 import { useJourneyPassportOtp } from "@/hooks/useJourneyPassportOtp";
 import { useJourneySession } from "@/context/JourneySessionContext";
+import { useCustomerAuth } from "@/context/CustomerAuthContext";
+import { RAAHI_MONTHS } from "@/config/raahi.config";
 import {
   JOURNEY_LEAD_FAILURE_MESSAGE,
   recordJourneyPassportEvent,
@@ -52,14 +54,50 @@ function maskJourneyPassportMobileForDisplay(rawMobile: string) {
   return maskPhoneForDisplay(rawMobile);
 }
 
+function mapRaahiMoodsToTravelStyles(moodsRaw: string | null): string[] {
+  if (!moodsRaw) return [];
+  const moodMap: Record<string, string> = {
+    relax: "Relaxation",
+    adventure: "Adventure",
+    foodie: "Food & Dining",
+    culture: "Culture & Heritage",
+    "memory-makers": "Photography",
+    celebrations: "Celebrations",
+    wildlife: "Wildlife",
+    nature: "Nature",
+    beaches: "Beaches & Islands",
+  };
+  const styles: string[] = [];
+  for (const part of moodsRaw.split(",")) {
+    const mapped = moodMap[part.trim().toLowerCase()];
+    if (mapped && !styles.includes(mapped)) styles.push(mapped);
+  }
+  return styles.slice(0, 3);
+}
+
+function mapRaahiMonthToTiming(monthName: string | null): string | null {
+  if (!monthName) return null;
+  const idx = RAAHI_MONTHS.findIndex((m) => m.toLowerCase() === monthName.trim().toLowerCase());
+  if (idx < 0) return null;
+  const nowIdx = new Date().getMonth();
+  const diff = (idx - nowIdx + 12) % 12;
+  if (diff <= 1) return "Within the Next Month";
+  if (diff <= 3) return "In the Next 2–3 Months";
+  return "Later This Year";
+}
+
 export default function JourneyPassport() {
   const params = useSearchParams();
   const router = useRouter();
   const { savePassport } = useJourneySession();
+  const { customer } = useCustomerAuth();
   const experienceParam = params.get("experience");
   const moodParam = params.get("mood") ?? params.get("feeling");
   const inspirationParam = params.get("inspiration");
   const destinationParam = params.get("destination");
+  const sourceParam = params.get("source");
+  const raahiMoodsParam = params.get("moods");
+  const raahiMonthParam = params.get("month");
 
   const entryContext = useMemo<JourneyPassportEntryContext>(() => {
     if (isJourneyEntryExperience(experienceParam)) return { experience: experienceParam, source: "experience" };
@@ -108,6 +146,75 @@ export default function JourneyPassport() {
   const [showAcknowledgement, setShowAcknowledgement] = useState(false);
   const [closureStage, setClosureStage] = useState<"closing" | "contact" | "stamping" | "departing">("closing");
   const [passportId, setPassportId] = useState("");
+  const appliedCustomerPrefillRef = useRef(false);
+  const appliedRaahiPrefillRef = useRef(false);
+  const autoSubmittedSessionRef = useRef(false);
+
+  // Pre-fill signed-in customer name & verified mobile, and skip Chapter 1 ("About You")
+  useEffect(() => {
+    if (!customer || appliedCustomerPrefillRef.current) return;
+    appliedCustomerPrefillRef.current = true;
+    const updates: Partial<Pick<JourneyPassportState, "name" | "mobile">> = {};
+    if (!passport.state.name.trim() && customer.fullName?.trim()) {
+      updates.name = customer.fullName.trim();
+    }
+    if (!passport.state.mobile.trim() && customer.mobileE164) {
+      const digits = customer.mobileE164.replace(/\D/g, "").slice(-10);
+      if (digits.length === 10) updates.mobile = digits;
+    }
+    if (Object.keys(updates).length > 0) {
+      passport.dispatch({ type: "update", value: updates });
+    }
+    if (
+      customer.fullName?.trim() &&
+      (passport.moment.id === "welcome" || passport.moment.id === "about-you")
+    ) {
+      passport.dispatch({ type: "go-to", value: "companions", direction: "forward" });
+    }
+  }, [customer, passport]);
+
+  // Pre-fill Chapter 4 (styles + timing) & Chapter 5 (confirmed destination) from Raahi
+  useEffect(() => {
+    if (sourceParam !== "raahi" || appliedRaahiPrefillRef.current) return;
+    appliedRaahiPrefillRef.current = true;
+
+    const styles = mapRaahiMoodsToTravelStyles(raahiMoodsParam);
+    for (const style of styles) {
+      if (!passport.state.travelStyles.includes(style)) {
+        passport.dispatch({ type: "toggle-style", value: style });
+      }
+    }
+
+    const updates: Partial<
+      Pick<JourneyPassportState, "timing" | "preferredDestinations" | "getawayDescription">
+    > = {};
+    const mappedTiming = mapRaahiMonthToTiming(raahiMonthParam);
+    if (mappedTiming && !passport.state.timing) {
+      updates.timing = mappedTiming;
+    }
+    if (destinationParam && passport.state.preferredDestinations.length === 0) {
+      updates.preferredDestinations = [
+        {
+          geoPlaceId: `carried-${destinationParam.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`,
+          canonicalName: destinationParam,
+          placeType: "region",
+        },
+      ];
+      if (!passport.state.getawayDescription.trim()) {
+        updates.getawayDescription = destinationParam;
+      }
+    }
+    if (Object.keys(updates).length > 0) {
+      passport.dispatch({ type: "update", value: updates });
+    }
+    if (passport.moment.id === "welcome") {
+      passport.dispatch({
+        type: "go-to",
+        value: customer?.fullName?.trim() ? "companions" : "about-you",
+        direction: "forward",
+      });
+    }
+  }, [customer, destinationParam, passport, raahiMonthParam, raahiMoodsParam, sourceParam]);
 
   useEffect(() => {
     if (passport.moment.id !== "welcome") headingRef.current?.focus();
@@ -124,6 +231,22 @@ export default function JourneyPassport() {
   useEffect(() => {
     if (closureStage === "contact") acknowledgementRef.current?.focus();
   }, [closureStage]);
+
+  useEffect(() => {
+    if (
+      closureStage !== "contact" ||
+      !customer?.profileCompleted ||
+      !customer?.mobileE164 ||
+      autoSubmittedSessionRef.current ||
+      contactSubmission !== "idle" ||
+      leadSubmissionFailed
+    ) {
+      return;
+    }
+    autoSubmittedSessionRef.current = true;
+    void finalizeJourneyPassportSubmission("authenticated_customer_session");
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [closureStage, customer, contactSubmission, leadSubmissionFailed]);
 
   useEffect(() => {
     if (contactStage === "otp") otpHeadingRef.current?.focus();
@@ -329,7 +452,41 @@ export default function JourneyPassport() {
               </p>
               <p>We’ve carefully captured what matters most to you.</p>
 
-              {contactStage === "details" ? (
+              {customer?.profileCompleted && customer?.mobileE164 ? (
+                leadSubmissionFailed ? (
+                  <div className="passport-closure-contact" aria-live="polite">
+                    <h2>We couldn’t automatically save your passport just now.</h2>
+                    <p>
+                      Your travel preferences are safe in this window. You can retry connecting, or continue directly with your advisor via WhatsApp.
+                    </p>
+                    <div className="mt-4 flex flex-col gap-3">
+                      <button
+                        type="button"
+                        onClick={() => void finalizeJourneyPassportSubmission("authenticated_customer_session")}
+                        disabled={contactSubmission === "submitting"}
+                        className="journey-passport-cta w-full"
+                      >
+                        {contactSubmission === "submitting" ? "Retrying…" : "Retry Connecting My Passport"}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleWhatsAppFallback}
+                        className="min-h-11 w-full rounded-full border border-[#d9c4a4] bg-white px-5 py-2.5 text-sm font-semibold text-[#2A211C] hover:bg-[#FFF8EE]"
+                      >
+                        Continue Directly via WhatsApp →
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="passport-closure-contact" aria-live="polite">
+                    <h2>Connecting your Journey Passport</h2>
+                    <p>
+                      Using your verified Search My Vacation profile ({customer.fullName || passport.state.name}).
+                      Preparing your Journey Director itinerary…
+                    </p>
+                  </div>
+                )
+              ) : contactStage === "details" ? (
                 <ClosureContactStage
                   name={passport.state.name}
                   mobile={passport.state.mobile}

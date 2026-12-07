@@ -861,6 +861,10 @@ export async function getSupabaseStaffUserByEmailOrPhone(identifier: string): Pr
       }
     } catch {}
 
+    // Only treat as staff if a workspace_users record exists!
+    // Otherwise Google OAuth / customer users in auth.users would be misclassified as desk_user.
+    if (!wuRecord) return null;
+
     const meta = matchedAuthUser.user_metadata || {};
     const normalizedEmail = matchedAuthUser.email.toLowerCase().trim();
     const fullName =

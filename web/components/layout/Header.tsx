@@ -2,17 +2,20 @@
 
 import Link from "next/link";
 import { useState, useEffect } from "react";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 
 import SiteBrand from "@/components/brand/SiteBrand";
 import { siteConfig } from "@/config/site.config";
 import Container from "./Container";
 import { ThemeToggle } from "@/components/theme/ThemeToggle";
+import { useCustomerAuth } from "@/context/CustomerAuthContext";
 
 export default function Header() {
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [staffSession, setStaffSession] = useState<{ fullName: string; role: string; email: string } | null>(null);
+  const { customer, signOut, openRaahiModal } = useCustomerAuth();
   const pathname = usePathname();
+  const router = useRouter();
 
   useEffect(() => {
     try {
@@ -27,7 +30,7 @@ export default function Header() {
     try {
       localStorage.removeItem("smv_staff_session");
       setStaffSession(null);
-      window.location.reload();
+      router.push("/login");
     } catch {}
   }
 
@@ -50,13 +53,23 @@ export default function Header() {
           <ul className="flex items-center gap-3.5 2xl:gap-6">
             {siteConfig.navigation.map((item) => (
               <li key={`${item.label}-${item.href}`}>
-                <Link
-                  href={item.href}
-                  aria-current={pathname === item.href ? "page" : undefined}
-                  className="whitespace-nowrap text-sm font-medium tracking-wide text-white transition-colors duration-300 hover:text-white/75"
-                >
-                  {item.label}
-                </Link>
+                {item.href === "/plan" ? (
+                  <button
+                    type="button"
+                    onClick={() => openRaahiModal()}
+                    className="whitespace-nowrap text-sm font-medium tracking-wide text-white transition-colors duration-300 hover:text-[#F5951C]"
+                  >
+                    {item.label}
+                  </button>
+                ) : (
+                  <Link
+                    href={item.href}
+                    aria-current={pathname === item.href ? "page" : undefined}
+                    className="whitespace-nowrap text-sm font-medium tracking-wide text-white transition-colors duration-300 hover:text-white/75"
+                  >
+                    {item.label}
+                  </Link>
+                )}
               </li>
             ))}
           </ul>
@@ -89,29 +102,38 @@ export default function Header() {
                   Sign Out
                 </button>
               </div>
-            ) : (
-              <>
+            ) : customer ? (
+              <div className="flex items-center gap-2">
                 <Link
-                  href="/portal/login"
-                  className="shrink-0 whitespace-nowrap rounded-full border border-white/30 px-3.5 py-2 text-xs font-semibold uppercase tracking-[0.1em] text-white transition hover:border-[#F5951C] hover:text-[#F5951C] inline-flex"
+                  href="/my-journeys"
+                  className="flex items-center gap-2 rounded-full border border-[#F5951C]/60 bg-[#F5951C]/15 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-[#F5951C]/25 transition whitespace-nowrap"
                 >
-                  Sign In
-                </Link>
-
-                <div className="relative group inline-flex">
-                  <button
-                    type="button"
-                    disabled
-                    aria-disabled="true"
-                    className="cursor-not-allowed opacity-50 shrink-0 whitespace-nowrap rounded-full border border-white/15 px-3.5 py-2 text-xs font-medium uppercase tracking-[0.1em] text-white/60"
-                  >
-                    Sign Up
-                  </button>
-                  <span className="pointer-events-none absolute -bottom-8 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-md bg-[#0E0D0C] dark:bg-[#09090B] px-2 py-1 text-[10px] font-medium text-[#F5951C] border border-white/10 opacity-0 shadow-lg transition-opacity duration-200 group-hover:opacity-100 z-50">
-                    Coming Soon
+                  <span className="h-2 w-2 rounded-full bg-emerald-400 shrink-0" />
+                  <span className="font-bold text-[#F5951C]">
+                    {customer.fullName.split(" ")[0]}
                   </span>
-                </div>
-              </>
+                  <span className="text-[10px] uppercase tracking-wider text-white/80">
+                    • My Journeys
+                  </span>
+                </Link>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    await signOut();
+                    router.push("/login");
+                  }}
+                  className="text-[11px] text-white/60 hover:text-[#F5951C] px-2 py-1 rounded transition"
+                >
+                  Sign Out
+                </button>
+              </div>
+            ) : (
+              <Link
+                href="/login"
+                className="shrink-0 whitespace-nowrap rounded-full border border-white/30 px-4 py-2 text-xs font-semibold uppercase tracking-[0.1em] text-white transition hover:border-[#F5951C] hover:text-[#F5951C] inline-flex"
+              >
+                Sign In
+              </Link>
             )}
           </div>
 
@@ -183,32 +205,59 @@ export default function Header() {
                   )}
                   {siteConfig.navigation.map((item) => (
                     <li key={`${item.label}-${item.href}`}>
-                      <Link
-                        href={item.href}
-                        onClick={() => setIsMenuOpen(false)}
-                        aria-current={pathname === item.href ? "page" : undefined}
-                        className="block rounded-xl px-4 py-3 text-sm font-medium text-white transition hover:bg-white/10 focus-visible:bg-white/10 focus-visible:outline-none"
-                      >
-                        {item.label}
-                      </Link>
+                      {item.href === "/plan" ? (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setIsMenuOpen(false);
+                            openRaahiModal();
+                          }}
+                          className="w-full text-left block rounded-xl px-4 py-3 text-sm font-medium text-white transition hover:bg-white/10"
+                        >
+                          {item.label}
+                        </button>
+                      ) : (
+                        <Link
+                          href={item.href}
+                          onClick={() => setIsMenuOpen(false)}
+                          aria-current={pathname === item.href ? "page" : undefined}
+                          className="block rounded-xl px-4 py-3 text-sm font-medium text-white transition hover:bg-white/10 focus-visible:bg-white/10 focus-visible:outline-none"
+                        >
+                          {item.label}
+                        </Link>
+                      )}
                     </li>
                   ))}
-                  {!staffSession && (
+                  {!staffSession && !customer && (
                     <li className="mt-2 border-t border-white/10 pt-2 flex flex-col gap-2 md:hidden">
                       <Link
-                        href="/portal/login"
+                        href="/login"
                         onClick={() => setIsMenuOpen(false)}
                         className="block rounded-xl border border-white/30 px-4 py-2.5 text-center text-xs font-semibold uppercase tracking-[0.1em] text-white hover:border-[#F5951C] hover:text-[#F5951C]"
                       >
                         Sign In
                       </Link>
+                    </li>
+                  )}
+                  {customer && !staffSession && (
+                    <li className="mt-2 border-t border-white/10 pt-2 flex flex-col gap-2 md:hidden">
+                      <Link
+                        href="/my-journeys"
+                        onClick={() => setIsMenuOpen(false)}
+                        className="block rounded-xl bg-[#F5951C] px-4 py-2.5 text-center text-xs font-bold uppercase tracking-[0.1em] text-[#0E0D0C]"
+                      >
+                        My Journeys ({customer.fullName.split(" ")[0]})
+                      </Link>
                       <button
                         type="button"
-                        disabled
-                        aria-disabled="true"
-                        className="w-full cursor-not-allowed opacity-50 rounded-xl border border-white/15 px-4 py-2 text-center text-xs font-medium uppercase tracking-[0.1em] text-white/60"
+                        onClick={async () => {
+                          setIsMenuOpen(false);
+                          await signOut();
+                          router.push("/login");
+                        }}
+                        className="w-full text-left rounded-xl px-4 py-2 text-xs font-semibold uppercase tracking-wider text-white/60 hover:text-[#F5951C]"
                       >
-                        Sign Up (Coming Soon)
+                        Sign Out
                       </button>
                     </li>
                   )}

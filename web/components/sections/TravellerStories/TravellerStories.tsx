@@ -36,7 +36,7 @@ function StoryCard({ story }: { story: HomepageTravellerStory }) {
   const hasImage = Boolean(story.heroImage);
 
   return (
-    <article className="flex flex-col overflow-hidden rounded-[1.75rem] border border-[#e4d2b5] bg-white shadow-[0_14px_34px_rgba(91,55,18,.07)]">
+    <article className="flex flex-col overflow-hidden rounded-[1.75rem] border border-[#e4d2b5] bg-white shadow-[0_14px_34px_rgba(91,55,18,.07)] dark:border-white/10 dark:bg-[#161412]">
       {hasImage ? (
         <div className="relative aspect-[4/3]">
           <Image
@@ -54,30 +54,30 @@ function StoryCard({ story }: { story: HomepageTravellerStory }) {
           {story.experienceType}
         </p>
 
-        <h3 className="mt-3 font-serif text-xl leading-snug tracking-[-.02em] text-[#2A211C]">
+        <h3 className="mt-3 font-serif text-xl leading-snug tracking-[-.02em] text-[#2A211C] dark:text-[#F5EFEA]">
           {story.title}
         </h3>
 
         <blockquote className="mt-4 flex-1">
-          <p className="text-[0.95rem] leading-7 text-[#2A211C]">
+          <p className="text-[0.95rem] leading-7 text-[#2A211C] dark:text-white/85">
             &ldquo;{story.excerpt}&rdquo;
           </p>
         </blockquote>
 
-        <footer className="mt-6 flex items-center gap-4 border-t border-[#eadcc8] pt-6">
+        <footer className="mt-6 flex items-center gap-4 border-t border-[#eadcc8] pt-6 dark:border-white/10">
           {!hasImage ? (
             <span
               aria-hidden="true"
-              className="grid size-11 shrink-0 place-items-center rounded-full bg-[#f5e4c5] text-sm font-bold text-[#986328]"
+              className="grid size-11 shrink-0 place-items-center rounded-full bg-[#f5e4c5] text-sm font-bold text-[#986328] dark:bg-[#F5951C]/15 dark:text-[#F5951C]"
             >
               {initialsFor(story.travellerName)}
             </span>
           ) : null}
           <div>
-            <cite className="not-italic text-sm font-semibold text-[#2A211C]">
+            <cite className="not-italic text-sm font-semibold text-[#2A211C] dark:text-white">
               {story.travellerName}
             </cite>
-            <p className="mt-0.5 text-sm text-[#2A211C]/70">
+            <p className="mt-0.5 text-sm text-[#2A211C]/70 dark:text-white/65">
               {story.destination} · {story.travelMonth} {story.travelYear}
             </p>
           </div>
@@ -95,10 +95,10 @@ export default function TravellerStories({ stories }: { stories: HomepageTravell
   if (homepageStories.length === 0) return null;
 
   return (
-    <section className="bg-[#FFFDFC] layout-section" aria-labelledby="traveller-stories-heading">
+    <section className="bg-[#FFFDFC] layout-section dark:bg-[#0E0D0C]" aria-labelledby="traveller-stories-heading">
       <div className="layout-container">
         <div className="layout-section-heading">
-          <p className="text-xs font-bold uppercase tracking-[0.18em] text-[#2A211C]">
+          <p className="text-xs font-bold uppercase tracking-[0.18em] text-[#2A211C] dark:text-[#F5951C]">
             Told by our travellers
           </p>
           <h2
@@ -107,7 +107,7 @@ export default function TravellerStories({ stories }: { stories: HomepageTravell
           >
             Every journey leaves a story worth telling.
           </h2>
-          <p className="mx-auto mt-5 max-w-2xl text-lg leading-8 text-[#2A211C]">
+          <p className="mx-auto mt-5 max-w-2xl text-lg leading-8 text-[#2A211C] dark:text-white/80">
             These are not reviews. They are moments shared by the people who
             lived them, lightly edited only for clarity.
           </p>
@@ -122,7 +122,7 @@ export default function TravellerStories({ stories }: { stories: HomepageTravell
         <div className="mt-10 text-center">
           <Link
             href="/traveller-stories"
-            className="inline-flex rounded-full border border-[#F5951C] bg-white/55 px-6 py-3 text-sm font-bold text-[#2A211C] transition hover:bg-[#F5951C] hover:text-[#2A211C] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#2A211C]"
+            className="inline-flex rounded-full border border-[#F5951C] bg-white/55 px-6 py-3 text-sm font-bold text-[#2A211C] transition hover:bg-[#F5951C] hover:text-[#2A211C] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#2A211C] dark:bg-white/10 dark:text-white dark:hover:text-[#0E0D0C]"
           >
             Explore All Traveller Stories <span aria-hidden="true" className="ml-2">→</span>
           </Link>

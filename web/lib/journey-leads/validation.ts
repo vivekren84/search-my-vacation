@@ -229,7 +229,9 @@ export function parseJourneyLeadSubmission(value: unknown): JourneyLeadValidatio
   // source for the new, separate mobileE164 field — see parseJourneyPassportMobile.
   const mobileParsed = parseJourneyPassportMobile(mobileNumber);
   if (!mobileParsed) return { ok: false, code: "invalid_mobile_number" };
-  if (!UUID_PATTERN.test(verificationToken)) return { ok: false, code: "invalid_verification_token" };
+  if (verificationToken !== "authenticated_customer_session" && !UUID_PATTERN.test(verificationToken)) {
+    return { ok: false, code: "invalid_verification_token" };
+  }
   if (!passportSummary) return { ok: false, code: "invalid_passport_summary" };
   if (
     passportSummary.journeyReference !== passportReference || passportSummary.name !== guestName ||

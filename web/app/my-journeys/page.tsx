@@ -1,0 +1,851 @@
+"use client";
+
+import React, { useCallback, useEffect, useState } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import Header from "@/components/layout/Header";
+import PublicFooter from "@/components/layout/PublicFooter";
+import Container from "@/components/layout/Container";
+import { useCustomerAuth } from "@/context/CustomerAuthContext";
+import type { CustomerFamilyPreferences } from "@/lib/customer-auth/types";
+import type {
+  CustomerEnquirySummary,
+  FamilyAgeGroup,
+  FamilyDecisionBoard,
+  FamilyMemberRecord,
+} from "@/lib/customer-journeys/types";
+import { getDefaultSelectedMemberIds } from "@/lib/customer-journeys/service";
+import { AnnualPlannerTab } from "@/components/raahi/AnnualPlannerTab";
+import { DealAuditTab } from "@/components/raahi/DealAuditTab";
+import { MembershipTab } from "@/components/raahi/MembershipTab";
+
+type WorkspaceTab = "profile" | "journeys" | "board" | "planner" | "audit" | "membership";
+
+export default function MyJourneysPage() {
+  const router = useRouter();
+  const { customer, preferences, wishlist, toggleWishlist, isLoading, refreshSession, signOut, openRaahiModal } =
+    useCustomerAuth();
+  const [activeTab, setActiveTab] = useState<WorkspaceTab>("profile");
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const tabParam = new URLSearchParams(window.location.search).get("tab");
+    if (
+      tabParam === "profile" ||
+      tabParam === "journeys" ||
+      tabParam === "board" ||
+      tabParam === "planner" ||
+      tabParam === "audit" ||
+      tabParam === "membership"
+    ) {
+      setActiveTab(tabParam);
+    }
+  }, []);
+
+  // Profile & Preferences
+  const [fullName, setFullName] = useState("");
+  const [prefs, setPrefs] = useState<Omit<CustomerFamilyPreferences, "customerId" | "updatedAt">>({
+    defaultPartyType: "Family",
+    adultsCount: 2,
+    childrenCount: 0,
+    seniorsCount: 0,
+    dietaryNotes: "",
+    mobilityAccessibilityNotes: "",
+    comfortTier: "Curated Comfort",
+    pacePreference: "Balanced",
+    consentPersonalization: false,
+  });
+  const [saving, setSaving] = useState(false);
+  const [saveMessage, setSaveMessage] = useState<string | null>(null);
+
+  // Saved Raahi TripFit plans
+  const [raahiPlans, setRaahiPlans] = useState<
+    Array<{ id: string; title: string; travel_month: string; nights: number; departure_city: string; moods: string[] }>
+  >([]);
+
+  // Named Family Roster (ACCT-01 extension)
+  const [familyMembers, setFamilyMembers] = useState<FamilyMemberRecord[]>([]);
+  const [newMemberName, setNewMemberName] = useState("");
+  const [newMemberRelation, setNewMemberRelation] = useState("Spouse");
+  const [newMemberAgeGroup, setNewMemberAgeGroup] = useState<FamilyAgeGroup>("Adult");
+  const [addingMember, setAddingMember] = useState(false);
+
+  // Saved Enquiries & Synopses (ACCT-03)
+  const [enquiries, setEnquiries] = useState<CustomerEnquirySummary[]>([]);
+
+  // Family Decision Boards (PO-04)
+  const [boards, setBoards] = useState<FamilyDecisionBoard[]>([]);
+  const [selectedWishlistSlugs, setSelectedWishlistSlugs] = useState<string[]>([]);
+  const [boardTitle, setBoardTitle] = useState("Our Next Family Trip");
+  const [selectedMemberIds, setSelectedMemberIds] = useState<string[]>([]);
+  const [creatingBoard, setCreatingBoard] = useState(false);
+  const [boardFeedback, setBoardFeedback] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!isLoading && !customer) {
+      router.replace("/login");
+    }
+  }, [customer, isLoading, router]);
+
+  useEffect(() => {
+    if (customer) setFullName(customer.fullName);
+    if (preferences) {
+      setPrefs({
+        defaultPartyType: preferences.defaultPartyType,
+        adultsCount: preferences.adultsCount,
+        childrenCount: preferences.childrenCount,
+        seniorsCount: preferences.seniorsCount,
+        dietaryNotes: preferences.dietaryNotes,
+        mobilityAccessibilityNotes: preferences.mobilityAccessibilityNotes,
+        comfortTier: preferences.comfortTier,
+        pacePreference: preferences.pacePreference,
+        consentPersonalization: preferences.consentPersonalization,
+      });
+    }
+  }, [customer, preferences]);
+
+  const loadWorkspaceData = useCallback(async () => {
+    if (!customer) return;
+    const [membersRes, journeysRes, boardsRes, raahiRes] = await Promise.all([
+      fetch("/api/customer/family-members", { cache: "no-store" }),
+      fetch("/api/customer/journeys", { cache: "no-store" }),
+      fetch("/api/customer/boards", { cache: "no-store" }),
+      fetch("/api/customer/raahi-plans", { cache: "no-store" }),
+    ]);
+    if (membersRes.ok) {
+      const mData = await membersRes.json();
+      const loadedMembers: FamilyMemberRecord[] = Array.isArray(mData.members) ? mData.members : [];
+      setFamilyMembers(loadedMembers);
+      // Default ONLY client primary Self checked for new trip/board
+      setSelectedMemberIds(getDefaultSelectedMemberIds(loadedMembers));
+    }
+    if (journeysRes.ok) {
+      const jData = await journeysRes.json();
+      setEnquiries(Array.isArray(jData.enquiries) ? jData.enquiries : []);
+    }
+    if (boardsRes.ok) {
+      const bData = await boardsRes.json();
+      setBoards(Array.isArray(bData.boards) ? bData.boards : []);
+    }
+    if (raahiRes.ok) {
+      const rData = await raahiRes.json();
+      setRaahiPlans(Array.isArray(rData.plans) ? rData.plans : []);
+    }
+  }, [customer]);
+
+  useEffect(() => {
+    loadWorkspaceData();
+  }, [loadWorkspaceData]);
+
+  async function handleSaveProfile(e: React.FormEvent) {
+    e.preventDefault();
+    setSaving(true);
+    setSaveMessage(null);
+    try {
+      const res = await fetch("/api/customer/profile", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ fullName, preferences: prefs }),
+      });
+      if (res.ok) {
+        await refreshSession();
+        setSaveMessage("Family profile & preferences saved.");
+      } else {
+        setSaveMessage("Unable to save changes. Please try again.");
+      }
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function handleAddFamilyMember(e: React.FormEvent) {
+    e.preventDefault();
+    if (!newMemberName.trim()) return;
+    setAddingMember(true);
+    try {
+      const res = await fetch("/api/customer/family-members", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          fullName: newMemberName.trim(),
+          relation: newMemberRelation,
+          ageGroup: newMemberAgeGroup,
+        }),
+      });
+      if (res.ok) {
+        setNewMemberName("");
+        await loadWorkspaceData();
+      }
+    } finally {
+      setAddingMember(false);
+    }
+  }
+
+  async function handleDeleteFamilyMember(id: string) {
+    await fetch(`/api/customer/family-members?id=${encodeURIComponent(id)}`, { method: "DELETE" });
+    await loadWorkspaceData();
+  }
+
+  function toggleMemberForTrip(memberId: string) {
+    setSelectedMemberIds((prev) =>
+      prev.includes(memberId) ? prev.filter((id) => id !== memberId) : [...prev, memberId]
+    );
+  }
+
+  function toggleWishlistForBoard(slug: string) {
+    setSelectedWishlistSlugs((prev) => {
+      if (prev.includes(slug)) return prev.filter((s) => s !== slug);
+      if (prev.length >= 3) return prev;
+      return [...prev, slug];
+    });
+  }
+
+  async function handleCreateBoard(e: React.FormEvent) {
+    e.preventDefault();
+    setBoardFeedback(null);
+    if (selectedWishlistSlugs.length < 2 || selectedWishlistSlugs.length > 3) {
+      setBoardFeedback("Please select 2 or 3 saved destinations to create a board.");
+      return;
+    }
+    setCreatingBoard(true);
+    try {
+      const items = wishlist
+        .filter((w) => selectedWishlistSlugs.includes(w.destinationSlug))
+        .map((w) => ({
+          slug: w.destinationSlug,
+          name: w.destinationName,
+          regionLabel: w.regionLabel,
+          imageUrl: w.imageUrl,
+        }));
+
+      const res = await fetch("/api/customer/boards", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          title: boardTitle.trim() || "Family Trip Shortlist",
+          items,
+          selectedMemberIds,
+        }),
+      });
+      const data = await res.json();
+      if (res.ok && data.ok) {
+        setSelectedWishlistSlugs([]);
+        setBoardFeedback("Family Decision Board created! Share the link below on WhatsApp.");
+        setActiveTab("board");
+        await loadWorkspaceData();
+      } else {
+        setBoardFeedback(data.message || "Unable to create board.");
+      }
+    } finally {
+      setCreatingBoard(false);
+    }
+  }
+
+  const tabs: Array<{ id: WorkspaceTab; label: string; badge?: string }> = [
+    { id: "profile", label: "Family Profile" },
+    { id: "journeys", label: `My Journeys & Synopses (${wishlist.length + enquiries.length + raahiPlans.length})` },
+    { id: "board", label: `Family Decision Board (${boards.length})` },
+    { id: "planner", label: "Annual Planner" },
+    { id: "audit", label: "Deal Audit" },
+    { id: "membership", label: "Travel Club & Credits" },
+  ];
+
+  return (
+    <>
+      <Header />
+      <main className="min-h-[75vh] bg-[#FFFDFC] py-10 text-[#2A211C] dark:bg-[#0E0D0C] dark:text-[#F5EFEA]">
+        <Container variant="wide" className="px-4">
+          {isLoading || !customer ? (
+            <div className="rounded-2xl border border-[#2A211C]/10 p-10 text-center text-sm dark:border-white/10">
+              Loading your travel workspace...
+            </div>
+          ) : (
+            <div className="space-y-6">
+              <div className="flex flex-col justify-between gap-4 border-b border-[#2A211C]/10 pb-5 dark:border-white/10 sm:flex-row sm:items-end">
+                <div>
+                  <p className="text-xs font-semibold uppercase tracking-[0.2em] text-[#F36523]">
+                    Traveller Workspace
+                  </p>
+                  <h1 className="mt-1 font-[family-name:var(--font-editorial)] text-3xl font-bold">
+                    {customer.fullName}
+                  </h1>
+                  <p className="mt-1 text-xs text-[#2A211C]/70 dark:text-white/70">
+                    {customer.email} • {customer.mobileE164 || "Mobile pending verification"}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => openRaahiModal()}
+                  className="self-start rounded-full bg-[#F5951C] px-5 py-2 text-xs font-bold uppercase tracking-wider text-[#0E0D0C] hover:bg-[#F36523] hover:text-white transition"
+                >
+                  Open Raahi TripFit™ →
+                </button>
+              </div>
+
+              {/* Workspace Tabs */}
+              <div className="flex flex-wrap gap-2">
+                {tabs.map((t) => (
+                  <button
+                    key={t.id}
+                    type="button"
+                    onClick={() => setActiveTab(t.id)}
+                    className={`inline-flex items-center gap-2 rounded-full px-4 py-2 text-xs font-semibold transition ${
+                      activeTab === t.id
+                        ? "bg-[#280336] text-white dark:bg-[#F36523]"
+                        : "border border-[#2A211C]/15 bg-white text-[#2A211C]/80 hover:border-[#F36523] dark:border-white/15 dark:bg-white/5 dark:text-white/80"
+                    }`}
+                  >
+                    <span>{t.label}</span>
+                    {t.badge && (
+                      <span className="rounded bg-black/10 px-1.5 py-0.5 text-[10px] dark:bg-white/15">
+                        {t.badge}
+                      </span>
+                    )}
+                  </button>
+                ))}
+              </div>
+
+              {/* TAB 1: FAMILY PROFILE & NAMED FAMILY ROSTER */}
+              {activeTab === "profile" && (
+                <div className="space-y-6">
+                  <form
+                    onSubmit={handleSaveProfile}
+                    className="grid grid-cols-1 gap-6 rounded-2xl border border-[#2A211C]/10 bg-white p-6 shadow-sm dark:border-white/10 dark:bg-[#161412] lg:grid-cols-2"
+                  >
+                    <div className="space-y-4">
+                      <h2 className="font-[family-name:var(--font-editorial)] text-xl font-bold">
+                        Family &amp; Comfort Preferences
+                      </h2>
+                      <div>
+                        <label className="mb-1 block text-xs font-semibold">Full Name</label>
+                        <input
+                          type="text"
+                          required
+                          value={fullName}
+                          onChange={(e) => setFullName(e.target.value)}
+                          className="w-full rounded-lg border border-[#2A211C]/20 bg-white px-3.5 py-2 text-sm dark:border-white/15 dark:bg-white/5"
+                        />
+                      </div>
+                      <div className="grid grid-cols-2 gap-3">
+                        <div>
+                          <label className="mb-1 block text-xs font-semibold">Default Party Type</label>
+                          <select
+                            value={prefs.defaultPartyType}
+                            onChange={(e) =>
+                              setPrefs({
+                                ...prefs,
+                                defaultPartyType: e.target.value as CustomerFamilyPreferences["defaultPartyType"],
+                              })
+                            }
+                            className="w-full rounded-lg border border-[#2A211C]/20 bg-white px-3 py-2 text-sm dark:border-white/15 dark:bg-[#161412]"
+                          >
+                            <option value="Family">Family</option>
+                            <option value="Couple">Couple</option>
+                            <option value="Solo">Solo</option>
+                            <option value="Friends">Friends</option>
+                            <option value="Multi-Gen">Multi-Gen</option>
+                          </select>
+                        </div>
+                        <div>
+                          <label className="mb-1 block text-xs font-semibold">Travel Pace</label>
+                          <select
+                            value={prefs.pacePreference}
+                            onChange={(e) =>
+                              setPrefs({
+                                ...prefs,
+                                pacePreference: e.target.value as CustomerFamilyPreferences["pacePreference"],
+                              })
+                            }
+                            className="w-full rounded-lg border border-[#2A211C]/20 bg-white px-3 py-2 text-sm dark:border-white/15 dark:bg-[#161412]"
+                          >
+                            <option value="Unhurried">Unhurried</option>
+                            <option value="Balanced">Balanced</option>
+                            <option value="Active">Active</option>
+                          </select>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="space-y-4">
+                      <div>
+                        <label className="mb-1 block text-xs font-semibold">Dietary Preferences</label>
+                        <textarea
+                          rows={2}
+                          value={prefs.dietaryNotes}
+                          onChange={(e) => setPrefs({ ...prefs, dietaryNotes: e.target.value })}
+                          placeholder="e.g. Vegetarian, Jain meals, nut allergy"
+                          className="w-full rounded-lg border border-[#2A211C]/20 bg-white px-3.5 py-2 text-sm dark:border-white/15 dark:bg-white/5"
+                        />
+                      </div>
+                      <div>
+                        <label className="mb-1 block text-xs font-semibold">Mobility &amp; Accessibility Notes</label>
+                        <textarea
+                          rows={2}
+                          value={prefs.mobilityAccessibilityNotes}
+                          onChange={(e) => setPrefs({ ...prefs, mobilityAccessibilityNotes: e.target.value })}
+                          placeholder="e.g. Ground-floor rooms for seniors, minimal steep stairs"
+                          className="w-full rounded-lg border border-[#2A211C]/20 bg-white px-3.5 py-2 text-sm dark:border-white/15 dark:bg-white/5"
+                        />
+                      </div>
+                      <label className="flex items-start gap-2.5 text-xs">
+                        <input
+                          type="checkbox"
+                          checked={prefs.consentPersonalization}
+                          onChange={(e) => setPrefs({ ...prefs, consentPersonalization: e.target.checked })}
+                          className="mt-0.5 accent-[#F36523]"
+                        />
+                        <span>
+                          Allow Search My Vacation to use these preferences to tailor future destination matches.
+                        </span>
+                      </label>
+
+                      {saveMessage && (
+                        <p className="text-xs font-semibold text-emerald-700 dark:text-emerald-400">
+                          {saveMessage}
+                        </p>
+                      )}
+
+                      <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
+                        <button
+                          type="submit"
+                          disabled={saving}
+                          className="rounded-full bg-[#F36523] px-6 py-2.5 text-xs font-bold uppercase tracking-wider text-white hover:bg-[#B72027] disabled:opacity-50"
+                        >
+                          {saving ? "Saving..." : "Save Family Profile"}
+                        </button>
+                      </div>
+                    </div>
+                  </form>
+
+                  {/* Named Family Roster */}
+                  <div className="rounded-2xl border border-[#2A211C]/10 bg-white p-6 shadow-sm dark:border-white/10 dark:bg-[#161412]">
+                    <div className="mb-4">
+                      <h2 className="font-[family-name:var(--font-editorial)] text-xl font-bold">
+                        Family &amp; Travel Roster
+                      </h2>
+                      <p className="text-xs text-[#2A211C]/70 dark:text-white/70">
+                        Add any number of family members. Your own name is selected by default on new trips—other members can be checked per trip.
+                      </p>
+                    </div>
+
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 mb-5">
+                      {familyMembers.map((m) => (
+                        <div
+                          key={m.id}
+                          className="flex items-center justify-between rounded-xl border border-[#e4d2b5] bg-[#FFFDFC] px-4 py-3 dark:border-white/10 dark:bg-white/5"
+                        >
+                          <div>
+                            <p className="text-sm font-semibold">
+                              {m.fullName}{" "}
+                              {m.isPrimarySelf && (
+                                <span className="ml-1 rounded-full bg-[#F5951C]/20 px-2 py-0.5 text-[10px] font-bold text-[#F36523]">
+                                  Primary (Default)
+                                </span>
+                              )}
+                            </p>
+                            <p className="text-xs text-[#2A211C]/70 dark:text-white/65">
+                              {m.relation} • {m.ageGroup}
+                            </p>
+                          </div>
+                          {!m.isPrimarySelf && (
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteFamilyMember(m.id)}
+                              className="text-xs text-red-600 hover:underline dark:text-red-400"
+                            >
+                              Remove
+                            </button>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+
+                    <form onSubmit={handleAddFamilyMember} className="grid grid-cols-1 gap-3 sm:grid-cols-4">
+                      <input
+                        type="text"
+                        required
+                        value={newMemberName}
+                        onChange={(e) => setNewMemberName(e.target.value)}
+                        placeholder="Member Name (e.g. Karthik)"
+                        className="rounded-lg border border-[#2A211C]/20 bg-white px-3.5 py-2 text-sm dark:border-white/15 dark:bg-white/5"
+                      />
+                      <select
+                        value={newMemberRelation}
+                        onChange={(e) => setNewMemberRelation(e.target.value)}
+                        className="rounded-lg border border-[#2A211C]/20 bg-white px-3 py-2 text-sm dark:border-white/15 dark:bg-[#161412]"
+                      >
+                        <option value="Spouse">Spouse / Partner</option>
+                        <option value="Child">Child</option>
+                        <option value="Parent">Parent</option>
+                        <option value="Sibling">Sibling</option>
+                        <option value="Friend">Friend</option>
+                        <option value="Family">Other Family</option>
+                      </select>
+                      <select
+                        value={newMemberAgeGroup}
+                        onChange={(e) => setNewMemberAgeGroup(e.target.value as FamilyAgeGroup)}
+                        className="rounded-lg border border-[#2A211C]/20 bg-white px-3 py-2 text-sm dark:border-white/15 dark:bg-[#161412]"
+                      >
+                        <option value="Adult">Adult</option>
+                        <option value="Child">Child</option>
+                        <option value="Senior">Senior</option>
+                      </select>
+                      <button
+                        type="submit"
+                        disabled={addingMember}
+                        className="rounded-full bg-[#280336] px-4 py-2 text-xs font-bold uppercase tracking-wider text-white hover:bg-[#4A2062] disabled:opacity-50 dark:bg-[#F5951C] dark:text-[#0E0D0C]"
+                      >
+                        {addingMember ? "Adding..." : "+ Add Member"}
+                      </button>
+                    </form>
+                  </div>
+                </div>
+              )}
+
+              {/* TAB 2: MY JOURNEYS, WISHLIST & ENQUIRIES */}
+              {activeTab === "journeys" && (
+                <div className="space-y-8">
+                  {/* Wishlist */}
+                  <div className="rounded-2xl border border-[#2A211C]/10 bg-white p-6 shadow-sm dark:border-white/10 dark:bg-[#161412]">
+                    <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between mb-5">
+                      <div>
+                        <h2 className="font-[family-name:var(--font-editorial)] text-xl font-bold">
+                          Saved Destinations ({wishlist.length})
+                        </h2>
+                        <p className="text-xs text-[#2A211C]/70 dark:text-white/70">
+                          Heart destinations while browsing, or select 2–3 saved places to start a Family Decision Board.
+                        </p>
+                      </div>
+                      <Link
+                        href="/destinations"
+                        className="rounded-full border border-[#F5951C] px-4 py-2 text-xs font-semibold text-[#F36523] hover:bg-[#F5951C] hover:text-[#0E0D0C]"
+                      >
+                        Browse Destinations →
+                      </Link>
+                    </div>
+
+                    {wishlist.length === 0 ? (
+                      <p className="text-sm text-[#2A211C]/70 dark:text-white/70">
+                        You haven&apos;t saved any destinations yet. Tap the heart icon on any destination card to save it here.
+                      </p>
+                    ) : (
+                      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                        {wishlist.map((item) => {
+                          const checked = selectedWishlistSlugs.includes(item.destinationSlug);
+                          return (
+                            <div
+                              key={item.destinationSlug}
+                              className={`flex flex-col overflow-hidden rounded-xl border transition ${
+                                checked
+                                  ? "border-[#F36523] ring-1 ring-[#F36523]"
+                                  : "border-[#e4d2b5] dark:border-white/10"
+                              }`}
+                            >
+                              {item.imageUrl && (
+                                <img
+                                  src={item.imageUrl}
+                                  alt={item.destinationName}
+                                  className="h-36 w-full object-cover"
+                                />
+                              )}
+                              <div className="flex flex-1 flex-col p-4">
+                                <p className="text-[10px] font-bold uppercase tracking-wider text-[#F5951C]">
+                                  {item.regionLabel || "Destination"}
+                                </p>
+                                <h3 className="mt-1 font-[family-name:var(--font-editorial)] text-lg font-bold">
+                                  {item.destinationName}
+                                </h3>
+                                <div className="mt-4 flex items-center justify-between gap-2 pt-2 border-t border-[#e4d2b5]/60 dark:border-white/10">
+                                  <label className="inline-flex items-center gap-2 text-xs font-semibold cursor-pointer">
+                                    <input
+                                      type="checkbox"
+                                      checked={checked}
+                                      onChange={() => toggleWishlistForBoard(item.destinationSlug)}
+                                      className="accent-[#F36523]"
+                                    />
+                                    <span>Shortlist for Board</span>
+                                  </label>
+                                  <button
+                                    type="button"
+                                    onClick={() => toggleWishlist(item)}
+                                    className="text-xs text-red-600 hover:underline dark:text-red-400"
+                                  >
+                                    Remove
+                                  </button>
+                                </div>
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Saved Raahi TripFit Plans */}
+                  <div className="rounded-2xl border border-[#2A211C]/10 bg-white p-6 shadow-sm dark:border-white/10 dark:bg-[#161412]">
+                    <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between mb-4">
+                      <div>
+                        <h2 className="font-[family-name:var(--font-editorial)] text-xl font-bold">
+                          Saved Raahi TripFit™ Plans ({raahiPlans.length})
+                        </h2>
+                        <p className="text-xs text-[#2A211C]/70 dark:text-white/70">
+                          Mood-first destination matches saved from Raahi.
+                        </p>
+                      </div>
+                      <Link
+                        href="/plan"
+                        className="rounded-full bg-[#F5951C] px-4 py-2 text-xs font-bold uppercase tracking-wider text-[#0E0D0C]"
+                      >
+                        Run Raahi TripFit™ →
+                      </Link>
+                    </div>
+                    {raahiPlans.length === 0 ? (
+                      <p className="text-sm text-[#2A211C]/70 dark:text-white/70">
+                        No saved Raahi plans yet. Try Raahi TripFit™ to discover destinations matched to your mood and family pace.
+                      </p>
+                    ) : (
+                      <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+                        {raahiPlans.map((p) => (
+                          <div
+                            key={p.id}
+                            className="rounded-xl border border-[#e4d2b5] bg-[#FFFDFC] p-4 dark:border-white/10 dark:bg-white/5"
+                          >
+                            <h3 className="font-[family-name:var(--font-editorial)] text-lg font-bold">
+                              {p.title}
+                            </h3>
+                            <p className="mt-1 text-xs text-[#2A211C]/70 dark:text-white/70">
+                              From {p.departure_city} • {p.travel_month} • {p.nights} Nights
+                            </p>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Past Enquiries & Synopses */}
+                  <div className="rounded-2xl border border-[#2A211C]/10 bg-white p-6 shadow-sm dark:border-white/10 dark:bg-[#161412]">
+                    <h2 className="font-[family-name:var(--font-editorial)] text-xl font-bold">
+                      Saved Enquiries &amp; Journey Synopses ({enquiries.length})
+                    </h2>
+                    {enquiries.length === 0 ? (
+                      <div className="mt-4 flex flex-col items-start gap-3">
+                        <p className="text-sm text-[#2A211C]/70 dark:text-white/70">
+                          No submitted Journey Passports or trips matched your verified email/mobile yet.
+                        </p>
+                        <Link
+                          href="/journey-passport"
+                          className="rounded-full bg-[#F36523] px-5 py-2 text-xs font-bold uppercase tracking-wider text-white"
+                        >
+                          Start a Journey Passport
+                        </Link>
+                      </div>
+                    ) : (
+                      <div className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-2">
+                        {enquiries.map((enq) => (
+                          <div
+                            key={enq.id}
+                            className="rounded-xl border border-[#e4d2b5] bg-[#FFFDFC] p-4 dark:border-white/10 dark:bg-white/5"
+                          >
+                            <div className="flex items-center justify-between text-xs">
+                              <span className="font-bold text-[#F36523]">{enq.referenceId}</span>
+                              <span className="rounded-full bg-[#280336] px-2.5 py-0.5 text-[10px] font-semibold text-white dark:bg-[#F5951C] dark:text-[#0E0D0C]">
+                                {enq.stage}
+                              </span>
+                            </div>
+                            <h3 className="mt-1.5 font-[family-name:var(--font-editorial)] text-lg font-bold">
+                              {enq.destination}
+                            </h3>
+                            <p className="mt-1 text-xs text-[#2A211C]/70 dark:text-white/70">
+                              {enq.partySummary}
+                              {enq.nights ? ` • ${enq.nights} Nights` : ""}
+                              {enq.travelMonth ? ` • ${enq.travelMonth}` : ""}
+                            </p>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )}
+
+              {/* TAB 3: FAMILY DECISION BOARD */}
+              {activeTab === "board" && (
+                <div className="space-y-6">
+                  <form
+                    onSubmit={handleCreateBoard}
+                    className="rounded-2xl border border-[#2A211C]/10 bg-white p-6 shadow-sm dark:border-white/10 dark:bg-[#161412] space-y-5"
+                  >
+                    <div>
+                      <h2 className="font-[family-name:var(--font-editorial)] text-xl font-bold">
+                        Create Collaborative Family Decision Board
+                      </h2>
+                      <p className="text-xs text-[#2A211C]/70 dark:text-white/70">
+                        Select 2–3 saved destinations and check who is travelling on this trip. Your name is checked by default.
+                      </p>
+                    </div>
+
+                    <div>
+                      <label className="mb-1 block text-xs font-semibold">Board Title</label>
+                      <input
+                        type="text"
+                        required
+                        value={boardTitle}
+                        onChange={(e) => setBoardTitle(e.target.value)}
+                        className="w-full max-w-md rounded-lg border border-[#2A211C]/20 bg-white px-3.5 py-2 text-sm dark:border-white/15 dark:bg-white/5"
+                      />
+                    </div>
+
+                    {/* Per-Trip Family Member Checkboxes */}
+                    <div>
+                      <p className="mb-2 text-xs font-semibold">Who is travelling on this trip?</p>
+                      <div className="flex flex-wrap gap-2">
+                        {familyMembers.map((m) => {
+                          const checked = selectedMemberIds.includes(m.id);
+                          return (
+                            <label
+                              key={m.id}
+                              className={`inline-flex items-center gap-2 rounded-full border px-3.5 py-1.5 text-xs font-medium cursor-pointer transition ${
+                                checked
+                                  ? "border-[#F36523] bg-[#F36523]/10 text-[#F36523] font-semibold"
+                                  : "border-[#2A211C]/15 dark:border-white/15"
+                              }`}
+                            >
+                              <input
+                                type="checkbox"
+                                checked={checked}
+                                onChange={() => toggleMemberForTrip(m.id)}
+                                className="accent-[#F36523]"
+                              />
+                              <span>
+                                {m.fullName} ({m.relation})
+                              </span>
+                            </label>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    {/* Destination Shortlist Selection (2-3) */}
+                    <div>
+                      <p className="mb-2 text-xs font-semibold">
+                        Pick 2–3 Saved Destinations ({selectedWishlistSlugs.length}/3 selected)
+                      </p>
+                      {wishlist.length < 2 ? (
+                        <p className="text-xs text-[#5B3712] dark:text-white/70">
+                          Save at least 2 destinations on the{" "}
+                          <Link href="/destinations" className="text-[#F36523] underline">
+                            Destinations page
+                          </Link>{" "}
+                          first.
+                        </p>
+                      ) : (
+                        <div className="flex flex-wrap gap-2">
+                          {wishlist.map((w) => {
+                            const checked = selectedWishlistSlugs.includes(w.destinationSlug);
+                            return (
+                              <label
+                                key={w.destinationSlug}
+                                className={`inline-flex items-center gap-2 rounded-full border px-3.5 py-1.5 text-xs font-medium cursor-pointer transition ${
+                                  checked
+                                    ? "border-[#280336] bg-[#280336] text-white dark:border-[#F5951C] dark:bg-[#F5951C] dark:text-[#0E0D0C]"
+                                    : "border-[#2A211C]/15 dark:border-white/15"
+                                }`}
+                              >
+                                <input
+                                  type="checkbox"
+                                  checked={checked}
+                                  onChange={() => toggleWishlistForBoard(w.destinationSlug)}
+                                  className="accent-[#F36523]"
+                                />
+                                <span>{w.destinationName}</span>
+                              </label>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </div>
+
+                    {boardFeedback && (
+                      <p className="text-xs font-semibold text-[#F36523]">{boardFeedback}</p>
+                    )}
+
+                    <button
+                      type="submit"
+                      disabled={creatingBoard || selectedWishlistSlugs.length < 2}
+                      className="rounded-full bg-[#F36523] px-6 py-2.5 text-xs font-bold uppercase tracking-wider text-white hover:bg-[#B72027] disabled:opacity-50"
+                    >
+                      {creatingBoard ? "Creating..." : "Create Shareable Board"}
+                    </button>
+                  </form>
+
+                  {/* Existing Boards */}
+                  {boards.length > 0 && (
+                    <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                      {boards.map((b) => {
+                        const shareUrl =
+                          typeof window !== "undefined"
+                            ? `${window.location.origin}/board/${b.shareToken}`
+                            : `/board/${b.shareToken}`;
+                        const whatsappUrl = `https://wa.me/?text=${encodeURIComponent(
+                          `Help us pick our next family vacation! Vote on "${b.title}" here: ${shareUrl}`
+                        )}`;
+                        const totalVotes = b.votes?.length || 0;
+
+                        return (
+                          <div
+                            key={b.id}
+                            className="rounded-2xl border border-[#e4d2b5] bg-white p-5 shadow-sm dark:border-white/10 dark:bg-[#161412] space-y-3"
+                          >
+                            <div className="flex items-start justify-between gap-2">
+                              <div>
+                                <h3 className="font-[family-name:var(--font-editorial)] text-xl font-bold">
+                                  {b.title}
+                                </h3>
+                                <p className="text-xs text-[#2A211C]/70 dark:text-white/65">
+                                  {b.items.map((i) => i.name).join(" • ")} • {totalVotes} votes
+                                </p>
+                              </div>
+                              <Link
+                                href={`/board/${b.shareToken}`}
+                                className="rounded-full border border-[#F5951C] px-3 py-1 text-xs font-semibold text-[#F36523]"
+                              >
+                                Open Board
+                              </Link>
+                            </div>
+
+                            <div className="flex flex-wrap gap-2 pt-2 border-t border-[#e4d2b5]/50 dark:border-white/10">
+                              <a
+                                href={whatsappUrl}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="rounded-full bg-[#16A34A] px-4 py-1.5 text-xs font-bold text-white"
+                              >
+                                Share on WhatsApp
+                              </a>
+                              <button
+                                type="button"
+                                onClick={() => navigator.clipboard?.writeText(shareUrl)}
+                                className="rounded-full border border-[#2A211C]/20 px-4 py-1.5 text-xs font-semibold dark:border-white/20"
+                              >
+                                Copy Link
+                              </button>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {activeTab === "planner" && <AnnualPlannerTab familyMembers={familyMembers} />}
+              {activeTab === "audit" && <DealAuditTab />}
+              {activeTab === "membership" && <MembershipTab />}
+            </div>
+          )}
+        </Container>
+      </main>
+      <PublicFooter />
+    </>
+  );
+}
