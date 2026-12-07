@@ -3510,51 +3510,48 @@ COMMERCIAL & PRICING GOVERNANCE:
                     <span>Invite Team Member</span>
                   </button>
                 )}
-                <button
-                  type="button"
-                  disabled={exportingFinancialCsv}
-                  onClick={async () => {
-                    if (!isSuperAdmin && session.role !== "administrator") {
-                      setCrmNotice("Only Super Admin or Administrator can export Financial CSV (US-015).");
-                      setTimeout(() => setCrmNotice(null), 5000);
-                      return;
-                    }
-                    setExportingFinancialCsv(true);
-                    try {
-                      const res = await fetch(
-                        `/api/portal/crm/financial-export?email=${encodeURIComponent(
-                          session.email
-                        )}&role=${encodeURIComponent(session.role)}`,
-                        { cache: "no-store" }
-                      );
-                      if (!res.ok) {
-                        const err = await res.json().catch(() => ({}));
-                        setCrmNotice(err.message || "Financial CSV export failed.");
-                        setTimeout(() => setCrmNotice(null), 5000);
-                        return;
+                {(isSuperAdmin || session.role === "administrator") && (
+                  <button
+                    type="button"
+                    disabled={exportingFinancialCsv}
+                    onClick={async () => {
+                      setExportingFinancialCsv(true);
+                      try {
+                        const res = await fetch(
+                          `/api/portal/crm/financial-export?email=${encodeURIComponent(
+                            session.email
+                          )}&role=${encodeURIComponent(session.role)}`,
+                          { cache: "no-store" }
+                        );
+                        if (!res.ok) {
+                          const err = await res.json().catch(() => ({}));
+                          setCrmNotice(err.message || "Export to CSV failed.");
+                          setTimeout(() => setCrmNotice(null), 5000);
+                          return;
+                        }
+                        const blob = await res.blob();
+                        const url = URL.createObjectURL(blob);
+                        const a = document.createElement("a");
+                        a.href = url;
+                        a.download = `SMV_Financial_Governance_Export_${new Date()
+                          .toISOString()
+                          .slice(0, 10)
+                          .replace(/-/g, "")}.csv`;
+                        document.body.appendChild(a);
+                        a.click();
+                        a.remove();
+                        URL.revokeObjectURL(url);
+                        setCrmNotice("Export to CSV completed successfully.");
+                        setTimeout(() => setCrmNotice(null), 4000);
+                      } finally {
+                        setExportingFinancialCsv(false);
                       }
-                      const blob = await res.blob();
-                      const url = URL.createObjectURL(blob);
-                      const a = document.createElement("a");
-                      a.href = url;
-                      a.download = `SMV_Financial_Governance_Export_${new Date()
-                        .toISOString()
-                        .slice(0, 10)
-                        .replace(/-/g, "")}.csv`;
-                      document.body.appendChild(a);
-                      a.click();
-                      a.remove();
-                      URL.revokeObjectURL(url);
-                      setCrmNotice("Financial CSV (US-015) exported successfully.");
-                      setTimeout(() => setCrmNotice(null), 4000);
-                    } finally {
-                      setExportingFinancialCsv(false);
-                    }
-                  }}
-                  className="rounded-xl border border-[#CBD5E1] dark:border-white/20 bg-black/5 dark:bg-white/5 px-3.5 py-1.5 text-xs font-semibold text-[#0F172A] dark:text-white hover:border-[#F5951C] disabled:opacity-50"
-                >
-                  {exportingFinancialCsv ? "Exporting CSV..." : "📥 Export Financial CSV (US-015)"}
-                </button>
+                    }}
+                    className="rounded-xl border border-[#CBD5E1] dark:border-white/20 bg-black/5 dark:bg-white/5 px-3.5 py-1.5 text-xs font-semibold text-[#0F172A] dark:text-white hover:border-[#F5951C] disabled:opacity-50"
+                  >
+                    {exportingFinancialCsv ? "Exporting..." : "📥 Export to CSV"}
+                  </button>
+                )}
               </div>
             </div>
 

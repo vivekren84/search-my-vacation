@@ -31,9 +31,23 @@ export function generateUnsubscribeToken(): string {
   return crypto.randomBytes(16).toString("base64url");
 }
 
+export function defaultDealScoreForVerdict(verdict: DealAuditScorecard["verdict"]): number {
+  if (verdict === "Looks Solid") return 85;
+  if (verdict === "Check Gaps Before Paying") return 64;
+  return 42;
+}
+
 export function sanitizeScorecardForCustomer(scorecard: DealAuditScorecard): DealAuditScorecard {
+  const rawScore = Number(scorecard.dealScore);
+  const dealScore = Number.isFinite(rawScore)
+    ? Math.max(0, Math.min(100, Math.round(rawScore)))
+    : defaultDealScoreForVerdict(scorecard.verdict);
+  const smvBenchmarkLabel = (scorecard.smvBenchmarkLabel || "").trim();
+
   return {
     verdict: scorecard.verdict,
+    dealScore,
+    ...(smvBenchmarkLabel ? { smvBenchmarkLabel } : {}),
     missingTransfers: scorecard.missingTransfers.trim(),
     hiddenTaxesRisk: scorecard.hiddenTaxesRisk.trim(),
     roomTierRisk: scorecard.roomTierRisk.trim(),

@@ -263,9 +263,34 @@ export function DealAuditTab({ dealAuditsRemaining, onSubmitted }: DealAuditTabP
                   </span>
                 </div>
 
-                {sc && (
-                  <div className="rounded-xl border border-[#e4d2b5]/70 bg-[#FFFDFC] p-4 dark:border-white/10 dark:bg-white/5 space-y-2 text-xs">
-                    <p className="font-bold text-sm text-[#F36523]">Verdict: {sc.verdict}</p>
+                {sc && (() => {
+                  const score =
+                    typeof sc.dealScore === "number"
+                      ? sc.dealScore
+                      : sc.verdict === "Looks Solid"
+                        ? 85
+                        : sc.verdict === "Check Gaps Before Paying"
+                          ? 64
+                          : 42;
+                  const scoreTone =
+                    score >= 80
+                      ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30"
+                      : score >= 55
+                        ? "bg-amber-500/15 text-amber-800 dark:text-amber-300 border-amber-500/30"
+                        : "bg-rose-500/15 text-rose-700 dark:text-rose-300 border-rose-500/30";
+                  return (
+                  <div className="rounded-xl border border-[#e4d2b5]/70 bg-[#FFFDFC] p-4 dark:border-white/10 dark:bg-white/5 space-y-2.5 text-xs">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <p className="font-bold text-sm text-[#F36523]">Verdict: {sc.verdict}</p>
+                      <span className={`rounded-full border px-3 py-1 text-xs font-bold ${scoreTone}`}>
+                        Indicative Deal Score: {score} / 100
+                      </span>
+                    </div>
+                    {sc.smvBenchmarkLabel && (
+                      <p className="rounded-lg border border-[#e4d2b5]/60 bg-[#FFF8EE] px-3 py-1.5 text-xs dark:border-white/10 dark:bg-white/5">
+                        <strong>SMV All-In Land Benchmark:</strong> {sc.smvBenchmarkLabel}
+                      </p>
+                    )}
                     <p><strong>Transfers Check:</strong> {sc.missingTransfers}</p>
                     <p><strong>Taxes / Hidden Fees Risk:</strong> {sc.hiddenTaxesRisk}</p>
                     <p><strong>Room Tier Check:</strong> {sc.roomTierRisk}</p>
@@ -274,7 +299,8 @@ export function DealAuditTab({ dealAuditsRemaining, onSubmitted }: DealAuditTabP
                       <strong>Journey Designer Summary ({sc.reviewedBy}):</strong> {sc.designerSummary}
                     </p>
                   </div>
-                )}
+                  );
+                })()}
               </div>
             );
           })

@@ -36,6 +36,8 @@ export type DealAuditStatus = "pending" | "in_review" | "completed";
 
 export interface DealAuditScorecard {
   verdict: "Looks Solid" | "Check Gaps Before Paying" | "High Hidden-Cost / Pacing Risk";
+  dealScore?: number;
+  smvBenchmarkLabel?: string;
   missingTransfers: string;
   hiddenTaxesRisk: string;
   roomTierRisk: string;

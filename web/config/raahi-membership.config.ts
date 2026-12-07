@@ -1,5 +1,11 @@
 export type MembershipTierId = "explorer_free" | "blueprint_pass" | "travel_club";
 
+export const MEMBERSHIP_TIER_RANK: Record<MembershipTierId, number> = {
+  explorer_free: 0,
+  blueprint_pass: 1,
+  travel_club: 2,
+};
+
 export interface MembershipTierConfig {
   id: MembershipTierId;
   name: string;

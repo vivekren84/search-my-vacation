@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { STAY_CATEGORY_OPTIONS, TRAVEL_MONTH_OPTIONS } from "../../../config/raahi.config";
-import { RAAHI_MEMBERSHIP_TIERS } from "../../../config/raahi-membership.config";
+import { MEMBERSHIP_TIER_RANK, RAAHI_MEMBERSHIP_TIERS } from "../../../config/raahi-membership.config";
 import { resolveEffectiveMembership } from "../membership-service";
+import { sanitizeScorecardForCustomer } from "../milestone4-service";
 
 console.log("=== STARTING SMV RELEASE 1.6.1 VERIFICATION SUITE ===");
 
@@ -47,4 +48,23 @@ assert.equal(TRAVEL_MONTH_OPTIONS.length, 13);
 assert.equal(TRAVEL_MONTH_OPTIONS[0], "January");
 assert.equal(TRAVEL_MONTH_OPTIONS[12], "Flexible / Not Decided Yet");
 
-console.log("=== R1.6.1 VERIFICATION PASSED (7 assertions) ===");
+// 5. Tier Upgrade Hierarchy & Compare Deals Indicative Score
+assert.ok(MEMBERSHIP_TIER_RANK.travel_club > MEMBERSHIP_TIER_RANK.blueprint_pass);
+assert.ok(MEMBERSHIP_TIER_RANK.blueprint_pass > MEMBERSHIP_TIER_RANK.explorer_free);
+
+const scorecard = sanitizeScorecardForCustomer({
+  verdict: "High Hidden-Cost / Pacing Risk",
+  dealScore: 48,
+  smvBenchmarkLabel: "₹62,000 – ₹74,000 (All-In Land)",
+  missingTransfers: "No airport pickup",
+  hiddenTaxesRisk: "5% GST missing",
+  roomTierRisk: "Base room only",
+  pacingRisk: "Too rushed",
+  designerSummary: "3N is too short for Andaman.",
+  reviewedBy: "SMV Desk",
+  reviewedAt: new Date().toISOString(),
+});
+assert.equal(scorecard.dealScore, 48);
+assert.equal(scorecard.smvBenchmarkLabel, "₹62,000 – ₹74,000 (All-In Land)");
+
+console.log("=== R1.6.1 VERIFICATION PASSED (11 assertions) ===");

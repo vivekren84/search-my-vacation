@@ -37,6 +37,8 @@ export function DealAuditsModal({
   const [audits, setAudits] = useState<StaffDealAuditItem[]>([]);
   const [activeId, setActiveId] = useState<string | null>(null);
   const [verdict, setVerdict] = useState<DealAuditScorecard["verdict"]>("Check Gaps Before Paying");
+  const [dealScore, setDealScore] = useState<number>(64);
+  const [smvBenchmarkLabel, setSmvBenchmarkLabel] = useState("");
   const [missingTransfers, setMissingTransfers] = useState("");
   const [hiddenTaxesRisk, setHiddenTaxesRisk] = useState("");
   const [roomTierRisk, setRoomTierRisk] = useState("");
@@ -64,6 +66,16 @@ export function DealAuditsModal({
     setValidationError(null);
     if (item.scorecard) {
       setVerdict(item.scorecard.verdict);
+      setDealScore(
+        typeof item.scorecard.dealScore === "number"
+          ? item.scorecard.dealScore
+          : item.scorecard.verdict === "Looks Solid"
+            ? 85
+            : item.scorecard.verdict === "Check Gaps Before Paying"
+              ? 64
+              : 42
+      );
+      setSmvBenchmarkLabel(item.scorecard.smvBenchmarkLabel || "");
       setMissingTransfers(item.scorecard.missingTransfers);
       setHiddenTaxesRisk(item.scorecard.hiddenTaxesRisk);
       setRoomTierRisk(item.scorecard.roomTierRisk);
@@ -71,6 +83,8 @@ export function DealAuditsModal({
       setDesignerSummary(item.scorecard.designerSummary);
     } else {
       setVerdict("Check Gaps Before Paying");
+      setDealScore(64);
+      setSmvBenchmarkLabel("");
       setMissingTransfers("");
       setHiddenTaxesRisk("");
       setRoomTierRisk("");
@@ -97,6 +111,8 @@ export function DealAuditsModal({
           status: "completed",
           scorecard: {
             verdict,
+            dealScore,
+            smvBenchmarkLabel,
             missingTransfers,
             hiddenTaxesRisk,
             roomTierRisk,
@@ -178,7 +194,7 @@ export function DealAuditsModal({
                   </div>
                 </div>
 
-                {a.quote_url && (
+                {activeId !== a.id && a.quote_url && (
                   <p className="text-xs">
                     <strong>Quote URL:</strong>{" "}
                     <a
@@ -191,7 +207,7 @@ export function DealAuditsModal({
                     </a>
                   </p>
                 )}
-                {a.quote_summary && (
+                {activeId !== a.id && a.quote_summary && (
                   <p className="text-xs text-[#475569] dark:text-zinc-300">
                     <strong>Summary:</strong> {a.quote_summary}
                   </p>
@@ -227,17 +243,51 @@ export function DealAuditsModal({
                         </p>
                       ) : null}
                     </div>
-                    <div>
-                      <label className="block text-xs font-semibold mb-1">Verdict</label>
-                      <select
-                        value={verdict}
-                        onChange={(e) => setVerdict(e.target.value as DealAuditScorecard["verdict"])}
-                        className="w-full rounded-lg border border-[#E2E8F0] dark:border-white/15 bg-white dark:bg-[#121215] px-3 py-2 text-xs"
-                      >
-                        <option value="Looks Solid">Looks Solid</option>
-                        <option value="Check Gaps Before Paying">Check Gaps Before Paying</option>
-                        <option value="High Hidden-Cost / Pacing Risk">High Hidden-Cost / Pacing Risk</option>
-                      </select>
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                      <div>
+                        <label className="block text-xs font-semibold mb-1">Verdict</label>
+                        <select
+                          value={verdict}
+                          onChange={(e) => {
+                            const nextVerdict = e.target.value as DealAuditScorecard["verdict"];
+                            setVerdict(nextVerdict);
+                            setDealScore(
+                              nextVerdict === "Looks Solid"
+                                ? 85
+                                : nextVerdict === "Check Gaps Before Paying"
+                                  ? 64
+                                  : 42
+                            );
+                          }}
+                          className="w-full rounded-lg border border-[#E2E8F0] dark:border-white/15 bg-white dark:bg-[#121215] px-3 py-2 text-xs"
+                        >
+                          <option value="Looks Solid">Looks Solid</option>
+                          <option value="Check Gaps Before Paying">Check Gaps Before Paying</option>
+                          <option value="High Hidden-Cost / Pacing Risk">High Hidden-Cost / Pacing Risk</option>
+                        </select>
+                      </div>
+                      <div>
+                        <label className="block text-xs font-semibold mb-1">Indicative Deal Score (0–100)</label>
+                        <input
+                          type="number"
+                          min={0}
+                          max={100}
+                          required
+                          value={dealScore}
+                          onChange={(e) => setDealScore(Math.max(0, Math.min(100, Number(e.target.value))))}
+                          className="w-full rounded-lg border border-[#E2E8F0] dark:border-white/15 bg-white dark:bg-[#121215] px-3 py-2 text-xs"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-semibold mb-1">SMV Land Benchmark (Optional)</label>
+                        <input
+                          type="text"
+                          value={smvBenchmarkLabel}
+                          onChange={(e) => setSmvBenchmarkLabel(e.target.value)}
+                          placeholder="e.g. ₹62,000 – ₹74,000 (All-In Land)"
+                          className="w-full rounded-lg border border-[#E2E8F0] dark:border-white/15 bg-white dark:bg-[#121215] px-3 py-2 text-xs"
+                        />
+                      </div>
                     </div>
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                       <div>

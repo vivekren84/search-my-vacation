@@ -2,6 +2,7 @@
 
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
+  MEMBERSHIP_TIER_RANK,
   RAAHI_MEMBERSHIP_TIERS,
   type MembershipTierConfig,
   type MembershipTierId,
@@ -255,7 +256,7 @@ export function MembershipTab() {
                 ))}
               </ul>
 
-              {tier.id !== "explorer_free" && !isCurrent && (
+              {MEMBERSHIP_TIER_RANK[tier.id] > MEMBERSHIP_TIER_RANK[activeTierId] ? (
                 <div className="mt-6 space-y-2">
                   {cashfreeConfigured ? (
                     <button
@@ -281,7 +282,13 @@ export function MembershipTab() {
                     </button>
                   )}
                 </div>
-              )}
+              ) : !isCurrent && activeTierId !== "explorer_free" ? (
+                <div className="mt-6">
+                  <span className="inline-flex w-full justify-center rounded-full border border-emerald-500/30 bg-emerald-500/10 py-2 text-[11px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-300">
+                    Included in Your Plan
+                  </span>
+                </div>
+              ) : null}
             </div>
           );
         })}
