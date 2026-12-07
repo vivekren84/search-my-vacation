@@ -49,11 +49,26 @@ export interface RaahiPlanRetargetingSourceRow {
 }
 
 const REASON_LABELS: Record<RetargetingReason, string> = {
-  dormancy_9_14m: "9–14 Month Dormancy Window",
+  dormancy_9_14m: "9m+ Dormancy Window",
   anniversary_milestone: "1-Year Trip Anniversary Milestone",
   seasonal_match: "Upcoming Peak Seasonal Match (60–90d)",
   unconverted_45d: "Unconverted High-Intent Enquiry (45d+)",
 };
+
+function resolveTripReferenceDate(trip: TripRetargetingSourceRow): string {
+  if (trip.end_date) return trip.end_date;
+  if (trip.start_date) return trip.start_date;
+  if (Number.isFinite(trip.travel_year) && trip.travel_year >= 2015) {
+    const monthIdx = trip.travel_month
+      ? RAAHI_MONTHS.findIndex((m) =>
+          m.toLowerCase().startsWith(trip.travel_month!.trim().toLowerCase().slice(0, 3))
+        )
+      : -1;
+    const monthNumber = monthIdx >= 0 ? monthIdx + 1 : 6;
+    return `${trip.travel_year}-${String(monthNumber).padStart(2, "0")}-15`;
+  }
+  return trip.created_at;
+}
 
 function daysBetween(fromIso: string, nowMs: number): number {
   const ts = Date.parse(fromIso);
@@ -101,19 +116,19 @@ export function buildRetargetingCandidates(params: {
     return false;
   };
 
-  // 1. Completed CRM trips: Dormancy (270-425d), Anniversary (~335-395d), Seasonal Match
+  // 1. Completed CRM trips: Dormancy (270d+), Anniversary (~335-395d), Seasonal Match
   for (const trip of params.trips) {
     if (trip.trip_status !== "Complete") continue;
     const customer = trip.workspace_customers;
     if (!customer) continue;
-    const refDate = trip.end_date || trip.start_date || trip.created_at;
+    const refDate = resolveTripReferenceDate(trip);
     const ageDays = daysBetween(refDate, nowMs);
     if (ageDays < 0) continue;
 
     let reason: RetargetingReason | null = null;
     if (ageDays >= 335 && ageDays <= 395) {
       reason = "anniversary_milestone";
-    } else if (ageDays >= 270 && ageDays <= 425) {
+    } else if (ageDays >= 270) {
       reason = "dormancy_9_14m";
     } else if (ageDays >= 90 && upcomingPeakMatch(nowMs, trip.destination)) {
       reason = "seasonal_match";

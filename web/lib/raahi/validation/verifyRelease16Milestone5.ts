@@ -126,6 +126,23 @@ const candidates = buildRetargetingCandidates({
       },
     },
     {
+      id: "t-imported-old",
+      deal_reference_id: "DDSMV-2024-099",
+      destination: "Kashmir",
+      travel_year: 2024,
+      travel_month: "January",
+      start_date: null,
+      end_date: null,
+      trip_status: "Complete",
+      travel_party_type: "Family",
+      created_at: daysAgoIso(5),
+      workspace_customers: {
+        primary_name: "Imported Historical Client",
+        primary_mobile: "+919840555666",
+        primary_email: "imported@example.com",
+      },
+    },
+    {
       id: "t-dnd",
       deal_reference_id: "DDSMV-2025-002",
       destination: "Goa",
@@ -162,8 +179,9 @@ const candidates = buildRetargetingCandidates({
   nowMs,
 });
 
-assert.equal(candidates.length, 2, "Must surface dormant trip + 45d+ lead and exclude DND client");
+assert.equal(candidates.length, 3, "Must surface dormant trip, imported 2024 trip, and 45d+ lead while excluding DND client");
 assert.equal(candidates[0].retargetingReason, "dormancy_9_14m");
-assert.equal(candidates[1].retargetingReason, "unconverted_45d");
+assert.equal(candidates[1].retargetingReason, "dormancy_9_14m");
+assert.equal(candidates[2].retargetingReason, "unconverted_45d");
 
-console.log("=== R1.6 M5 VERIFICATION PASSED (9 assertions) ===");
+console.log("=== R1.6 M5 VERIFICATION PASSED (10 assertions) ===");

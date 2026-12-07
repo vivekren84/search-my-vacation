@@ -34,15 +34,15 @@ export async function GET(request: Request) {
   const [tripsRes, leadsRes, raahiRes, outreachRes, alertsRes, subsRes] =
     await Promise.all([
       fetch(
-        `${config.projectUrl}/rest/v1/workspace_trips?trip_status=eq.Complete&select=id,deal_reference_id,destination,travel_year,travel_month,start_date,end_date,trip_status,travel_party_type,created_at,workspace_customers(primary_name,primary_mobile,primary_email)&order=created_at.desc&limit=150`,
+        `${config.projectUrl}/rest/v1/workspace_trips?trip_status=eq.Complete&select=id,deal_reference_id,destination,travel_year,travel_month,start_date,end_date,trip_status,travel_party_type,created_at,workspace_customers(primary_name,primary_mobile,primary_email)&order=created_at.desc&limit=1000`,
         { method: "GET", headers: headers(config.secretKey), signal: AbortSignal.timeout(6000) }
       ),
       fetch(
-        `${config.projectUrl}/rest/v1/journey_leads?select=id,passport_reference,guest_name,mobile_e164,preferred_destinations,status,created_at&order=created_at.desc&limit=150`,
+        `${config.projectUrl}/rest/v1/journey_leads?select=id,passport_reference,guest_name,mobile_e164,preferred_destinations,status,created_at&order=created_at.desc&limit=1000`,
         { method: "GET", headers: headers(config.secretKey), signal: AbortSignal.timeout(6000) }
       ),
       fetch(
-        `${config.projectUrl}/rest/v1/raahi_saved_plans?select=id,customer_id,selected_destination_name,travel_month,created_at,customer_accounts(full_name,mobile_e164,email)&order=created_at.desc&limit=150`,
+        `${config.projectUrl}/rest/v1/raahi_saved_plans?select=id,customer_id,selected_destination_name,travel_month,created_at,customer_accounts(full_name,mobile_e164,email)&order=created_at.desc&limit=1000`,
         { method: "GET", headers: headers(config.secretKey), signal: AbortSignal.timeout(6000) }
       ),
       fetch(

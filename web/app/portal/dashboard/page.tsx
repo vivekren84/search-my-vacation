@@ -1734,7 +1734,7 @@ COMMERCIAL & PRICING GOVERNANCE:
           </Link>
 
           {/* Integrated Main Site Navigation */}
-          <nav className="hidden lg:flex items-center gap-4 text-xs font-medium text-white/70">
+          <nav className="hidden 2xl:flex items-center gap-4 text-xs font-medium text-white/70">
             <Link href="/" className="hover:text-white transition">
               Home
             </Link>
@@ -1750,7 +1750,7 @@ COMMERCIAL & PRICING GOVERNANCE:
           </nav>
         </div>
 
-        <div className="flex items-center gap-1.5 sm:gap-3.5 shrink-0">
+        <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
           {/* Retargeting Queue Pill (CRM-RET-01) */}
           <button
             onClick={() => setShowRetargetingModal(true)}
