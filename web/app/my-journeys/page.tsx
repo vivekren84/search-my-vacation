@@ -17,14 +17,30 @@ import type {
 import { getDefaultSelectedMemberIds } from "@/lib/customer-journeys/service";
 import { AnnualPlannerTab } from "@/components/raahi/AnnualPlannerTab";
 import { DealAuditTab } from "@/components/raahi/DealAuditTab";
+import { MembershipTab } from "@/components/raahi/MembershipTab";
 
-type WorkspaceTab = "profile" | "journeys" | "board" | "planner" | "audit";
+type WorkspaceTab = "profile" | "journeys" | "board" | "planner" | "audit" | "membership";
 
 export default function MyJourneysPage() {
   const router = useRouter();
   const { customer, preferences, wishlist, toggleWishlist, isLoading, refreshSession, signOut, openRaahiModal } =
     useCustomerAuth();
   const [activeTab, setActiveTab] = useState<WorkspaceTab>("profile");
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const tabParam = new URLSearchParams(window.location.search).get("tab");
+    if (
+      tabParam === "profile" ||
+      tabParam === "journeys" ||
+      tabParam === "board" ||
+      tabParam === "planner" ||
+      tabParam === "audit" ||
+      tabParam === "membership"
+    ) {
+      setActiveTab(tabParam);
+    }
+  }, []);
 
   // Profile & Preferences
   const [fullName, setFullName] = useState("");
@@ -231,6 +247,7 @@ export default function MyJourneysPage() {
     { id: "board", label: `Family Decision Board (${boards.length})` },
     { id: "planner", label: "Annual Planner" },
     { id: "audit", label: "Deal Audit" },
+    { id: "membership", label: "Travel Club & Credits" },
   ];
 
   return (
@@ -823,6 +840,7 @@ export default function MyJourneysPage() {
 
               {activeTab === "planner" && <AnnualPlannerTab familyMembers={familyMembers} />}
               {activeTab === "audit" && <DealAuditTab />}
+              {activeTab === "membership" && <MembershipTab />}
             </div>
           )}
         </Container>

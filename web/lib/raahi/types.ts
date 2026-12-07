@@ -62,4 +62,11 @@ export interface TripFitResultItem {
   whyItFits: string[];
   feasibilityAdvisories: string[];
   recommendedNightsLabel: string;
+  costEstimate: {
+    landJourneyInrRange: [number, number];
+    indicativeFlightTrainInrRange: [number, number];
+    outOfPocketBufferInr: number;
+    protectedInclusions: string[];
+    explicitExclusions: string[];
+  };
 }

@@ -21,6 +21,7 @@ import { ZohoGstImportModal } from "@/components/portal/ZohoGstImportModal";
 import { ExportTripsModal } from "@/components/portal/ExportTripsModal";
 import { PendingTestimonialsModal } from "@/components/portal/PendingTestimonialsModal";
 import { DealAuditsModal } from "@/components/portal/DealAuditsModal";
+import { RetargetingModal } from "@/components/portal/RetargetingModal";
 
 interface StaffSession {
   fullName: string;
@@ -228,6 +229,7 @@ export default function PortalDashboardPage() {
   const [pendingTestimonialsCount, setPendingTestimonialsCount] = useState(0);
   const [showDealAuditsModal, setShowDealAuditsModal] = useState(false);
   const [pendingDealAuditsCount, setPendingDealAuditsCount] = useState(0);
+  const [showRetargetingModal, setShowRetargetingModal] = useState(false);
   const [inviteName, setInviteName] = useState("");
   const [inviteEmail, setInviteEmail] = useState("");
   const [invitePhone, setInvitePhone] = useState("+91 ");
@@ -1749,6 +1751,16 @@ COMMERCIAL & PRICING GOVERNANCE:
         </div>
 
         <div className="flex items-center gap-1.5 sm:gap-3.5 shrink-0">
+          {/* Retargeting Queue Pill (CRM-RET-01) */}
+          <button
+            onClick={() => setShowRetargetingModal(true)}
+            className="flex items-center gap-1.5 rounded-full border border-white/20 bg-white/10 px-2.5 sm:px-3.5 py-1.5 text-[11px] sm:text-xs font-bold uppercase tracking-wider text-white transition shadow-md hover:border-[#F5951C] whitespace-nowrap"
+            title="Suggested Clients to Retarget (CRM-RET-01)"
+          >
+            <span className="hidden sm:inline">Retarget Clients</span>
+            <span className="sm:hidden">Retarget</span>
+          </button>
+
           {/* Deal Audits Queue Pill (RAAHI-04) */}
           <button
             onClick={() => setShowDealAuditsModal(true)}
@@ -5383,6 +5395,13 @@ COMMERCIAL & PRICING GOVERNANCE:
         reviewerName={session.fullName}
         onClose={() => setShowDealAuditsModal(false)}
         onPendingCountChange={(count) => setPendingDealAuditsCount(count)}
+      />
+
+      {/* Old Client Retargeting Modal (CRM-RET-01) */}
+      <RetargetingModal
+        isOpen={showRetargetingModal}
+        advisorName={session.fullName}
+        onClose={() => setShowRetargetingModal(false)}
       />
 
       {/* 30-Min Inactivity Prompt + 2-Min Grace Countdown */}

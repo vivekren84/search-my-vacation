@@ -1,0 +1,22 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "allowJs": false,
+    "incremental": false,
+    "module": "NodeNext",
+    "moduleResolution": "NodeNext",
+    "noEmit": false,
+    "outDir": "./node_modules/.cache/smv-r16-m5-verification",
+    "plugins": [],
+    "rootDir": ".",
+    "target": "ES2022",
+    "types": ["node"]
+  },
+  "include": [
+    "config/raahi.config.ts",
+    "config/raahi-membership.config.ts",
+    "lib/raahi/**/*.ts",
+    "lib/staff-portal/retargeting/**/*.ts"
+  ],
+  "exclude": ["node_modules"]
+}
