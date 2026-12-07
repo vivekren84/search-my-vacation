@@ -27,6 +27,21 @@ export default function MyJourneysPage() {
     useCustomerAuth();
   const [activeTab, setActiveTab] = useState<WorkspaceTab>("profile");
 
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const tabParam = new URLSearchParams(window.location.search).get("tab");
+    if (
+      tabParam === "profile" ||
+      tabParam === "journeys" ||
+      tabParam === "board" ||
+      tabParam === "planner" ||
+      tabParam === "audit" ||
+      tabParam === "membership"
+    ) {
+      setActiveTab(tabParam);
+    }
+  }, []);
+
   // Profile & Preferences
   const [fullName, setFullName] = useState("");
   const [prefs, setPrefs] = useState<Omit<CustomerFamilyPreferences, "customerId" | "updatedAt">>({

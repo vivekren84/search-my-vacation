@@ -142,3 +142,84 @@ export function generateGstInvoiceNumber(orderId: string): string {
   const ym = new Date().toISOString().slice(0, 7).replace("-", "");
   return `SMV-INV-${ym}-${suffix}`;
 }
+
+export async function activateSubscriptionByOrderId(params: {
+  projectUrl: string;
+  secretKey: string;
+  orderId: string;
+  paymentId: string;
+  expectedCustomerId?: string;
+}): Promise<{
+  ok: boolean;
+  alreadyActive?: boolean;
+  invoiceNumber?: string;
+  notFound?: boolean;
+  forbidden?: boolean;
+}> {
+  const headers = {
+    apikey: params.secretKey,
+    Authorization: `Bearer ${params.secretKey}`,
+    "Content-Type": "application/json",
+  };
+
+  const subRes = await fetch(
+    `${params.projectUrl}/rest/v1/customer_subscriptions?cashfree_order_id=eq.${encodeURIComponent(params.orderId)}&limit=1`,
+    { method: "GET", headers, signal: AbortSignal.timeout(6000) }
+  );
+  const subs: SubscriptionRecord[] = subRes.ok ? await subRes.json() : [];
+  const sub = subs[0];
+  if (!sub) return { ok: false, notFound: true };
+
+  if (params.expectedCustomerId && sub.customer_id !== params.expectedCustomerId) {
+    return { ok: false, forbidden: true };
+  }
+
+  if (sub.status === "active") {
+    return {
+      ok: true,
+      alreadyActive: true,
+      invoiceNumber: sub.gst_invoice_number ?? undefined,
+    };
+  }
+
+  const tier = RAAHI_MEMBERSHIP_TIERS[sub.tier];
+  const invoiceNo = generateGstInvoiceNumber(params.orderId);
+  const nowIso = new Date().toISOString();
+
+  await fetch(`${params.projectUrl}/rest/v1/customer_subscriptions?id=eq.${sub.id}`, {
+    method: "PATCH",
+    headers,
+    body: JSON.stringify({
+      status: "active",
+      cashfree_payment_id: params.paymentId,
+      gst_invoice_number: invoiceNo,
+      valid_from: nowIso,
+      valid_until: tier.validityDays
+        ? new Date(Date.now() + tier.validityDays * 86_400_000).toISOString()
+        : null,
+      updated_at: nowIso,
+    }),
+    signal: AbortSignal.timeout(6000),
+  });
+
+  if (tier.creditAmountInr > 0) {
+    await fetch(`${params.projectUrl}/rest/v1/customer_credit_ledger`, {
+      method: "POST",
+      headers,
+      body: JSON.stringify({
+        customer_id: sub.customer_id,
+        subscription_id: sub.id,
+        tier: tier.id,
+        credit_amount_inr: tier.creditAmountInr,
+        min_trip_value_inr: tier.minTripValueInr,
+        status: "available",
+        expires_at: new Date(
+          Date.now() + tier.creditValidityDays * 86_400_000
+        ).toISOString(),
+      }),
+      signal: AbortSignal.timeout(6000),
+    });
+  }
+
+  return { ok: true, invoiceNumber: invoiceNo };
+}

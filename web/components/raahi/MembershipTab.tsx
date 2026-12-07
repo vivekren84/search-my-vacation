@@ -1,12 +1,46 @@
 "use client";
 
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   RAAHI_MEMBERSHIP_TIERS,
   type MembershipTierConfig,
   type MembershipTierId,
 } from "@/config/raahi-membership.config";
 import type { EffectiveMembershipSummary } from "@/lib/raahi/membership-service";
+
+declare global {
+  interface Window {
+    Cashfree?: (config: { mode: "sandbox" | "production" }) => {
+      checkout: (options: {
+        paymentSessionId: string;
+        redirectTarget?: "_modal" | "_self" | "_blank";
+      }) => Promise<{ error?: { message?: string }; paymentDetails?: unknown; redirect?: boolean }>;
+    };
+  }
+}
+
+async function loadCashfreeSdk(): Promise<void> {
+  if (typeof window === "undefined") return;
+  if (window.Cashfree) return;
+  await new Promise<void>((resolve, reject) => {
+    const existing = document.querySelector<HTMLScriptElement>(
+      'script[src="https://sdk.cashfree.com/js/v3/cashfree.js"]'
+    );
+    if (existing) {
+      existing.addEventListener("load", () => resolve(), { once: true });
+      existing.addEventListener("error", () => reject(new Error("Failed to load Cashfree SDK")), {
+        once: true,
+      });
+      return;
+    }
+    const script = document.createElement("script");
+    script.src = "https://sdk.cashfree.com/js/v3/cashfree.js";
+    script.async = true;
+    script.onload = () => resolve();
+    script.onerror = () => reject(new Error("Failed to load Cashfree SDK"));
+    document.head.appendChild(script);
+  });
+}
 
 export function MembershipTab() {
   const [summary, setSummary] = useState<EffectiveMembershipSummary | null>(null);
@@ -15,6 +49,7 @@ export function MembershipTab() {
   const [isLoading, setIsLoading] = useState(true);
   const [checkingOutTier, setCheckingOutTier] = useState<MembershipTierId | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
+  const verifiedReturnOrderRef = useRef<string | null>(null);
 
   const loadMembership = useCallback(async () => {
     setIsLoading(true);
@@ -33,9 +68,41 @@ export function MembershipTab() {
     }
   }, []);
 
+  const verifyOrder = useCallback(
+    async (orderId: string) => {
+      const res = await fetch("/api/customer/membership/verify", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ orderId }),
+      });
+      const data = await res.json();
+      if (res.ok && data.ok && data.activated) {
+        setFeedback(
+          `Payment verified! Membership activated${
+            data.invoiceNumber ? ` · GST Invoice ${data.invoiceNumber}` : ""
+          }. Your SMV credit is now active below.`
+        );
+        await loadMembership();
+      } else if (data.message) {
+        setFeedback(data.message);
+      }
+    },
+    [loadMembership]
+  );
+
   useEffect(() => {
     void loadMembership();
   }, [loadMembership]);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const params = new URLSearchParams(window.location.search);
+    const orderId = params.get("order_id");
+    if (orderId && verifiedReturnOrderRef.current !== orderId) {
+      verifiedReturnOrderRef.current = orderId;
+      void verifyOrder(orderId);
+    }
+  }, [verifyOrder]);
 
   async function handleCheckout(tierId: MembershipTierId, sandboxDemo = false) {
     setCheckingOutTier(tierId);
@@ -58,11 +125,29 @@ export function MembershipTab() {
         await loadMembership();
         return;
       }
-      if (data.mode === "cashfree" && data.paymentSessionId) {
-        setFeedback(
-          `Cashfree ${cashfreeEnv} order ${data.orderId} created. Payment Session: ${data.paymentSessionId}`
-        );
+      if (data.mode === "cashfree" && data.paymentSessionId && data.orderId) {
+        await loadCashfreeSdk();
+        if (!window.Cashfree) {
+          setFeedback("Cashfree checkout script could not be initialized.");
+          return;
+        }
+        const cf = window.Cashfree({
+          mode: data.cashfreeEnv === "production" ? "production" : "sandbox",
+        });
+        const checkoutResult = await cf.checkout({
+          paymentSessionId: data.paymentSessionId,
+          redirectTarget: "_modal",
+        });
+        if (checkoutResult?.error) {
+          setFeedback(checkoutResult.error.message || "Payment was cancelled or could not be completed.");
+          return;
+        }
+        if (checkoutResult?.paymentDetails) {
+          await verifyOrder(data.orderId);
+        }
       }
+    } catch {
+      setFeedback("Unable to open Cashfree checkout right now. Please try again.");
     } finally {
       setCheckingOutTier(null);
     }
