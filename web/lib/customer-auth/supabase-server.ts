@@ -100,6 +100,9 @@ function mapPrefsRow(row: Record<string, unknown>): CustomerFamilyPreferences {
     dietaryNotes: String(row.dietary_notes ?? ""),
     mobilityAccessibilityNotes: String(row.mobility_accessibility_notes ?? ""),
     comfortTier: (row.comfort_tier as CustomerFamilyPreferences["comfortTier"]) || "Curated Comfort",
+    preferredStayCategory:
+      (row.preferred_stay_category as CustomerFamilyPreferences["preferredStayCategory"]) ||
+      "4-Star Premier",
     pacePreference: (row.pace_preference as CustomerFamilyPreferences["pacePreference"]) || "Balanced",
     consentPersonalization: Boolean(row.consent_personalization),
     updatedAt: String(row.updated_at ?? new Date().toISOString()),
@@ -199,6 +202,7 @@ export async function getCustomerWithPreferencesById(customerId: string): Promis
     dietaryNotes: "",
     mobilityAccessibilityNotes: "",
     comfortTier: "Curated Comfort",
+    preferredStayCategory: "4-Star Premier",
     pacePreference: "Balanced",
     consentPersonalization: false,
     updatedAt: account.updatedAt,

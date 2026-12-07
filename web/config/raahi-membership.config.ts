@@ -25,14 +25,14 @@ export const RAAHI_MEMBERSHIP_TIERS: Record<MembershipTierId, MembershipTierConf
     minTripValueInr: 0,
     creditValidityDays: 0,
     highlights: [
-      "Mood-first TripFit™ matching & Explainable Raahi Score",
+      "Mood-first destination matching & Explainable Raahi Score",
       "Two-bucket indicative budgets & feasibility advisories",
       "Wishlist & shareable Family Decision Board",
     ],
   },
   blueprint_pass: {
     id: "blueprint_pass",
-    name: "Raahi Blueprint & Deal Audit Pass",
+    name: "Raahi Trip Pass",
     priceInr: 999,
     billingLabel: "₹999 / trip",
     validityDays: 180,
@@ -41,7 +41,7 @@ export const RAAHI_MEMBERSHIP_TIERS: Record<MembershipTierId, MembershipTierConf
     minTripValueInr: 50000,
     creditValidityDays: 180,
     highlights: [
-      "1 Human Journey Designer Deal Audit within 24 hours",
+      "1 Human Journey Designer Compare Deals audit within 24 hours",
       "Full All-In Inclusion & Out-of-Pocket Buffer review",
       "100% ₹999 credit adjustable on custom booking ≥ ₹50,000 (180 days)",
     ],
@@ -57,7 +57,7 @@ export const RAAHI_MEMBERSHIP_TIERS: Record<MembershipTierId, MembershipTierConf
     minTripValueInr: 75000,
     creditValidityDays: 365,
     highlights: [
-      "Up to 3 Human Deal Audits per year",
+      "Up to 3 Human Compare Deals audits per year",
       "Unlimited Annual Vacation Planner & Seasonal Window Alerts",
       "₹2,500 milestone credit on custom holidays ≥ ₹75,000",
     ],

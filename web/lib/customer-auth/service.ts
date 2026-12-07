@@ -215,6 +215,7 @@ class InMemoryCustomerAuthStore {
       dietaryNotes: "",
       mobilityAccessibilityNotes: "",
       comfortTier: "Curated Comfort",
+      preferredStayCategory: "4-Star Premier",
       pacePreference: "Balanced",
       consentPersonalization: false,
       updatedAt: now,

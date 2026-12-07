@@ -3,12 +3,19 @@
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { useCustomerAuth } from "@/context/CustomerAuthContext";
+import { TRAVEL_MONTH_OPTIONS } from "@/config/raahi.config";
 import type { DealAuditRequestRecord } from "@/lib/raahi/milestone4-types";
 
-export function DealAuditTab() {
+export interface DealAuditTabProps {
+  dealAuditsRemaining?: number;
+  onSubmitted?: () => void;
+}
+
+export function DealAuditTab({ dealAuditsRemaining, onSubmitted }: DealAuditTabProps = {}) {
   const { customer } = useCustomerAuth();
 
   const [audits, setAudits] = useState<DealAuditRequestRecord[]>([]);
+  const [fetchedQuota, setFetchedQuota] = useState<number | null>(null);
   const [destinationName, setDestinationName] = useState("");
   const [quotedPriceText, setQuotedPriceText] = useState("");
   const [quoteUrl, setQuoteUrl] = useState("");
@@ -18,6 +25,9 @@ export function DealAuditTab() {
   const [submitting, setSubmitting] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
 
+  const effectiveQuota =
+    typeof dealAuditsRemaining === "number" ? dealAuditsRemaining : (fetchedQuota ?? 0);
+
   async function loadAudits() {
     if (!customer) return;
     const res = await fetch("/api/customer/deal-audits", { cache: "no-store" });
@@ -25,11 +35,19 @@ export function DealAuditTab() {
       const data = await res.json();
       setAudits(Array.isArray(data.audits) ? data.audits : []);
     }
+    if (typeof dealAuditsRemaining !== "number") {
+      const mRes = await fetch("/api/customer/membership", { cache: "no-store" });
+      if (mRes.ok) {
+        const mData = await mRes.json();
+        setFetchedQuota(Number(mData?.summary?.dealAuditsRemaining ?? 0));
+      }
+    }
   }
 
   useEffect(() => {
     loadAudits();
-  }, [customer]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [customer, dealAuditsRemaining]);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -54,10 +72,11 @@ export function DealAuditTab() {
         setQuotedPriceText("");
         setQuoteUrl("");
         setQuoteSummary("");
-        setFeedback("Deal Audit submitted! Our Journey Design Desk will review it within 24 hours.");
+        setFeedback("Quote submitted for Compare Deals! Our Journey Design Desk will review it within 24 hours.");
         await loadAudits();
+        onSubmitted?.();
       } else {
-        setFeedback(data.message || "Unable to submit Deal Audit.");
+        setFeedback(data.message || "Unable to submit Compare Deals request.");
       }
     } finally {
       setSubmitting(false);
@@ -68,10 +87,10 @@ export function DealAuditTab() {
     return (
       <div className="rounded-2xl border border-[#e4d2b5] bg-white p-8 text-center dark:border-white/10 dark:bg-[#161412]">
         <h2 className="font-[family-name:var(--font-editorial)] text-2xl font-bold">
-          External Deal Audit
+          Compare Deals (Raahi Trip Pass / Travel Club)
         </h2>
         <p className="mx-auto mt-2 max-w-md text-sm text-[#5B3712] dark:text-white/75">
-          Sign in to submit an external OTA or agent quote for a human Journey Designer audit within 24 hours.
+          Sign in to submit an external OTA or agent quote for a human Journey Designer comparison within 24 hours.
         </p>
         <Link
           href="/login"
@@ -84,17 +103,36 @@ export function DealAuditTab() {
   }
 
   return (
-    <div className="space-y-6">
+    <div id="compare-deals" className="space-y-6">
+      {effectiveQuota <= 0 ? (
+        <div className="rounded-2xl border border-[#e4d2b5] bg-[#FFF8EE] p-6 dark:border-white/10 dark:bg-[#1E1914] space-y-3">
+          <p className="text-xs font-bold uppercase tracking-[0.2em] text-[#F36523]">
+            Raahi Trip Pass &amp; Travel Club Benefit
+          </p>
+          <h2 className="font-[family-name:var(--font-editorial)] text-xl font-bold">
+            Compare Deals with a Human Journey Designer
+          </h2>
+          <p className="text-sm text-[#5B3712] dark:text-white/75">
+            Compare Deals is included with <strong>Raahi Trip Pass (₹999)</strong> and <strong>Raahi Travel Club (₹1,499/yr)</strong>. Upgrade above to submit MakeMyTrip, Agoda, or agent quotes for a 24-hour structural comparison.
+          </p>
+          <Link
+            href="/my-journeys?tab=membership"
+            className="inline-flex rounded-full bg-[#F36523] px-5 py-2 text-xs font-bold uppercase tracking-wider text-white hover:bg-[#B72027]"
+          >
+            Get Raahi Trip Pass / Travel Club
+          </Link>
+        </div>
+      ) : (
       <form
         onSubmit={handleSubmit}
         className="rounded-2xl border border-[#2A211C]/10 bg-white p-6 shadow-sm dark:border-white/10 dark:bg-[#161412] space-y-4"
       >
         <div>
           <p className="text-xs font-bold uppercase tracking-[0.2em] text-[#F36523]">
-            Human-in-the-Loop Quote Check
+            Compare Deals · {effectiveQuota} Remaining
           </p>
           <h2 className="mt-1 font-[family-name:var(--font-editorial)] text-xl font-bold">
-            Submit an External Quote for Deal Audit
+            Submit an External Quote to Compare Deals
           </h2>
           <p className="mt-1 rounded-xl border border-[#F5951C]/30 bg-[#F5951C]/10 px-3.5 py-2 text-xs text-[#5B3712] dark:text-amber-200">
             <strong>Tip:</strong> Please paste the relevant package or hotel URL (from MakeMyTrip, Agoda, Booking.com, or your quote email) along with the quoted price so our Journey Designer can check for missing transfers, hidden taxes, room-tier downgrades, and pacing risks.
@@ -125,12 +163,17 @@ export function DealAuditTab() {
           </div>
           <div>
             <label className="mb-1 block text-xs font-semibold">Travel Month</label>
-            <input
-              type="text"
+            <select
               value={travelMonth}
               onChange={(e) => setTravelMonth(e.target.value)}
-              className="w-full rounded-lg border border-[#2A211C]/20 bg-white px-3.5 py-2 text-sm dark:border-white/15 dark:bg-white/5"
-            />
+              className="w-full rounded-lg border border-[#2A211C]/20 bg-white px-3.5 py-2 text-sm dark:border-white/15 dark:bg-[#0E0D0C]"
+            >
+              {TRAVEL_MONTH_OPTIONS.map((m) => (
+                <option key={m} value={m}>
+                  {m}
+                </option>
+              ))}
+            </select>
           </div>
           <div>
             <label className="mb-1 block text-xs font-semibold">Nights</label>
@@ -174,18 +217,19 @@ export function DealAuditTab() {
           disabled={submitting}
           className="rounded-full bg-[#F36523] px-6 py-2.5 text-xs font-bold uppercase tracking-wider text-white hover:bg-[#B72027] disabled:opacity-50"
         >
-          {submitting ? "Submitting..." : "Submit for 24h Deal Audit"}
+          {submitting ? "Submitting..." : "Submit for 24h Compare Deals"}
         </button>
       </form>
+      )}
 
-      {/* Submitted Audits & Scorecards */}
+      {/* Submitted Compare Deals & Scorecards */}
       <div className="space-y-4">
         <h3 className="font-[family-name:var(--font-editorial)] text-xl font-bold">
-          Your Deal Audit Scorecards ({audits.length})
+          Your Compare Deals Scorecards ({audits.length})
         </h3>
         {audits.length === 0 ? (
           <p className="text-sm text-[#2A211C]/70 dark:text-white/70">
-            No Deal Audits submitted yet.
+            No Compare Deals submissions yet.
           </p>
         ) : (
           audits.map((a) => {

@@ -7,6 +7,7 @@ import {
   type MembershipTierId,
 } from "@/config/raahi-membership.config";
 import type { EffectiveMembershipSummary } from "@/lib/raahi/membership-service";
+import { DealAuditTab } from "@/components/raahi/DealAuditTab";
 
 declare global {
   interface Window {
@@ -199,7 +200,7 @@ export function MembershipTab() {
           <div className="flex flex-wrap gap-3">
             <div className="rounded-2xl border border-[#e4d2b5] bg-[#FFF8EE] px-4 py-2.5 text-center dark:border-white/10 dark:bg-white/5">
               <p className="text-[10px] font-bold uppercase tracking-wider text-[#ad762d] dark:text-[#F5951C]">
-                Deal Audits Left
+                Compare Deals Left
               </p>
               <p className="text-xl font-bold text-[#2A211C] dark:text-white">
                 {summary?.dealAuditsRemaining ?? 0}
@@ -334,6 +335,12 @@ export function MembershipTab() {
           </div>
         )}
       </div>
+
+      {/* Nested Compare Deals Section (R161-03) */}
+      <DealAuditTab
+        dealAuditsRemaining={summary?.dealAuditsRemaining ?? 0}
+        onSubmitted={() => void loadMembership()}
+      />
     </div>
   );
 }
