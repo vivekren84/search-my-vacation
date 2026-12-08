@@ -4,8 +4,8 @@ import Container from "@/components/layout/Container";
 import { DealAuditTab } from "@/components/raahi/DealAuditTab";
 
 export const metadata = {
-  title: "Deal Audit",
-  description: "Submit an external travel quote for a 24-hour Journey Designer audit.",
+  title: "Compare Deals",
+  description: "Submit an external travel quote for a 24-hour Journey Designer comparison.",
 };
 
 export default function DealAuditPage() {

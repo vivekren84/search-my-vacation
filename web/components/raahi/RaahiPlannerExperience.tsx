@@ -8,10 +8,17 @@ import {
   PLANNER_TAGLINE,
   RAAHI_DEPARTURE_CITIES,
   RAAHI_GUEST_FREE_RUN_LIMIT,
-  RAAHI_MONTHS,
   RAAHI_MOODS,
+  STAY_CATEGORY_OPTIONS,
+  TRAVEL_MONTH_OPTIONS,
   type RaahiMoodId,
 } from "@/config/raahi.config";
+import {
+  MEMBERSHIP_TIER_RANK,
+  RAAHI_MEMBERSHIP_TIERS,
+  type MembershipTierId,
+} from "@/config/raahi-membership.config";
+import type { EffectiveMembershipSummary } from "@/lib/raahi/membership-service";
 import { journeyCanonicalImage } from "@/config/destination-images.config";
 import { useCustomerAuth } from "@/context/CustomerAuthContext";
 import { WishlistHeartButton } from "@/components/discovery/WishlistHeartButton";
@@ -27,7 +34,8 @@ export interface RaahiPlannerExperienceProps {
 
 export function RaahiPlannerExperience({ isModal = false, onClose }: RaahiPlannerExperienceProps = {}) {
   const router = useRouter();
-  const { customer } = useCustomerAuth();
+  const { customer, preferences } = useCustomerAuth();
+  const [activeView, setActiveView] = useState<"overview" | "planner">("overview");
 
   const handleClose = () => {
     if (onClose) {
@@ -40,8 +48,31 @@ export function RaahiPlannerExperience({ isModal = false, onClose }: RaahiPlanne
   const [selectedMoods, setSelectedMoods] = useState<RaahiMoodId[]>(["relax", "memory-makers"]);
   const [departureCity, setDepartureCity] = useState<string>("Chennai");
   const [travelMonth, setTravelMonth] = useState<string>("December");
+  const [stayCategory, setStayCategory] = useState<string>("4-Star Premier");
   const [nights, setNights] = useState<number>(5);
   const [scopeFilter, setScopeFilter] = useState<"All" | "Domestic" | "International">("All");
+  const [membershipSummary, setMembershipSummary] = useState<EffectiveMembershipSummary | null>(null);
+
+  useEffect(() => {
+    if (preferences?.preferredStayCategory) {
+      setStayCategory(preferences.preferredStayCategory);
+    }
+  }, [preferences?.preferredStayCategory]);
+
+  useEffect(() => {
+    if (!customer) {
+      setMembershipSummary(null);
+      return;
+    }
+    fetch("/api/customer/membership", { cache: "no-store" })
+      .then((res) => res.json())
+      .then((data) => {
+        if (data.ok && data.summary) {
+          setMembershipSummary(data.summary);
+        }
+      })
+      .catch(() => {});
+  }, [customer]);
 
   // Guest party mix steppers
   const [guestAdults, setGuestAdults] = useState(2);
@@ -159,7 +190,7 @@ export function RaahiPlannerExperience({ isModal = false, onClose }: RaahiPlanne
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        title: `${travelMonth} ${nights}N TripFit™ Plan`,
+        title: `${travelMonth} ${nights}N ${PLANNER_BRAND_NAME} Explorer Plan (${stayCategory})`,
         moods: selectedMoods,
         departureCity,
         travelMonth,
@@ -203,6 +234,134 @@ export function RaahiPlannerExperience({ isModal = false, onClose }: RaahiPlanne
       </section>
 
       <Container variant="wide" className="px-4 py-10 space-y-10">
+        {activeView === "overview" ? (
+          <section className="space-y-6">
+            <div className="text-center max-w-2xl mx-auto">
+              <p className="text-xs font-bold uppercase tracking-[0.2em] text-[#F36523]">
+                Choose How You Want to Plan
+              </p>
+              <h2 className="mt-2 font-[family-name:var(--font-editorial)] text-3xl font-bold">
+                Compare {PLANNER_BRAND_NAME} Plans
+              </h2>
+              <p className="mt-2 text-sm text-[#5B3712] dark:text-white/75">
+                Start free with {PLANNER_BRAND_NAME} Explorer, or unlock Compare Deals &amp; adjustable SMV booking credits with Trip Pass and Travel Club.
+              </p>
+            </div>
+
+            {customer && membershipSummary && (
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#e4d2b5] bg-[#FFF8EE] px-5 py-3 text-xs dark:border-white/10 dark:bg-[#1E1914]">
+                <span>
+                  Active Plan: <strong>{membershipSummary.activeTier.name}</strong>
+                </span>
+                <div className="flex flex-wrap items-center gap-4">
+                  <span>
+                    Compare Deals Left: <strong>{membershipSummary.dealAuditsRemaining}</strong>
+                  </span>
+                  <span>
+                    Available SMV Credit:{" "}
+                    <strong className="text-emerald-700 dark:text-emerald-400">
+                      ₹{membershipSummary.availableCreditsInr.toLocaleString("en-IN")}
+                    </strong>
+                  </span>
+                </div>
+              </div>
+            )}
+
+            <div className="grid gap-6 md:grid-cols-3">
+              {[
+                RAAHI_MEMBERSHIP_TIERS.explorer_free,
+                RAAHI_MEMBERSHIP_TIERS.blueprint_pass,
+                RAAHI_MEMBERSHIP_TIERS.travel_club,
+              ].map((tier) => {
+                const activeTierId: MembershipTierId =
+                  membershipSummary?.activeTier.id || "explorer_free";
+                const isCurrent = Boolean(customer && activeTierId === tier.id);
+                const canUpgradeTo =
+                  MEMBERSHIP_TIER_RANK[tier.id] > MEMBERSHIP_TIER_RANK[activeTierId];
+
+                return (
+                <div
+                  key={tier.id}
+                  className={`flex flex-col rounded-3xl border p-6 shadow-sm ${
+                    tier.id === "travel_club"
+                      ? "border-[#F36523] bg-[#FFF8EE] dark:border-[#F5951C]/60 dark:bg-[#1E1914]"
+                      : "border-[#e4d2b5] bg-white dark:border-white/10 dark:bg-[#161412]"
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <h3 className="font-[family-name:var(--font-editorial)] text-xl font-bold">
+                      {tier.name}
+                    </h3>
+                    {isCurrent && (
+                      <span className="rounded-full bg-emerald-500/15 px-2.5 py-0.5 text-[10px] font-bold uppercase text-emerald-700 dark:text-emerald-300">
+                        Current
+                      </span>
+                    )}
+                  </div>
+                  <p className="mt-2 text-2xl font-bold text-[#F36523]">{tier.billingLabel}</p>
+                  <ul className="mt-4 flex-1 space-y-2 text-xs text-[#5B3712] dark:text-white/75">
+                    {tier.highlights.map((h) => (
+                      <li key={h}>• {h}</li>
+                    ))}
+                  </ul>
+                  <div className="mt-6 flex flex-col gap-2">
+                    {tier.id === "explorer_free" ? (
+                      <button
+                        type="button"
+                        onClick={() => setActiveView("planner")}
+                        className="w-full rounded-full bg-[#F36523] py-2.5 text-xs font-bold uppercase tracking-wider text-white hover:bg-[#B72027]"
+                      >
+                        Start Planning with Raahi Explorer
+                      </button>
+                    ) : (
+                      <>
+                        {canUpgradeTo && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              onClose?.();
+                              router.push(customer ? "/my-journeys?tab=membership" : "/login");
+                            }}
+                            className="w-full rounded-full bg-[#F36523] py-2.5 text-xs font-bold uppercase tracking-wider text-white hover:bg-[#B72027]"
+                          >
+                            {tier.id === "blueprint_pass" ? "Explore Trip Pass" : "Join Travel Club"}
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => {
+                            onClose?.();
+                            router.push(
+                              customer ? "/my-journeys?tab=membership#compare-deals" : "/deal-audit"
+                            );
+                          }}
+                          className="w-full rounded-full border border-[#280336] py-2 text-xs font-bold uppercase tracking-wider text-[#280336] hover:bg-[#280336] hover:text-white dark:border-[#F5951C] dark:text-[#F5951C]"
+                        >
+                          Compare Deals
+                        </button>
+                      </>
+                    )}
+                  </div>
+                </div>
+                );
+              })}
+            </div>
+          </section>
+        ) : (
+          <>
+            <div className="flex items-center justify-between">
+              <button
+                type="button"
+                onClick={() => setActiveView("overview")}
+                className="text-xs font-bold uppercase tracking-wider text-[#F36523] hover:underline"
+              >
+                ← Back to Raahi Plans
+              </button>
+              <span className="text-xs text-[#5B3712] dark:text-white/70">
+                Preferred Stay: <strong>{stayCategory}</strong>
+              </span>
+            </div>
+
         {/* Intake Form */}
         <form
           onSubmit={handleRunTripFit}
@@ -214,7 +373,7 @@ export function RaahiPlannerExperience({ isModal = false, onClose }: RaahiPlanne
                 1. Choose Your Mood &amp; Travel Window
               </h2>
               <p className="text-xs text-[#5B3712] dark:text-white/70">
-                Select 1 or 2 feelings to guide your TripFit™ match.
+                Select 1 or 2 feelings to guide your {PLANNER_BRAND_NAME} Explorer match.
               </p>
             </div>
             {!customer && guestRunsRemaining !== null && (
@@ -271,9 +430,23 @@ export function RaahiPlannerExperience({ isModal = false, onClose }: RaahiPlanne
                 onChange={(e) => setTravelMonth(e.target.value)}
                 className="w-full rounded-xl border border-[#e4d2b5] bg-white px-3.5 py-2.5 text-sm dark:border-white/15 dark:bg-[#0E0D0C]"
               >
-                {RAAHI_MONTHS.map((m) => (
+                {TRAVEL_MONTH_OPTIONS.map((m) => (
                   <option key={m} value={m}>
                     {m}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-semibold">Preferred Stay Category</label>
+              <select
+                value={stayCategory}
+                onChange={(e) => setStayCategory(e.target.value)}
+                className="w-full rounded-xl border border-[#e4d2b5] bg-white px-3.5 py-2.5 text-sm dark:border-white/15 dark:bg-[#0E0D0C]"
+              >
+                {STAY_CATEGORY_OPTIONS.map((opt) => (
+                  <option key={opt} value={opt}>
+                    {opt}
                   </option>
                 ))}
               </select>
@@ -397,7 +570,7 @@ export function RaahiPlannerExperience({ isModal = false, onClose }: RaahiPlanne
               disabled={isLoading}
               className="rounded-full bg-[#F36523] px-7 py-3 text-xs font-bold uppercase tracking-widest text-white transition hover:bg-[#B72027] disabled:opacity-50"
             >
-              {isLoading ? "Finding Your Best Fit..." : `Run ${PLANNER_BRAND_NAME} TripFit™`}
+              {isLoading ? "Finding Your Best Fit..." : `Explore with ${PLANNER_BRAND_NAME}`}
             </button>
             {results.length > 0 && (
               <button
@@ -548,7 +721,7 @@ export function RaahiPlannerExperience({ isModal = false, onClose }: RaahiPlanne
                       {/* Journey Designer + Raahi Hand-Off */}
                       <div className="mt-auto pt-3 border-t border-[#e4d2b5]/60 dark:border-white/10 flex flex-col gap-2">
                         <Link
-                          href={`/journey-passport?destination=${encodeURIComponent(item.name)}&moods=${encodeURIComponent(selectedMoods.join(","))}&month=${encodeURIComponent(travelMonth)}&nights=${nights}&source=raahi`}
+                          href={`/journey-passport?destination=${encodeURIComponent(item.name)}&moods=${encodeURIComponent(selectedMoods.join(","))}&month=${encodeURIComponent(travelMonth)}&nights=${nights}&stay=${encodeURIComponent(stayCategory)}&source=raahi`}
                           onClick={() => onClose?.()}
                           className="w-full rounded-full bg-[#F36523] py-2.5 text-center text-xs font-bold uppercase tracking-wider text-white hover:bg-[#B72027]"
                         >
@@ -575,7 +748,7 @@ export function RaahiPlannerExperience({ isModal = false, onClose }: RaahiPlanne
             <div className="rounded-2xl border border-[#e4d2b5]/70 p-4 dark:border-white/10">
               <p className="font-serif text-base font-bold">&ldquo;I don&apos;t know where to go.&rdquo;</p>
               <p className="mt-1 text-xs text-[#5B3712] dark:text-white/70">
-                Start with mood, timing, and who is travelling—TripFit™ ranks the right possibilities.
+                Start with mood, timing, and who is travelling—{PLANNER_BRAND_NAME} Explorer ranks the right possibilities.
               </p>
             </div>
             <div className="rounded-2xl border border-[#e4d2b5]/70 p-4 dark:border-white/10">
@@ -592,6 +765,8 @@ export function RaahiPlannerExperience({ isModal = false, onClose }: RaahiPlanne
             </div>
           </div>
         </section>
+          </>
+        )}
       </Container>
     </div>
   );

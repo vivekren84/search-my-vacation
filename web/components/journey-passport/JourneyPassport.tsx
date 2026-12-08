@@ -77,6 +77,7 @@ function mapRaahiMoodsToTravelStyles(moodsRaw: string | null): string[] {
 
 function mapRaahiMonthToTiming(monthName: string | null): string | null {
   if (!monthName) return null;
+  if (monthName.toLowerCase().includes("flexible")) return "I’m Flexible";
   const idx = RAAHI_MONTHS.findIndex((m) => m.toLowerCase() === monthName.trim().toLowerCase());
   if (idx < 0) return null;
   const nowIdx = new Date().getMonth();
@@ -90,7 +91,7 @@ export default function JourneyPassport() {
   const params = useSearchParams();
   const router = useRouter();
   const { savePassport } = useJourneySession();
-  const { customer } = useCustomerAuth();
+  const { customer, preferences } = useCustomerAuth();
   const experienceParam = params.get("experience");
   const moodParam = params.get("mood") ?? params.get("feeling");
   const inspirationParam = params.get("inspiration");
@@ -98,6 +99,7 @@ export default function JourneyPassport() {
   const sourceParam = params.get("source");
   const raahiMoodsParam = params.get("moods");
   const raahiMonthParam = params.get("month");
+  const raahiStayParam = params.get("stay");
 
   const entryContext = useMemo<JourneyPassportEntryContext>(() => {
     if (isJourneyEntryExperience(experienceParam)) return { experience: experienceParam, source: "experience" };
@@ -201,7 +203,10 @@ export default function JourneyPassport() {
         },
       ];
       if (!passport.state.getawayDescription.trim()) {
-        updates.getawayDescription = destinationParam;
+        const stayLabel = raahiStayParam || preferences?.preferredStayCategory;
+        updates.getawayDescription = stayLabel
+          ? `${destinationParam} · Preferred Stay: ${stayLabel}`
+          : destinationParam;
       }
     }
     if (Object.keys(updates).length > 0) {

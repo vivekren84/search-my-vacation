@@ -15,27 +15,28 @@ import type {
   FamilyMemberRecord,
 } from "@/lib/customer-journeys/types";
 import { getDefaultSelectedMemberIds } from "@/lib/customer-journeys/service";
+import { STAY_CATEGORY_OPTIONS } from "@/config/raahi.config";
 import { AnnualPlannerTab } from "@/components/raahi/AnnualPlannerTab";
-import { DealAuditTab } from "@/components/raahi/DealAuditTab";
 import { MembershipTab } from "@/components/raahi/MembershipTab";
 
-type WorkspaceTab = "profile" | "journeys" | "board" | "planner" | "audit" | "membership";
+type WorkspaceTab = "profile" | "journeys" | "board" | "planner" | "membership";
 
 export default function MyJourneysPage() {
   const router = useRouter();
-  const { customer, preferences, wishlist, toggleWishlist, isLoading, refreshSession, signOut, openRaahiModal } =
+  const { customer, preferences, wishlist, toggleWishlist, isLoading, refreshSession, signOut } =
     useCustomerAuth();
   const [activeTab, setActiveTab] = useState<WorkspaceTab>("profile");
 
   useEffect(() => {
     if (typeof window === "undefined") return;
     const tabParam = new URLSearchParams(window.location.search).get("tab");
-    if (
+    if (tabParam === "audit") {
+      setActiveTab("membership");
+    } else if (
       tabParam === "profile" ||
       tabParam === "journeys" ||
       tabParam === "board" ||
       tabParam === "planner" ||
-      tabParam === "audit" ||
       tabParam === "membership"
     ) {
       setActiveTab(tabParam);
@@ -52,6 +53,7 @@ export default function MyJourneysPage() {
     dietaryNotes: "",
     mobilityAccessibilityNotes: "",
     comfortTier: "Curated Comfort",
+    preferredStayCategory: "4-Star Premier",
     pacePreference: "Balanced",
     consentPersonalization: false,
   });
@@ -98,6 +100,7 @@ export default function MyJourneysPage() {
         dietaryNotes: preferences.dietaryNotes,
         mobilityAccessibilityNotes: preferences.mobilityAccessibilityNotes,
         comfortTier: preferences.comfortTier,
+        preferredStayCategory: preferences.preferredStayCategory || "4-Star Premier",
         pacePreference: preferences.pacePreference,
         consentPersonalization: preferences.consentPersonalization,
       });
@@ -242,12 +245,11 @@ export default function MyJourneysPage() {
   }
 
   const tabs: Array<{ id: WorkspaceTab; label: string; badge?: string }> = [
-    { id: "profile", label: "Family Profile" },
+    { id: "profile", label: "Customer Preferences" },
     { id: "journeys", label: `My Journeys & Synopses (${wishlist.length + enquiries.length + raahiPlans.length})` },
     { id: "board", label: `Family Decision Board (${boards.length})` },
     { id: "planner", label: "Annual Planner" },
-    { id: "audit", label: "Deal Audit" },
-    { id: "membership", label: "Travel Club & Credits" },
+    { id: "membership", label: "Raahi Trip Pass & Compare Deals" },
   ];
 
   return (
@@ -273,13 +275,6 @@ export default function MyJourneysPage() {
                     {customer.email} • {customer.mobileE164 || "Mobile pending verification"}
                   </p>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => openRaahiModal()}
-                  className="self-start rounded-full bg-[#F5951C] px-5 py-2 text-xs font-bold uppercase tracking-wider text-[#0E0D0C] hover:bg-[#F36523] hover:text-white transition"
-                >
-                  Open Raahi TripFit™ →
-                </button>
               </div>
 
               {/* Workspace Tabs */}
@@ -363,6 +358,25 @@ export default function MyJourneysPage() {
                             <option value="Active">Active</option>
                           </select>
                         </div>
+                      </div>
+                      <div>
+                        <label className="mb-1 block text-xs font-semibold">Preferred Stay Category</label>
+                        <select
+                          value={prefs.preferredStayCategory}
+                          onChange={(e) =>
+                            setPrefs({
+                              ...prefs,
+                              preferredStayCategory: e.target.value as CustomerFamilyPreferences["preferredStayCategory"],
+                            })
+                          }
+                          className="w-full rounded-lg border border-[#2A211C]/20 bg-white px-3 py-2 text-sm dark:border-white/15 dark:bg-[#161412]"
+                        >
+                          {STAY_CATEGORY_OPTIONS.map((opt) => (
+                            <option key={opt} value={opt}>
+                              {opt}
+                            </option>
+                          ))}
+                        </select>
                       </div>
                     </div>
 
@@ -586,7 +600,7 @@ export default function MyJourneysPage() {
                     <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between mb-4">
                       <div>
                         <h2 className="font-[family-name:var(--font-editorial)] text-xl font-bold">
-                          Saved Raahi TripFit™ Plans ({raahiPlans.length})
+                          Saved Raahi Plans ({raahiPlans.length})
                         </h2>
                         <p className="text-xs text-[#2A211C]/70 dark:text-white/70">
                           Mood-first destination matches saved from Raahi.
@@ -596,12 +610,12 @@ export default function MyJourneysPage() {
                         href="/plan"
                         className="rounded-full bg-[#F5951C] px-4 py-2 text-xs font-bold uppercase tracking-wider text-[#0E0D0C]"
                       >
-                        Run Raahi TripFit™ →
+                        Explore with Raahi →
                       </Link>
                     </div>
                     {raahiPlans.length === 0 ? (
                       <p className="text-sm text-[#2A211C]/70 dark:text-white/70">
-                        No saved Raahi plans yet. Try Raahi TripFit™ to discover destinations matched to your mood and family pace.
+                        No saved Raahi plans yet. Use Raahi from the top menu to discover destinations matched to your mood and family pace.
                       </p>
                     ) : (
                       <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
@@ -839,7 +853,6 @@ export default function MyJourneysPage() {
               )}
 
               {activeTab === "planner" && <AnnualPlannerTab familyMembers={familyMembers} />}
-              {activeTab === "audit" && <DealAuditTab />}
               {activeTab === "membership" && <MembershipTab />}
             </div>
           )}

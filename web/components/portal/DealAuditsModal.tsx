@@ -37,12 +37,15 @@ export function DealAuditsModal({
   const [audits, setAudits] = useState<StaffDealAuditItem[]>([]);
   const [activeId, setActiveId] = useState<string | null>(null);
   const [verdict, setVerdict] = useState<DealAuditScorecard["verdict"]>("Check Gaps Before Paying");
+  const [dealScore, setDealScore] = useState<number>(64);
+  const [smvBenchmarkLabel, setSmvBenchmarkLabel] = useState("");
   const [missingTransfers, setMissingTransfers] = useState("");
   const [hiddenTaxesRisk, setHiddenTaxesRisk] = useState("");
   const [roomTierRisk, setRoomTierRisk] = useState("");
   const [pacingRisk, setPacingRisk] = useState("");
   const [designerSummary, setDesignerSummary] = useState("");
   const [saving, setSaving] = useState(false);
+  const [validationError, setValidationError] = useState<string | null>(null);
 
   async function loadAudits() {
     const res = await fetch("/api/portal/crm/deal-audits", { cache: "no-store" });
@@ -60,8 +63,19 @@ export function DealAuditsModal({
 
   function openEditor(item: StaffDealAuditItem) {
     setActiveId(item.id);
+    setValidationError(null);
     if (item.scorecard) {
       setVerdict(item.scorecard.verdict);
+      setDealScore(
+        typeof item.scorecard.dealScore === "number"
+          ? item.scorecard.dealScore
+          : item.scorecard.verdict === "Looks Solid"
+            ? 85
+            : item.scorecard.verdict === "Check Gaps Before Paying"
+              ? 64
+              : 42
+      );
+      setSmvBenchmarkLabel(item.scorecard.smvBenchmarkLabel || "");
       setMissingTransfers(item.scorecard.missingTransfers);
       setHiddenTaxesRisk(item.scorecard.hiddenTaxesRisk);
       setRoomTierRisk(item.scorecard.roomTierRisk);
@@ -69,10 +83,12 @@ export function DealAuditsModal({
       setDesignerSummary(item.scorecard.designerSummary);
     } else {
       setVerdict("Check Gaps Before Paying");
-      setMissingTransfers("Check if private airport/inter-city transfers are included.");
-      setHiddenTaxesRisk("Verify GST, 5% TCS (if international), and local resort/green taxes.");
-      setRoomTierRisk("Confirm exact room category and meal plan (CP vs MAP).");
-      setPacingRisk("Verify transfer drive hours vs. stay nights.");
+      setDealScore(64);
+      setSmvBenchmarkLabel("");
+      setMissingTransfers("");
+      setHiddenTaxesRisk("");
+      setRoomTierRisk("");
+      setPacingRisk("");
       setDesignerSummary("");
     }
   }
@@ -80,6 +96,11 @@ export function DealAuditsModal({
   async function handlePublish(e: React.FormEvent) {
     e.preventDefault();
     if (!activeId) return;
+    if (!designerSummary.trim()) {
+      setValidationError("Please enter your Journey Designer Summary before publishing.");
+      return;
+    }
+    setValidationError(null);
     setSaving(true);
     try {
       const res = await fetch("/api/portal/crm/deal-audits", {
@@ -90,6 +111,8 @@ export function DealAuditsModal({
           status: "completed",
           scorecard: {
             verdict,
+            dealScore,
+            smvBenchmarkLabel,
             missingTransfers,
             hiddenTaxesRisk,
             roomTierRisk,
@@ -116,7 +139,7 @@ export function DealAuditsModal({
       <div className="max-h-[90vh] w-full max-w-4xl overflow-y-auto rounded-2xl border border-[#E2E8F0] dark:border-white/15 bg-white dark:bg-[#121215] p-6 text-[#0F172A] dark:text-white shadow-2xl space-y-5">
         <div className="flex items-center justify-between border-b border-[#E2E8F0] dark:border-white/10 pb-3">
           <div>
-            <h2 className="text-lg font-bold">External Deal Audits (Raahi RAAHI-04)</h2>
+            <h2 className="text-lg font-bold">Compare Deals (Raahi RAAHI-04)</h2>
             <p className="text-xs text-[#475569] dark:text-zinc-400">
               Review customer-submitted OTA quotes and publish structured Journey Designer Scorecards.
             </p>
@@ -132,7 +155,7 @@ export function DealAuditsModal({
 
         {audits.length === 0 ? (
           <p className="py-8 text-center text-sm text-[#475569] dark:text-zinc-400">
-            No Deal Audit requests submitted yet.
+            No Compare Deals requests submitted yet.
           </p>
         ) : (
           <div className="space-y-4">
@@ -166,12 +189,12 @@ export function DealAuditsModal({
                       onClick={() => openEditor(a)}
                       className="rounded-lg bg-[#F5951C] px-3 py-1.5 text-xs font-bold text-[#0E0D0C]"
                     >
-                      {a.status === "completed" ? "Edit Scorecard" : "Audit & Publish"}
+                      {a.status === "completed" ? "Edit Scorecard" : "Compare & Publish"}
                     </button>
                   </div>
                 </div>
 
-                {a.quote_url && (
+                {activeId !== a.id && a.quote_url && (
                   <p className="text-xs">
                     <strong>Quote URL:</strong>{" "}
                     <a
@@ -184,7 +207,7 @@ export function DealAuditsModal({
                     </a>
                   </p>
                 )}
-                {a.quote_summary && (
+                {activeId !== a.id && a.quote_summary && (
                   <p className="text-xs text-[#475569] dark:text-zinc-300">
                     <strong>Summary:</strong> {a.quote_summary}
                   </p>
@@ -192,17 +215,79 @@ export function DealAuditsModal({
 
                 {activeId === a.id && (
                   <form onSubmit={handlePublish} className="mt-3 pt-3 border-t border-[#E2E8F0] dark:border-white/10 space-y-3">
-                    <div>
-                      <label className="block text-xs font-semibold mb-1">Verdict</label>
-                      <select
-                        value={verdict}
-                        onChange={(e) => setVerdict(e.target.value as DealAuditScorecard["verdict"])}
-                        className="w-full rounded-lg border border-[#E2E8F0] dark:border-white/15 bg-white dark:bg-[#121215] px-3 py-2 text-xs"
-                      >
-                        <option value="Looks Solid">Looks Solid</option>
-                        <option value="Check Gaps Before Paying">Check Gaps Before Paying</option>
-                        <option value="High Hidden-Cost / Pacing Risk">High Hidden-Cost / Pacing Risk</option>
-                      </select>
+                    {/* R161-05: Read-only Client-Submitted Quote Reference separated from editable summary */}
+                    <div className="rounded-xl border border-[#E2E8F0] dark:border-white/10 bg-white dark:bg-[#121215] p-3 text-xs space-y-1">
+                      <p className="font-bold uppercase tracking-wider text-[10px] text-[#475569] dark:text-zinc-400">
+                        Client-Submitted Quote Reference (Read-Only)
+                      </p>
+                      <p>
+                        <strong>Destination &amp; Window:</strong> {a.destination_name} • {a.travel_month} • {a.nights}N
+                        {a.quoted_price_text ? ` • ${a.quoted_price_text}` : ""}
+                      </p>
+                      {a.quote_url ? (
+                        <p>
+                          <strong>Quote URL:</strong>{" "}
+                          <a
+                            href={a.quote_url}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="text-[#F5951C] underline break-all"
+                          >
+                            {a.quote_url}
+                          </a>
+                        </p>
+                      ) : null}
+                      {a.quote_summary ? (
+                        <p className="text-[#475569] dark:text-zinc-300">
+                          <strong>Client Notes:</strong> {a.quote_summary}
+                        </p>
+                      ) : null}
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                      <div>
+                        <label className="block text-xs font-semibold mb-1">Verdict</label>
+                        <select
+                          value={verdict}
+                          onChange={(e) => {
+                            const nextVerdict = e.target.value as DealAuditScorecard["verdict"];
+                            setVerdict(nextVerdict);
+                            setDealScore(
+                              nextVerdict === "Looks Solid"
+                                ? 85
+                                : nextVerdict === "Check Gaps Before Paying"
+                                  ? 64
+                                  : 42
+                            );
+                          }}
+                          className="w-full rounded-lg border border-[#E2E8F0] dark:border-white/15 bg-white dark:bg-[#121215] px-3 py-2 text-xs"
+                        >
+                          <option value="Looks Solid">Looks Solid</option>
+                          <option value="Check Gaps Before Paying">Check Gaps Before Paying</option>
+                          <option value="High Hidden-Cost / Pacing Risk">High Hidden-Cost / Pacing Risk</option>
+                        </select>
+                      </div>
+                      <div>
+                        <label className="block text-xs font-semibold mb-1">Indicative Deal Score (0–100)</label>
+                        <input
+                          type="number"
+                          min={0}
+                          max={100}
+                          required
+                          value={dealScore}
+                          onChange={(e) => setDealScore(Math.max(0, Math.min(100, Number(e.target.value))))}
+                          className="w-full rounded-lg border border-[#E2E8F0] dark:border-white/15 bg-white dark:bg-[#121215] px-3 py-2 text-xs"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-semibold mb-1">SMV Land Benchmark (Optional)</label>
+                        <input
+                          type="text"
+                          value={smvBenchmarkLabel}
+                          onChange={(e) => setSmvBenchmarkLabel(e.target.value)}
+                          placeholder="e.g. ₹62,000 – ₹74,000 (All-In Land)"
+                          className="w-full rounded-lg border border-[#E2E8F0] dark:border-white/15 bg-white dark:bg-[#121215] px-3 py-2 text-xs"
+                        />
+                      </div>
                     </div>
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                       <div>
@@ -212,6 +297,7 @@ export function DealAuditsModal({
                           required
                           value={missingTransfers}
                           onChange={(e) => setMissingTransfers(e.target.value)}
+                          placeholder="Check if private airport/inter-city transfers are included."
                           className="w-full rounded-lg border border-[#E2E8F0] dark:border-white/15 bg-white dark:bg-[#121215] px-3 py-2 text-xs"
                         />
                       </div>
@@ -222,6 +308,7 @@ export function DealAuditsModal({
                           required
                           value={hiddenTaxesRisk}
                           onChange={(e) => setHiddenTaxesRisk(e.target.value)}
+                          placeholder="Verify GST, 5% TCS (if international), and local resort/green taxes."
                           className="w-full rounded-lg border border-[#E2E8F0] dark:border-white/15 bg-white dark:bg-[#121215] px-3 py-2 text-xs"
                         />
                       </div>
@@ -232,6 +319,7 @@ export function DealAuditsModal({
                           required
                           value={roomTierRisk}
                           onChange={(e) => setRoomTierRisk(e.target.value)}
+                          placeholder="Confirm exact room category and meal plan (CP vs MAP)."
                           className="w-full rounded-lg border border-[#E2E8F0] dark:border-white/15 bg-white dark:bg-[#121215] px-3 py-2 text-xs"
                         />
                       </div>
@@ -242,6 +330,7 @@ export function DealAuditsModal({
                           required
                           value={pacingRisk}
                           onChange={(e) => setPacingRisk(e.target.value)}
+                          placeholder="Verify transfer drive hours vs. stay nights."
                           className="w-full rounded-lg border border-[#E2E8F0] dark:border-white/15 bg-white dark:bg-[#121215] px-3 py-2 text-xs"
                         />
                       </div>
@@ -253,10 +342,13 @@ export function DealAuditsModal({
                         required
                         value={designerSummary}
                         onChange={(e) => setDesignerSummary(e.target.value)}
-                        placeholder="Clear, honest recommendation for the traveller (zero vendor margins)..."
+                        placeholder="Write your clear, honest recommendation for the traveller (zero vendor margins)..."
                         className="w-full rounded-lg border border-[#E2E8F0] dark:border-white/15 bg-white dark:bg-[#121215] px-3 py-2 text-xs"
                       />
                     </div>
+                    {validationError && (
+                      <p className="text-xs font-semibold text-rose-500">{validationError}</p>
+                    )}
                     <div className="flex gap-2">
                       <button
                         type="submit"

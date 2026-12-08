@@ -20,6 +20,13 @@ export interface CustomerAccountRecord {
   updatedAt: string;
 }
 
+export type StayCategoryOption =
+  | "Budget / Value Stays"
+  | "3-Star Comfort"
+  | "4-Star Premier"
+  | "5-Star Signature"
+  | "Boutique / Heritage Retreats";
+
 export interface CustomerFamilyPreferences {
   customerId: string;
   defaultPartyType: "Family" | "Couple" | "Solo" | "Friends" | "Multi-Gen";
@@ -29,6 +36,7 @@ export interface CustomerFamilyPreferences {
   dietaryNotes: string;
   mobilityAccessibilityNotes: string;
   comfortTier: "Boutique Essential" | "Curated Comfort" | "Signature Retreat";
+  preferredStayCategory: StayCategoryOption;
   pacePreference: "Unhurried" | "Balanced" | "Active";
   consentPersonalization: boolean;
   updatedAt: string;

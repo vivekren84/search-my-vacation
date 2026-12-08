@@ -45,13 +45,6 @@ export function HomeJourneyHub() {
                 Resume Draft
               </Link>
             )}
-            <button
-              type="button"
-              onClick={() => openRaahiModal()}
-              className="rounded-full border border-[#F36523] px-4 py-2 text-xs font-bold uppercase tracking-wider text-[#F36523] transition hover:bg-[#F36523] hover:text-white"
-            >
-              Plan with Raahi
-            </button>
             <Link
               href="/my-journeys"
               className="rounded-full bg-[#F36523] px-5 py-2 text-xs font-bold uppercase tracking-wider text-white transition hover:bg-[#B72027]"
