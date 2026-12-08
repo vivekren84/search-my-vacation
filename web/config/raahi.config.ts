@@ -39,3 +39,16 @@ export const RAAHI_MONTHS = [
   "November",
   "December",
 ] as const;
+
+export const TRAVEL_MONTH_OPTIONS = [
+  ...RAAHI_MONTHS,
+  "Flexible / Not Decided Yet",
+] as const;
+
+export const STAY_CATEGORY_OPTIONS = [
+  "Budget / Value Stays",
+  "3-Star Comfort",
+  "4-Star Premier",
+  "5-Star Signature",
+  "Boutique / Heritage Retreats",
+] as const;

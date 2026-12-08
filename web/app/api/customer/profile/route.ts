@@ -61,6 +61,7 @@ export async function PATCH(request: Request) {
         dietary_notes: String(p.dietaryNotes ?? ""),
         mobility_accessibility_notes: String(p.mobilityAccessibilityNotes ?? ""),
         comfort_tier: p.comfortTier || "Curated Comfort",
+        preferred_stay_category: p.preferredStayCategory || "4-Star Premier",
         pace_preference: p.pacePreference || "Balanced",
         consent_personalization: Boolean(p.consentPersonalization),
         updated_at: new Date().toISOString(),
