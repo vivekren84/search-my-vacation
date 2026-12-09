@@ -279,7 +279,7 @@ export function SplitCardAuth({ mode, initialTab = "signin", onClose }: SplitCar
         </div>
         <div className="relative z-10 space-y-2 border-t border-white/15 pt-4 text-xs text-white/75">
           <p>• Unified sign-in for Travellers &amp; Invited Advisors</p>
-          <p>• Dual-channel E.164 Mobile &amp; Email protection</p>
+          <p>• Dual-channel Mobile &amp; Email protection</p>
           <p>• Zero spam, full preference control</p>
         </div>
       </div>
@@ -370,13 +370,13 @@ export function SplitCardAuth({ mode, initialTab = "signin", onClose }: SplitCar
             </div>
 
             <div>
-              <label className="mb-1 block text-xs font-semibold">Email or Mobile Number (E.164)</label>
+              <label className="mb-1 block text-xs font-semibold">Email or Mobile Number</label>
               <input
                 type="text"
                 required
                 value={identifier}
                 onChange={(e) => setIdentifier(e.target.value)}
-                placeholder="you@example.com or +919840123456"
+                placeholder="you@example.com or +91 90000 00000"
                 className="w-full rounded-lg border border-[#2A211C]/20 bg-white px-3.5 py-2.5 text-sm text-[#2A211C] focus:border-[#F36523] focus:outline-none dark:border-white/15 dark:bg-white/5 dark:text-white"
               />
             </div>
@@ -498,14 +498,14 @@ export function SplitCardAuth({ mode, initialTab = "signin", onClose }: SplitCar
                 />
               </div>
               <div>
-                <label className="mb-1 block text-xs font-semibold">Mobile (E.164) *</label>
+                <label className="mb-1 block text-xs font-semibold">Mobile (with country code) *</label>
                 <div className="flex gap-1.5">
                   <input
                     type="tel"
                     required
                     value={signupMobile}
                     onChange={(e) => setSignupMobile(e.target.value)}
-                    placeholder="+919840123456"
+                    placeholder="e.g. +91 90000 00000"
                     className="w-full rounded-lg border border-[#2A211C]/20 bg-white px-3 py-2 text-sm dark:border-white/15 dark:bg-white/5"
                   />
                   <button
@@ -586,7 +586,7 @@ export function SplitCardAuth({ mode, initialTab = "signin", onClose }: SplitCar
                 required
                 value={completeMobile}
                 onChange={(e) => setCompleteMobile(e.target.value)}
-                placeholder="+919840123456"
+                placeholder="e.g. +91 90000 00000"
                 className="w-full rounded-lg border border-[#2A211C]/20 bg-white px-3.5 py-2.5 text-sm dark:border-white/15 dark:bg-white/5"
               />
               <button

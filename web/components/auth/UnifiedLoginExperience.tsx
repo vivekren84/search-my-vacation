@@ -538,7 +538,7 @@ function UnifiedLoginInner({ passwordRotationTitle }: { passwordRotationTitle: s
                     Verify Your Mobile Number
                   </h1>
                   <p className="text-xs text-[#5B3712] dark:text-zinc-400 mt-1.5">
-                    Please verify your E.164 mobile number to complete your profile.
+                    Please verify your mobile number (including country code, e.g. +91) to complete your profile.
                   </p>
                 </div>
               )}
@@ -796,14 +796,14 @@ function UnifiedLoginInner({ passwordRotationTitle }: { passwordRotationTitle: s
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-semibold mb-1">Mobile Number (E.164) *</label>
+                    <label className="block text-xs font-semibold mb-1">Mobile Number (with country code) *</label>
                     <div className="flex gap-2">
                       <input
                         type="tel"
                         required
                         value={signupMobile}
                         onChange={(e) => setSignupMobile(e.target.value)}
-                        placeholder="+919840123456"
+                        placeholder="e.g. +91 90000 00000"
                         className="w-full rounded-xl border border-[#e4d2b5] dark:border-white/15 bg-white dark:bg-[#09090B] px-3.5 py-2 text-sm"
                       />
                       <button
@@ -869,7 +869,7 @@ function UnifiedLoginInner({ passwordRotationTitle }: { passwordRotationTitle: s
                       required
                       value={completeMobile}
                       onChange={(e) => setCompleteMobile(e.target.value)}
-                      placeholder="+919840123456"
+                      placeholder="e.g. +91 90000 00000"
                       className="w-full rounded-xl border border-[#e4d2b5] dark:border-white/15 bg-white dark:bg-[#09090B] px-3.5 py-2.5 text-sm"
                     />
                     <button
