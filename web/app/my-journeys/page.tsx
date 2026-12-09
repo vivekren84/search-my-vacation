@@ -500,9 +500,9 @@ export default function MyJourneysPage() {
                         onChange={(e) => setNewMemberAgeGroup(e.target.value as FamilyAgeGroup)}
                         className="rounded-lg border border-[#2A211C]/20 bg-white px-3 py-2 text-sm dark:border-white/15 dark:bg-[#161412]"
                       >
-                        <option value="Adult">Adult</option>
-                        <option value="Child">Child</option>
-                        <option value="Senior">Senior</option>
+                        <option value="Adult">Adult (12–59 yrs)</option>
+                        <option value="Child">Child (Under 12 yrs)</option>
+                        <option value="Senior">Senior (60+ yrs)</option>
                       </select>
                       <button
                         type="submit"
@@ -512,6 +512,9 @@ export default function MyJourneysPage() {
                         {addingMember ? "Adding..." : "+ Add Member"}
                       </button>
                     </form>
+                    <p className="mt-2.5 text-[11px] leading-relaxed text-[#5B3712]/85 dark:text-white/65">
+                      Age guide: Under 5 yrs usually stays complimentary at hotels; 6–11 yrs is treated as Child (with or without extra bed, based on hotel policy &amp; your preference); 12+ yrs is Adult for flights &amp; domestic hotels (select international hotels treat 10+ yrs as Adult).
+                    </p>
                   </div>
                 </div>
               )}
