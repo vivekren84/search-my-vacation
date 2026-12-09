@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "SMV Claude Bridge",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Auto-pastes itinerary prompts to claude.ai and returns output to Search My Vacation portal for one-click branded PDF generation.",
   "permissions": ["tabs", "storage", "scripting"],
   "host_permissions": [

@@ -377,37 +377,54 @@
   const ASSISTANT_SELECTORS = [
     ".message-content.assistant .prose",
     "[data-testid='message-content'] .prose",
+    "[data-testid*='chat-message'] .prose",
     "[data-is-streaming] .prose",
     ".font-claude-response",
+    ".font-claude-message",
+    ".standard-markdown",
     ".prose",
   ];
 
   function countAssistantNodes() {
+    let maxCount = 0;
     for (const sel of ASSISTANT_SELECTORS) {
       const nodes = document.querySelectorAll(sel);
-      if (nodes.length > 0) return nodes.length;
+      if (nodes.length > maxCount) maxCount = nodes.length;
     }
-    return 0;
+    return maxCount;
   }
 
   function extractAssistantText() {
     const artifactNodes = document.querySelectorAll(
-      '[data-testid*="artifact"] .prose, [class*="artifact"] .prose, [data-testid="artifact-content"]'
+      '[data-testid*="artifact"] .prose, [data-testid*="artifact"] .standard-markdown, [class*="artifact"] .prose, [data-testid="artifact-content"]'
     );
     if (artifactNodes.length > 0) {
-      const artText = artifactNodes[artifactNodes.length - 1].innerText?.trim();
-      if (artText && artText.length > 300) return artText;
-    }
-
-    for (const sel of ASSISTANT_SELECTORS) {
-      const nodes = document.querySelectorAll(sel);
-      if (nodes.length > 0) {
-        const last = nodes[nodes.length - 1];
-        const text = last.innerText?.trim();
-        if (text && text.length > 60) return text;
+      for (let i = artifactNodes.length - 1; i >= 0; i--) {
+        const artText = artifactNodes[i].innerText?.trim();
+        if (artText && artText.length > 300) return artText;
       }
     }
-    return "";
+
+    // Prefer the most recent assistant block that looks like a full itinerary or substantial content,
+    // so a short closing remark ("Let me know if you'd like changes") never hides the itinerary above it.
+    let bestFallback = "";
+    for (const sel of ASSISTANT_SELECTORS) {
+      const nodes = Array.from(document.querySelectorAll(sel));
+      if (nodes.length === 0) continue;
+      const tail = nodes.slice(-4).reverse();
+      for (const node of tail) {
+        const text = node.innerText?.trim() || "";
+        if (!text) continue;
+        if (/\bDay\s*0?1\b/i.test(text) && text.length >= 300) {
+          return text;
+        }
+        if (text.length > bestFallback.length) {
+          bestFallback = text;
+        }
+      }
+      if (bestFallback.length >= 400) return bestFallback;
+    }
+    return bestFallback.length > 60 ? bestFallback : "";
   }
 
   function collectPdfUrls() {
@@ -488,12 +505,55 @@
     return btoa(binary);
   }
 
+  function isElementVisible(el) {
+    if (!el) return false;
+    const style = window.getComputedStyle(el);
+    if (style.display === "none" || style.visibility === "hidden" || style.opacity === "0") return false;
+    const rect = el.getBoundingClientRect();
+    return rect.width > 0 && rect.height > 0;
+  }
+
+  async function fetchPdfDirect(url, hintName = "") {
+    if (!url) return null;
+    try {
+      const res = await fetch(url, { credentials: "include" });
+      if (!res.ok) return null;
+      const buf = await res.arrayBuffer();
+      if (buf.byteLength < 100 || buf.byteLength > 25_000_000) return null;
+      const header = new Uint8Array(buf.slice(0, 4));
+      const isPdf = header[0] === 0x25 && header[1] === 0x50 && header[2] === 0x44 && header[3] === 0x46;
+      if (!isPdf) return null;
+
+      let fileName = hintName || "";
+      const disp = res.headers.get("content-disposition") || "";
+      const m = /filename[^;=\n]*=((['"]).*?\2|[^;\n]*)/i.exec(disp);
+      if (m && m[1]) {
+        fileName = m[1].replace(/['"]/g, "").trim();
+        try { fileName = decodeURIComponent(fileName); } catch {}
+        fileName = fileName.replace(/^utf-8'[^']*'/i, "").replace(/^utf-8''/i, "").trim();
+      }
+      if (!fileName || !/\.pdf$/i.test(fileName)) {
+        fileName = "SMV_Claude_Itinerary.pdf";
+      }
+      return {
+        pdfBase64: arrayBufferToBase64(buf),
+        pdfFileName: fileName,
+      };
+    } catch {
+      return null;
+    }
+  }
+
   async function triggerDownloadButtonCapture() {
     const prevTime = latestCapturedPdf?.capturedAt || 0;
 
-    // Step 1: Prioritize visible "Download as PDF" or explicit Download buttons
-    const allButtons = Array.from(document.querySelectorAll('button, [role="button"], a[download]'))
-      .filter((b) => b.id !== "smv-bridge-send-btn" && b.offsetParent !== null)
+    // Step 1: Prioritize visible "Download as PDF" or explicit Download buttons/links
+    const allButtons = Array.from(
+      document.querySelectorAll(
+        'button, [role="button"], a[download], a[href*="/files/"], a[href*="download-file"], a[href$=".pdf"]'
+      )
+    )
+      .filter((b) => b.id !== "smv-bridge-send-btn" && isElementVisible(b))
       .reverse();
 
     allButtons.sort((a, b) => {
@@ -507,12 +567,18 @@
       const testId = (btn.getAttribute("data-testid") || "").trim();
       const title = (btn.getAttribute("title") || "").trim();
       const txt = (btn.textContent || "").trim();
+      const href = btn.tagName === "A" ? btn.getAttribute("href") || "" : "";
       if (
         /download/i.test(aria) ||
         /download/i.test(testId) ||
         /download/i.test(title) ||
-        (/download/i.test(txt) && txt.length < 40)
+        (/download/i.test(txt) && txt.length < 50) ||
+        /wiggle\/download-file|\/files\/|\.pdf/i.test(href)
       ) {
+        if (btn.href) {
+          const direct = await fetchPdfDirect(btn.href, btn.getAttribute("download") || "");
+          if (direct) return direct;
+        }
         btn.click();
         for (let i = 0; i < 15; i++) {
           await new Promise((r) => setTimeout(r, 200));
@@ -526,16 +592,18 @@
       }
     }
 
-    // Step 2: Click the newest clickable "Document · PDF" artifact card to open it, then click Download
-    const cards = Array.from(document.querySelectorAll('button, [role="button"], [data-testid*="artifact"]')).reverse();
+    // Step 2: Click the newest clickable "Document · PDF" / *.pdf artifact card to open it, then download
+    const cards = Array.from(
+      document.querySelectorAll('button, [role="button"], [data-testid*="artifact"], a[href]')
+    ).reverse();
     for (const card of cards) {
       const text = (card.textContent || "").trim();
       if (
         text.length > 0 &&
-        text.length < 260 &&
-        (/Document\s*[·•]\s*PDF/i.test(text) || /\b[A-Za-z0-9_-]+\.pdf\b/i.test(text))
+        text.length < 600 &&
+        (/Document\s*[·•]\s*PDF/i.test(text) || /\b[A-Za-z0-9 _.-]+\.pdf\b/i.test(text))
       ) {
-        const clickable = card.closest('button, [role="button"]') || card;
+        const clickable = card.closest('button, [role="button"], a[href]') || card;
         clickable.click();
         await new Promise((r) => setTimeout(r, 1200));
         if (latestCapturedPdf && latestCapturedPdf.capturedAt > prevTime) {
@@ -544,13 +612,25 @@
             pdfFileName: latestCapturedPdf.pdfFileName,
           };
         }
-        const dlBtn = Array.from(document.querySelectorAll('button, [role="button"], a[download]'))
+        // Re-scan newly revealed PDF URLs after opening the card
+        for (const cand of collectPdfUrls()) {
+          const direct = await fetchPdfDirect(cand.url, cand.name);
+          if (direct) return direct;
+        }
+        const dlBtn = Array.from(
+          document.querySelectorAll('button, [role="button"], a[download], a[href]')
+        )
+          .filter((b) => b.id !== "smv-bridge-send-btn" && isElementVisible(b))
           .reverse()
           .find((b) => {
             const combined = `${b.getAttribute("aria-label") || ""} ${b.getAttribute("data-testid") || ""} ${b.getAttribute("title") || ""} ${b.textContent || ""}`;
             return /download/i.test(combined) && (b.textContent || "").trim().length < 50;
           });
         if (dlBtn) {
+          if (dlBtn.href) {
+            const direct = await fetchPdfDirect(dlBtn.href, dlBtn.getAttribute("download") || "");
+            if (direct) return direct;
+          }
           dlBtn.click();
           for (let i = 0; i < 30; i++) {
             await new Promise((r) => setTimeout(r, 200));
@@ -594,8 +674,9 @@
         const disp = res.headers.get("content-disposition") || "";
         const m = /filename[^;=\n]*=((['"]).*?\2|[^;\n]*)/i.exec(disp);
         if (m && m[1]) {
-          fileName = m[1].replace(/['"]/g, "").replace(/^utf-8''/i, "").trim();
+          fileName = m[1].replace(/['"]/g, "").trim();
           try { fileName = decodeURIComponent(fileName); } catch {}
+          fileName = fileName.replace(/^utf-8'[^']*'/i, "").replace(/^utf-8''/i, "").trim();
         }
         if (!fileName || !/\.pdf$/i.test(fileName)) {
           fileName = "SMV_Claude_Itinerary.pdf";

@@ -10,6 +10,11 @@
 (function () {
   "use strict";
 
+  if (window.__SMV_CLAUDE_SMV_CONTENT_LOADED__) return;
+  window.__SMV_CLAUDE_SMV_CONTENT_LOADED__ = true;
+
+  const deliveredTaskIds = new Set();
+
   // ── 1. Announce presence: respond to SMV_BRIDGE_PING from the page ────────
   //    The page posts SMV_BRIDGE_PING on mount; we reply with PONG immediately
   //    AND whenever a PING arrives (handles SPA re-mounts).
@@ -17,7 +22,8 @@
     if (event.source !== window || !event.data || typeof event.data !== "object") return;
 
     if (event.data.type === "SMV_BRIDGE_PING") {
-      window.postMessage({ type: "SMV_BRIDGE_PONG", version: "1.0.0" }, "*");
+      window.postMessage({ type: "SMV_BRIDGE_PONG", version: "1.0.1" }, "*");
+      chrome.runtime.sendMessage({ type: "SMV_FLUSH_PENDING_OUTPUT" }, () => void chrome.runtime.lastError);
     }
 
     if (event.data.type === "SMV_LAUNCH_CLAUDE_TASK") {
@@ -52,7 +58,7 @@
 
   // ── 2. Send initial PONG in case page loaded before this script ───────────
   //    (the page already posted PING by now on first hydration)
-  window.postMessage({ type: "SMV_BRIDGE_PONG", version: "1.0.0" }, "*");
+  window.postMessage({ type: "SMV_BRIDGE_PONG", version: "1.0.1" }, "*");
 
   // ── 3. Receive output from background and relay to page ──────────────────
   chrome.runtime.onMessage.addListener((msg) => {
@@ -64,6 +70,8 @@
       );
     }
     if (msg.type === "SMV_CLAUDE_OUTPUT_READY") {
+      if (msg.taskId && deliveredTaskIds.has(msg.taskId)) return;
+      if (msg.taskId) deliveredTaskIds.add(msg.taskId);
       window.postMessage(
         {
           type: "SMV_CLAUDE_OUTPUT_READY",
@@ -77,6 +85,7 @@
         },
         "*"
       );
+      chrome.runtime.sendMessage({ type: "SMV_CLAUDE_OUTPUT_ACK" }, () => void chrome.runtime.lastError);
     }
   });
 })();

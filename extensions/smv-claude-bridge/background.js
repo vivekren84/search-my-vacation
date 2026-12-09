@@ -11,6 +11,7 @@
  */
 
 const activeTasks = new Map();
+const completedTaskIds = new Set();
 
 function getStorageArea() {
   return chrome.storage?.session || chrome.storage?.local;
@@ -22,6 +23,9 @@ function saveTask(task) {
   if (storage) {
     storage.set({ [`smv_task_${task.taskId}`]: task }).catch(() => {});
   }
+  if (chrome.storage?.local) {
+    chrome.storage.local.set({ [`smv_task_${task.taskId}`]: task }).catch(() => {});
+  }
 }
 
 function loadTask(taskId, callback) {
@@ -32,11 +36,28 @@ function loadTask(taskId, callback) {
   }
   const storage = getStorageArea();
   if (!storage) {
-    callback(null);
+    if (chrome.storage?.local) {
+      chrome.storage.local.get([`smv_task_${taskId}`], (res) => {
+        callback(res?.[`smv_task_${taskId}`] || null);
+      });
+    } else {
+      callback(null);
+    }
     return;
   }
   storage.get([`smv_task_${taskId}`], (result) => {
-    callback(result?.[`smv_task_${taskId}`] || null);
+    const found = result?.[`smv_task_${taskId}`] || null;
+    if (found) {
+      callback(found);
+      return;
+    }
+    if (chrome.storage?.local && storage !== chrome.storage.local) {
+      chrome.storage.local.get([`smv_task_${taskId}`], (localRes) => {
+        callback(localRes?.[`smv_task_${taskId}`] || null);
+      });
+    } else {
+      callback(null);
+    }
   });
 }
 
@@ -132,6 +153,11 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       sendResponse({ ok: false });
       return;
     }
+    if (completedTaskIds.has(taskId)) {
+      sendResponse({ ok: true, deduplicated: true });
+      return;
+    }
+    completedTaskIds.add(taskId);
 
     loadTask(taskId, (task) => {
       if (task) {
@@ -160,6 +186,29 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       }
     });
 
+    sendResponse({ ok: true });
+    return true;
+  }
+
+  // ── 5. SMV content script flushed pending output on mount / acknowledged ──
+  if (msg.type === "SMV_FLUSH_PENDING_OUTPUT") {
+    const tabId = sender.tab?.id;
+    if (tabId && chrome.storage?.local) {
+      chrome.storage.local.get(["smv_pending_output"], (res) => {
+        const pending = res?.smv_pending_output;
+        if (pending && Date.now() - (pending.savedAt || 0) < 10 * 60 * 1000) {
+          chrome.tabs.sendMessage(tabId, pending.payload, () => void chrome.runtime.lastError);
+        }
+      });
+    }
+    sendResponse({ ok: true });
+    return true;
+  }
+
+  if (msg.type === "SMV_CLAUDE_OUTPUT_ACK") {
+    if (chrome.storage?.local) {
+      chrome.storage.local.remove(["smv_pending_output"]).catch(() => {});
+    }
     sendResponse({ ok: true });
     return true;
   }
@@ -236,24 +285,88 @@ function injectPromptToClaudeTab(tabId, taskId, attempt = 0) {
   });
 }
 
+function sendOutputToTabWithRetry(tabId, payload, onSuccess, onFailure) {
+  chrome.tabs.sendMessage(tabId, payload, () => {
+    if (!chrome.runtime.lastError) {
+      if (onSuccess) onSuccess();
+      return;
+    }
+    if (chrome.scripting?.executeScript) {
+      chrome.scripting
+        .executeScript({ target: { tabId }, files: ["smv-content.js"] })
+        .then(() => {
+          setTimeout(() => {
+            chrome.tabs.sendMessage(tabId, payload, () => {
+              if (!chrome.runtime.lastError) {
+                if (onSuccess) onSuccess();
+              } else if (onFailure) {
+                onFailure();
+              }
+            });
+          }, 250);
+        })
+        .catch(() => {
+          if (onFailure) onFailure();
+        });
+    } else if (onFailure) {
+      onFailure();
+    }
+  });
+}
+
 function deliverOutputToSmv(task, rawText, sourceUrl, pdfBase64, pdfFileName) {
   const { smvTabId, tripId, tripCode, taskId } = task;
-  chrome.tabs.sendMessage(
-    smvTabId,
-    {
-      type: "SMV_CLAUDE_OUTPUT_READY",
-      taskId,
-      tripId: tripId || null,
-      tripCode: tripCode || null,
-      sourceUrl: sourceUrl || null,
-      rawText: rawText || "",
-      pdfBase64: pdfBase64 || null,
-      pdfFileName: pdfFileName || null,
-    },
-    () => {
-      if (chrome.runtime.lastError) {
-        console.warn("[SMV Bridge] deliverOutput error:", chrome.runtime.lastError.message);
+  const payload = {
+    type: "SMV_CLAUDE_OUTPUT_READY",
+    taskId,
+    tripId: tripId || null,
+    tripCode: tripCode || null,
+    sourceUrl: sourceUrl || null,
+    rawText: rawText || "",
+    pdfBase64: pdfBase64 || null,
+    pdfFileName: pdfFileName || null,
+  };
+
+  if (chrome.storage?.local) {
+    chrome.storage.local
+      .set({ smv_pending_output: { savedAt: Date.now(), payload } })
+      .catch(() => {});
+  }
+
+  const fallbackToAnySmvTab = () => {
+    chrome.tabs.query(
+      {
+        url: [
+          "https://www.searchmyvacation.com/*",
+          "https://search-my-vacation-preprod.vercel.app/*",
+          "http://localhost:3000/*",
+        ],
+      },
+      (smvTabs) => {
+        const candidate = (smvTabs || []).find((t) => t.id && t.id !== smvTabId) || (smvTabs || [])[0];
+        if (candidate?.id) {
+          sendOutputToTabWithRetry(candidate.id, payload, () => {
+            chrome.tabs.update(candidate.id, { active: true }).catch?.(() => {});
+          });
+        }
       }
+    );
+  };
+
+  const clearPending = () => {
+    if (chrome.storage?.local) {
+      chrome.storage.local.remove(["smv_pending_output"]).catch(() => {});
     }
-  );
+  };
+
+  if (smvTabId) {
+    sendOutputToTabWithRetry(
+      smvTabId,
+      payload,
+      clearPending,
+      () => fallbackToAnySmvTab()
+    );
+  } else {
+    fallbackToAnySmvTab();
+  }
 }

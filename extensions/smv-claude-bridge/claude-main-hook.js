@@ -61,8 +61,9 @@
             const disp = response.headers.get("content-disposition") || "";
             const m = /filename[^;=\n]*=((['"]).*?\2|[^;\n]*)/i.exec(disp);
             if (m && m[1]) {
-              name = m[1].replace(/['"]/g, "").replace(/^utf-8''/i, "").trim();
+              name = m[1].replace(/['"]/g, "").trim();
               try { name = decodeURIComponent(name); } catch {}
+              name = name.replace(/^utf-8'[^']*'/i, "").replace(/^utf-8''/i, "").trim();
             }
             if (!name && url) {
               const qp = /[?&]path=([^&]+)/i.exec(url);
@@ -78,4 +79,44 @@
     } catch {}
     return response;
   };
+
+  // 3. Intercept <a download> or direct PDF link clicks so native downloads are also captured
+  async function captureHrefIfPdf(href, downloadAttr) {
+    if (!href) return;
+    if (
+      href.startsWith("blob:") ||
+      /wiggle\/download-file|\/files\/|\.pdf(\b|\?|$)/i.test(href) ||
+      /\.pdf$/i.test(downloadAttr || "")
+    ) {
+      try {
+        const res = await origFetch(href, { credentials: "include" });
+        if (!res.ok) return;
+        const blob = await res.blob();
+        emitPdfBlob(blob, downloadAttr || "");
+      } catch {}
+    }
+  }
+
+  const origAnchorClick = HTMLAnchorElement.prototype.click;
+  HTMLAnchorElement.prototype.click = function (...args) {
+    try {
+      if (this.href && (this.hasAttribute("download") || /wiggle\/download-file|\/files\/|\.pdf/i.test(this.href))) {
+        void captureHrefIfPdf(this.href, this.getAttribute("download") || "");
+      }
+    } catch {}
+    return origAnchorClick.apply(this, args);
+  };
+
+  document.addEventListener(
+    "click",
+    (e) => {
+      try {
+        const anchor = e.target && typeof e.target.closest === "function" ? e.target.closest("a[href]") : null;
+        if (anchor && (anchor.hasAttribute("download") || /wiggle\/download-file|\/files\/|\.pdf/i.test(anchor.href))) {
+          void captureHrefIfPdf(anchor.href, anchor.getAttribute("download") || "");
+        }
+      } catch {}
+    },
+    true
+  );
 })();

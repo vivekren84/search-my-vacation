@@ -336,6 +336,14 @@ export default function PortalDashboardPage() {
       pdfFileName?: string;
     }) => void
   >(() => {});
+  const pendingClaudeLaunchRef = useRef<{
+    tripId?: string;
+    tripCode?: string;
+    prompt: string;
+    manualMode: boolean;
+  } | null>(null);
+  const processedClaudeTaskIdsRef = useRef<Set<string>>(new Set());
+  const claudeUploadInFlightRef = useRef(false);
   const [claudeGeneratedPdf, setClaudeGeneratedPdf] = useState<{
     fileName: string;
     pdfBase64: string;
@@ -688,6 +696,11 @@ export default function PortalDashboardPage() {
         }
       }
       if (e.data.type === "SMV_CLAUDE_OUTPUT_READY") {
+        const incomingTaskId = typeof e.data.taskId === "string" ? e.data.taskId.trim() : "";
+        if (incomingTaskId) {
+          if (processedClaudeTaskIdsRef.current.has(incomingTaskId)) return;
+          processedClaudeTaskIdsRef.current.add(incomingTaskId);
+        }
         const rawText = typeof e.data.rawText === "string" ? e.data.rawText : "";
         const incomingPdfBase64 =
           typeof e.data.pdfBase64 === "string" && e.data.pdfBase64.trim()
@@ -699,9 +712,11 @@ export default function PortalDashboardPage() {
             : undefined;
         if (rawText.trim() || incomingPdfBase64) {
           const incomingTripId =
-            typeof e.data.tripId === "string" && e.data.tripId.trim() ? e.data.tripId.trim() : undefined;
+            (typeof e.data.tripId === "string" && e.data.tripId.trim() ? e.data.tripId.trim() : undefined) ||
+            pendingClaudeLaunchRef.current?.tripId;
           const incomingTripCode =
-            typeof e.data.tripCode === "string" && e.data.tripCode.trim() ? e.data.tripCode.trim() : undefined;
+            (typeof e.data.tripCode === "string" && e.data.tripCode.trim() ? e.data.tripCode.trim() : undefined) ||
+            pendingClaudeLaunchRef.current?.tripCode;
           if (rawText.trim()) setClaudeInputText(rawText);
           if (incomingTripId) setClaudeSelectedTripId(incomingTripId);
           if (incomingTripCode) setClaudeTripCode(incomingTripCode);
@@ -723,11 +738,44 @@ export default function PortalDashboardPage() {
       }
     }
 
+    async function handleWindowFocusForManualClaude() {
+      const pending = pendingClaudeLaunchRef.current;
+      if (!pending || !pending.manualMode) return;
+      if (typeof navigator === "undefined" || !navigator.clipboard?.readText) return;
+      try {
+        const clip = (await navigator.clipboard.readText()).trim();
+        if (
+          clip.length > 250 &&
+          clip !== pending.prompt.trim() &&
+          /\bDay\s*0?1\b/i.test(clip)
+        ) {
+          pending.manualMode = false;
+          setClaudeInputText(clip);
+          if (pending.tripId) setClaudeSelectedTripId(pending.tripId);
+          if (pending.tripCode) setClaudeTripCode(pending.tripCode);
+          setShowClaudeModal(true);
+          setBridgeToast("📋 Clipboard itinerary detected — generating PDF & saving to trip…");
+          setTimeout(() => setBridgeToast(null), 6000);
+          handleAutoPdfFromBridgeRef.current({
+            rawText: clip,
+            tripId: pending.tripId,
+            tripCode: pending.tripCode,
+          });
+        }
+      } catch {
+        // Clipboard permission not granted in Safari/Firefox — user can paste manually in the open modal
+      }
+    }
+
     window.addEventListener("message", handleBridgeMessage);
+    window.addEventListener("focus", handleWindowFocusForManualClaude);
     // Announce our presence so the extension content-script can PONG back
     window.postMessage({ type: "SMV_BRIDGE_PING" }, "*");
 
-    return () => window.removeEventListener("message", handleBridgeMessage);
+    return () => {
+      window.removeEventListener("message", handleBridgeMessage);
+      window.removeEventListener("focus", handleWindowFocusForManualClaude);
+    };
   }, []);
 
   // R1.5.6.1 M3: Super Admin Pending Testimonials Auto-Check & Deep-Link
@@ -1519,6 +1567,13 @@ COMMERCIAL & PRICING GOVERNANCE:
     const prompt = getActiveClaudePrompt();
     setShowClaudeConfirmModal(false);
 
+    pendingClaudeLaunchRef.current = {
+      tripId: claudeSelectedTripId || undefined,
+      tripCode: claudeTripCode || undefined,
+      prompt,
+      manualMode: !claudeBridgeActive,
+    };
+
     if (claudeBridgeActive) {
       // Extension bridge mode — no popup, no clipboard; extension handles it all
       const taskId = crypto.randomUUID();
@@ -1543,12 +1598,18 @@ COMMERCIAL & PRICING GOVERNANCE:
       setBridgeToast("🤖 Sending brief to Claude via Bridge Extension…");
       setTimeout(() => setBridgeToast(null), 5000);
     } else {
-      // Fallback: clipboard + manual popup window
+      // Cross-browser fallback (Safari / Firefox / no extension):
+      // copy prompt, open Claude popup, and open Studio modal ready for clipboard auto-detect or paste
       if (typeof navigator !== "undefined" && navigator.clipboard) {
-        navigator.clipboard.writeText(prompt);
+        navigator.clipboard.writeText(prompt).catch(() => {});
       }
       setCopiedPrompt(true);
       setTimeout(() => setCopiedPrompt(false), 3000);
+      setShowClaudeModal(true);
+      setBridgeToast(
+        "📋 Prompt copied & Claude opened. When done, copy Claude's itinerary and return here to auto-save."
+      );
+      setTimeout(() => setBridgeToast(null), 7000);
       const targetUrl = claudeProjectUrl.trim() || "https://claude.ai";
       window.open(
         targetUrl,
@@ -1592,6 +1653,8 @@ COMMERCIAL & PRICING GOVERNANCE:
       setClaudePdfError("Please paste the Claude Project output first.");
       return;
     }
+    if (claudeUploadInFlightRef.current) return;
+    claudeUploadInFlightRef.current = true;
     setClaudePdfLoading(true);
     setClaudePdfError(null);
     try {
@@ -1671,10 +1734,14 @@ COMMERCIAL & PRICING GOVERNANCE:
         return;
       }
       if (!res.ok || !data.ok) {
-        setClaudePdfError(data.message || "Failed to generate branded PDF.");
+        const msg = data.message || "Failed to generate branded PDF.";
+        setClaudePdfError(msg);
+        setBridgeToast(`❌ Auto-save failed: ${msg}`);
+        setTimeout(() => setBridgeToast(null), 6000);
         return;
       }
 
+      pendingClaudeLaunchRef.current = null;
       setImportedClaudeForBuilder(effectiveRawText);
       setItineraryUpdatedFromClaude(true);
       setClaudeSyncDayCount(data.dayCount || null);
@@ -1685,17 +1752,26 @@ COMMERCIAL & PRICING GOVERNANCE:
         pdfBase64: data.pdfBase64 || effectivePdfBase64 || "",
         unsplashCount: data.unsplashCount || 0,
       });
-      setClaudeImportSuccess(
+      const successMsg = data.attachedDocument
+        ? `Generated ${data.fileName} (${data.dayCount} days, ${data.unsplashCount} Unsplash visuals) and auto-attached to ${effectiveTripCode || "the trip"}'s Accepted Itinerary documents!`
+        : `Generated ${data.fileName} (${data.dayCount} days, ${data.unsplashCount} Unsplash visuals). Select a Trip Code to auto-attach directly to a trip.`;
+      setClaudeImportSuccess(successMsg);
+      setBridgeToast(
         data.attachedDocument
-          ? `Generated ${data.fileName} (${data.dayCount} days, ${data.unsplashCount} Unsplash visuals) and auto-attached to ${effectiveTripCode || "the trip"}'s Accepted Itinerary documents!`
-          : `Generated ${data.fileName} (${data.dayCount} days, ${data.unsplashCount} Unsplash visuals). Select a Trip Code to auto-attach directly to a trip.`
+          ? `✅ Saved & attached ${data.fileName} to ${effectiveTripCode || "trip"}!`
+          : `✅ Generated ${data.fileName} — select a trip to attach.`
       );
+      setTimeout(() => setBridgeToast(null), 6000);
       if (data.attachedDocument || data.persistedItineraryId) {
         refreshCrmData();
       }
     } catch (err: any) {
-      setClaudePdfError(err?.message || "Network error generating PDF.");
+      const msg = err?.message || "Network error generating PDF.";
+      setClaudePdfError(msg);
+      setBridgeToast(`❌ Auto-save failed: ${msg}`);
+      setTimeout(() => setBridgeToast(null), 6000);
     } finally {
+      claudeUploadInFlightRef.current = false;
       setClaudePdfLoading(false);
     }
   }
