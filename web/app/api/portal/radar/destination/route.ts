@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getSupabaseAdminConfig } from "@/lib/supabase/admin";
 import { getAdminHeaders } from "@/lib/portal/trip-helpers";
+import { fetchDestinationWeather } from "@/lib/portal/radar-weather";
 
 export const runtime = "nodejs";
 
@@ -24,7 +25,7 @@ export async function GET(request: Request) {
     const headers = getAdminHeaders(config.secretKey);
     const encoded = encodeURIComponent(`*${q}*`);
 
-    const [destRes, vendorsRes, tripsRes] = await Promise.all([
+    const [destRes, vendorsRes, tripsRes, weather] = await Promise.all([
       fetch(
         `${config.projectUrl}/rest/v1/destinations?canonical_name=ilike.${encoded}&select=id,canonical_name,country,category,iana_timezone,aliases&limit=5`,
         { headers, signal: AbortSignal.timeout(4000) }
@@ -37,6 +38,7 @@ export async function GET(request: Request) {
         `${config.projectUrl}/rest/v1/workspace_trips?destination=ilike.${encoded}&is_archived=eq.false&select=id,deal_reference_id,deal_stage,start_date&limit=25`,
         { headers, signal: AbortSignal.timeout(4000) }
       ),
+      fetchDestinationWeather(q),
     ]);
 
     const destinations = destRes.ok ? await destRes.json() : [];
@@ -46,6 +48,7 @@ export async function GET(request: Request) {
     return NextResponse.json({
       ok: true,
       query: q,
+      weather,
       destinationMeta: Array.isArray(destinations) ? destinations[0] || null : null,
       vendorCount: Array.isArray(vendors) ? vendors.length : 0,
       vendors: Array.isArray(vendors) ? vendors.slice(0, 4) : [],

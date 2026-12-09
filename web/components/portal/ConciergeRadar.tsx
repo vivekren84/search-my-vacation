@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { DestinationWeatherReport } from "@/lib/portal/radar-weather";
 
 export interface RadarTripSummary {
   id: string;
@@ -69,6 +70,8 @@ export function ConciergeRadar({ trips, onOpenTrip }: ConciergeRadarProps) {
   const [destSearch, setDestSearch] = useState("");
   const [lookupResult, setLookupResult] = useState<any | null>(null);
   const [lookupLoading, setLookupLoading] = useState(false);
+  const [liveWeatherMap, setLiveWeatherMap] = useState<Record<string, DestinationWeatherReport | null>>({});
+  const [liveWeatherLoading, setLiveWeatherLoading] = useState(false);
 
   const dragRef = useRef<{
     active: boolean;
@@ -215,6 +218,40 @@ export function ConciergeRadar({ trips, onOpenTrip }: ConciergeRadarProps) {
     [trips, in7Ist]
   );
 
+  const liveDestinationGroups = useMemo(() => {
+    const map = new Map<string, { destination: string; activeCount: number; upcomingCount: number }>();
+    for (const t of liveTrips) {
+      const dest = (t.destination || "").trim();
+      if (!dest) continue;
+      const existing = map.get(dest) || { destination: dest, activeCount: 0, upcomingCount: 0 };
+      if (t.dealStage === "In Travel") existing.activeCount += 1;
+      else existing.upcomingCount += 1;
+      map.set(dest, existing);
+    }
+    return Array.from(map.values());
+  }, [liveTrips]);
+
+  useEffect(() => {
+    if (minimized || liveDestinationGroups.length === 0) return;
+    const destList = liveDestinationGroups.map((g) => g.destination).join(",");
+    setLiveWeatherLoading(true);
+    fetch(`/api/portal/radar/weather?destinations=${encodeURIComponent(destList)}`, {
+      cache: "no-store",
+    })
+      .then((res) => res.json())
+      .then((data) => {
+        if (data?.ok && Array.isArray(data.reports)) {
+          const next: Record<string, DestinationWeatherReport | null> = {};
+          for (const item of data.reports) {
+            next[item.destination] = item.weather ?? null;
+          }
+          setLiveWeatherMap(next);
+        }
+      })
+      .catch(() => {})
+      .finally(() => setLiveWeatherLoading(false));
+  }, [minimized, liveDestinationGroups]);
+
   const filteredPinned = useMemo(() => {
     const q = destSearch.trim().toLowerCase();
     if (!q) return PINNED_DESTINATIONS;
@@ -317,7 +354,7 @@ export function ConciergeRadar({ trips, onOpenTrip }: ConciergeRadarProps) {
                   : "text-[#475569] dark:text-zinc-400"
               }`}
             >
-              Live Radar ({liveTrips.length})
+              Live Weather ({liveDestinationGroups.length})
             </button>
             <button
               type="button"
@@ -337,69 +374,93 @@ export function ConciergeRadar({ trips, onOpenTrip }: ConciergeRadarProps) {
             {activeTab === "live" ? (
               <>
                 <p className="text-[10px] font-bold uppercase tracking-wider text-[#475569] dark:text-zinc-400">
-                  Live Radar: Active &amp; Departing ≤ 14 Days
+                  Live Destination Weather &amp; Critical Alerts (Active / ≤14d)
                 </p>
 
-                {liveTrips.length === 0 ? (
+                {liveDestinationGroups.length === 0 ? (
                   <div className="p-3 rounded-xl bg-[#F8FAFC] dark:bg-[#09090B] border border-[#E2E8F0] dark:border-white/10 text-[#475569] dark:text-zinc-400 text-[11px]">
-                    No active or departing journeys in the next 14 days.
+                    No active or departing ≤ 14 day trip destinations right now. Use the Destinations tab to check any destination.
+                  </div>
+                ) : liveWeatherLoading && Object.keys(liveWeatherMap).length === 0 ? (
+                  <div className="p-3 rounded-xl bg-[#F8FAFC] dark:bg-[#09090B] border border-[#E2E8F0] dark:border-white/10 text-[#475569] dark:text-zinc-400 text-[11px]">
+                    Fetching live weather &amp; flight/fog advisories…
                   </div>
                 ) : (
-                  <div className="space-y-2">
-                    {liveTrips.map((t) => {
-                      const isActiveNow = t.dealStage === "In Travel";
-                      const daysOut = t.startDate ? diffDays(todayIst, t.startDate) : null;
-                      const readiness = Number(t.readinessCount ?? 0);
+                  <div className="space-y-2.5">
+                    {liveDestinationGroups.map((g) => {
+                      const w = liveWeatherMap[g.destination];
                       return (
-                        <button
-                          key={t.id}
-                          type="button"
-                          onClick={() => onOpenTrip(t.id)}
-                          className="w-full text-left p-2.5 rounded-xl bg-[#F8FAFC] dark:bg-[#09090B] border border-[#E2E8F0] dark:border-white/10 hover:border-[#F5951C] transition space-y-1"
+                        <div
+                          key={g.destination}
+                          className="p-2.5 rounded-xl bg-[#F8FAFC] dark:bg-[#09090B] border border-[#E2E8F0] dark:border-white/10 space-y-1.5"
                         >
                           <div className="flex items-center justify-between gap-2">
-                            <span className="font-mono text-[10px] font-bold text-[#F5951C]">
-                              {t.dealReferenceId}
-                            </span>
-                            <span
-                              className={`px-1.5 py-0.5 rounded text-[9px] font-bold uppercase ${
-                                isActiveNow
-                                  ? "bg-purple-500/15 text-purple-700 dark:text-purple-300"
-                                  : "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
-                              }`}
-                            >
-                              {isActiveNow
-                                ? "ACTIVE NOW"
-                                : daysOut === 0
-                                  ? "DEPARTS TODAY"
-                                  : `DEPARTS IN ${daysOut}d`}
-                            </span>
-                          </div>
-                          <div className="flex items-center justify-between gap-2">
-                            <p className="font-semibold text-[#0F172A] dark:text-white truncate">
-                              {t.customerName} • {t.destination}
-                            </p>
-                            <span className="px-1.5 py-0.5 rounded bg-[#E2E8F0] dark:bg-white/10 text-[9px] font-bold text-[#0F172A] dark:text-white shrink-0">
-                              {getInitials(t.leadOwnerName)}
-                            </span>
-                          </div>
-                          <div className="flex items-center justify-between text-[10px]">
-                            <span
-                              className={`font-semibold ${
-                                readiness < 6
-                                  ? "text-amber-700 dark:text-amber-300"
-                                  : "text-emerald-600 dark:text-emerald-400"
-                              }`}
-                            >
-                              {readiness}/6 Ready
-                            </span>
-                            {t.startDate && (
-                              <span className="font-mono text-[#64748B] dark:text-zinc-400">
-                                {t.startDate}
-                              </span>
+                            <div>
+                              <p className="font-bold text-[#0F172A] dark:text-white">
+                                {g.destination}
+                                {w?.resolvedName &&
+                                w.resolvedName.toLowerCase() !== g.destination.toLowerCase()
+                                  ? ` (${w.resolvedName})`
+                                  : ""}
+                              </p>
+                              <p className="text-[10px] text-[#64748B] dark:text-zinc-400">
+                                {g.activeCount > 0 ? `${g.activeCount} active` : ""}
+                                {g.activeCount > 0 && g.upcomingCount > 0 ? " • " : ""}
+                                {g.upcomingCount > 0 ? `${g.upcomingCount} departing ≤14d` : ""}
+                              </p>
+                            </div>
+                            {w && w.temperatureC !== null ? (
+                              <div className="text-right">
+                                <span className="text-sm font-bold text-[#F5951C]">
+                                  {Math.round(w.temperatureC)}°C
+                                </span>
+                                <p className="text-[10px] text-[#475569] dark:text-zinc-300">
+                                  {w.conditionLabel}
+                                </p>
+                              </div>
+                            ) : (
+                              <span className="text-[10px] text-[#64748B]">Weather unavailable</span>
                             )}
                           </div>
-                        </button>
+
+                          {w && (
+                            <>
+                              <div className="flex flex-wrap gap-2 text-[10px] text-[#475569] dark:text-zinc-400">
+                                {w.minTempC !== null && w.maxTempC !== null && (
+                                  <span>
+                                    Low/High: {Math.round(w.minTempC)}°/{Math.round(w.maxTempC)}°C
+                                  </span>
+                                )}
+                                {w.windSpeedKmh !== null && (
+                                  <span>Wind: {Math.round(w.windSpeedKmh)} km/h</span>
+                                )}
+                                {w.visibilityKm !== null && (
+                                  <span>Vis: {w.visibilityKm} km</span>
+                                )}
+                                {w.precipChancePct !== null && (
+                                  <span>Rain: {w.precipChancePct}%</span>
+                                )}
+                              </div>
+                              <div className="space-y-1 pt-1">
+                                {w.alerts.map((alert) => (
+                                  <div
+                                    key={alert.title}
+                                    className={`rounded-lg px-2 py-1 text-[10px] border ${
+                                      alert.level === "critical"
+                                        ? "bg-rose-500/10 border-rose-500/30 text-rose-700 dark:text-rose-300"
+                                        : alert.level === "warning"
+                                          ? "bg-amber-500/10 border-amber-500/30 text-amber-800 dark:text-amber-300"
+                                          : "bg-emerald-500/10 border-emerald-500/30 text-emerald-700 dark:text-emerald-300"
+                                    }`}
+                                  >
+                                    <p className="font-bold">{alert.title}</p>
+                                    <p className="opacity-90">{alert.detail}</p>
+                                  </div>
+                                ))}
+                              </div>
+                            </>
+                          )}
+                        </div>
                       );
                     })}
                   </div>
@@ -428,16 +489,33 @@ export function ConciergeRadar({ trips, onOpenTrip }: ConciergeRadarProps) {
               </>
             ) : (
               <>
-                <input
-                  type="text"
-                  value={destSearch}
-                  onChange={(e) => {
-                    setDestSearch(e.target.value);
-                    setLookupResult(null);
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    if (destSearch.trim().length >= 2) {
+                      void runDestinationLookup(destSearch.trim());
+                    }
                   }}
-                  placeholder="Search destination..."
-                  className="w-full rounded-xl border border-[#CBD5E1] dark:border-white/15 bg-[#F8FAFC] dark:bg-[#09090B] px-3 py-1.5 text-xs text-[#0F172A] dark:text-white placeholder-[#94A3B8] dark:placeholder-zinc-500 focus:border-[#F5951C] focus:outline-none"
-                />
+                  className="flex gap-1.5"
+                >
+                  <input
+                    type="text"
+                    value={destSearch}
+                    onChange={(e) => {
+                      setDestSearch(e.target.value);
+                      setLookupResult(null);
+                    }}
+                    placeholder="Search any destination for weather & alerts..."
+                    className="flex-1 rounded-xl border border-[#CBD5E1] dark:border-white/15 bg-[#F8FAFC] dark:bg-[#09090B] px-3 py-1.5 text-xs text-[#0F172A] dark:text-white placeholder-[#94A3B8] dark:placeholder-zinc-500 focus:border-[#F5951C] focus:outline-none"
+                  />
+                  <button
+                    type="submit"
+                    disabled={lookupLoading || destSearch.trim().length < 2}
+                    className="rounded-xl bg-[#F5951C] px-3 py-1.5 text-[11px] font-bold text-[#0F172A] disabled:opacity-50"
+                  >
+                    {lookupLoading ? "…" : "Go"}
+                  </button>
+                </form>
 
                 <div className="flex flex-wrap gap-1.5">
                   {filteredPinned.map((dest) => (
@@ -473,15 +551,70 @@ export function ConciergeRadar({ trips, onOpenTrip }: ConciergeRadarProps) {
                 )}
 
                 {lookupResult && (
-                  <div className="p-3 rounded-xl bg-[#F8FAFC] dark:bg-[#09090B] border border-[#E2E8F0] dark:border-white/10 space-y-1.5">
-                    <div className="flex items-center justify-between">
+                  <div className="p-3 rounded-xl bg-[#F8FAFC] dark:bg-[#09090B] border border-[#E2E8F0] dark:border-white/10 space-y-2">
+                    <div className="flex items-center justify-between gap-2">
                       <span className="font-bold text-[#0F172A] dark:text-white">
-                        {lookupResult.destinationMeta?.canonical_name || lookupResult.query}
+                        {lookupResult.destinationMeta?.canonical_name ||
+                          lookupResult.weather?.resolvedName ||
+                          lookupResult.query}
+                        {lookupResult.weather?.country ? `, ${lookupResult.weather.country}` : ""}
                       </span>
                       <span className="text-[10px] font-mono text-[#F5951C]">
-                        {lookupResult.destinationMeta?.iana_timezone || "Asia/Kolkata"}
+                        {lookupResult.weather?.timezone ||
+                          lookupResult.destinationMeta?.iana_timezone ||
+                          "Asia/Kolkata"}
                       </span>
                     </div>
+
+                    {lookupResult.weather && (
+                      <div className="rounded-lg border border-[#E2E8F0] dark:border-white/10 bg-white dark:bg-[#121215] p-2.5 space-y-1.5">
+                        <div className="flex items-center justify-between">
+                          <span className="font-semibold text-[#0F172A] dark:text-white">
+                            {lookupResult.weather.conditionLabel}
+                          </span>
+                          {lookupResult.weather.temperatureC !== null && (
+                            <span className="text-sm font-bold text-[#F5951C]">
+                              {Math.round(lookupResult.weather.temperatureC)}°C
+                            </span>
+                          )}
+                        </div>
+                        <div className="flex flex-wrap gap-2 text-[10px] text-[#475569] dark:text-zinc-400">
+                          {lookupResult.weather.minTempC !== null &&
+                            lookupResult.weather.maxTempC !== null && (
+                              <span>
+                                Low/High: {Math.round(lookupResult.weather.minTempC)}°/
+                                {Math.round(lookupResult.weather.maxTempC)}°C
+                              </span>
+                            )}
+                          {lookupResult.weather.windSpeedKmh !== null && (
+                            <span>Wind: {Math.round(lookupResult.weather.windSpeedKmh)} km/h</span>
+                          )}
+                          {lookupResult.weather.visibilityKm !== null && (
+                            <span>Vis: {lookupResult.weather.visibilityKm} km</span>
+                          )}
+                          {lookupResult.weather.precipChancePct !== null && (
+                            <span>Rain: {lookupResult.weather.precipChancePct}%</span>
+                          )}
+                        </div>
+                        {Array.isArray(lookupResult.weather.alerts) &&
+                          lookupResult.weather.alerts.map((alert: any) => (
+                            <div
+                              key={alert.title}
+                              className={`rounded-lg px-2 py-1 text-[10px] border ${
+                                alert.level === "critical"
+                                  ? "bg-rose-500/10 border-rose-500/30 text-rose-700 dark:text-rose-300"
+                                  : alert.level === "warning"
+                                    ? "bg-amber-500/10 border-amber-500/30 text-amber-800 dark:text-amber-300"
+                                    : "bg-emerald-500/10 border-emerald-500/30 text-emerald-700 dark:text-emerald-300"
+                              }`}
+                            >
+                              <p className="font-bold">{alert.title}</p>
+                              <p className="opacity-90">{alert.detail}</p>
+                            </div>
+                          ))}
+                      </div>
+                    )}
+
                     <p className="text-[11px] text-[#475569] dark:text-zinc-400">
                       Vetted Vendors: <strong>{lookupResult.vendorCount}</strong> • Trips:{" "}
                       <strong>{lookupResult.tripCount}</strong> ({lookupResult.activeOrBookedTrips} active/booked)
