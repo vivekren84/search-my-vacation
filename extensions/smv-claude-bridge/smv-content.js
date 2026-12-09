@@ -15,6 +15,19 @@
 
   const deliveredTaskIds = new Set();
 
+  function safeSendRuntimeMessage(payload) {
+    try {
+      if (typeof chrome === "undefined" || !chrome.runtime?.id) return;
+      chrome.runtime.sendMessage(payload, () => {
+        if (chrome.runtime.lastError) {
+          // Ignore transient disconnect / reload errors
+        }
+      });
+    } catch {
+      // Extension context invalidated after reload — page refresh re-attaches cleanly
+    }
+  }
+
   // ── 1. Announce presence: respond to SMV_BRIDGE_PING from the page ────────
   //    The page posts SMV_BRIDGE_PING on mount; we reply with PONG immediately
   //    AND whenever a PING arrives (handles SPA re-mounts).
@@ -22,35 +35,28 @@
     if (event.source !== window || !event.data || typeof event.data !== "object") return;
 
     if (event.data.type === "SMV_BRIDGE_PING") {
+      if (typeof chrome === "undefined" || !chrome.runtime?.id) return;
       window.postMessage({ type: "SMV_BRIDGE_PONG", version: "1.0.1" }, "*");
-      chrome.runtime.sendMessage({ type: "SMV_FLUSH_PENDING_OUTPUT" }, () => void chrome.runtime.lastError);
+      safeSendRuntimeMessage({ type: "SMV_FLUSH_PENDING_OUTPUT" });
     }
 
     if (event.data.type === "SMV_LAUNCH_CLAUDE_TASK") {
       // Relay to background service worker
-      chrome.runtime.sendMessage(
-        {
-          type: "SMV_LAUNCH_CLAUDE_TASK",
-          taskId: event.data.taskId,
-          tripId: event.data.tripId || null,
-          tripCode: event.data.tripCode || null,
-          clientName: event.data.clientName || null,
-          clientMobile: event.data.clientMobile || null,
-          clientType: event.data.clientType || null,
-          destination: event.data.destination || null,
-          duration: event.data.duration || null,
-          sourceCity: event.data.sourceCity || null,
-          planningDetails: event.data.planningDetails || null,
-          prompt: event.data.prompt || "",
-          projectUrl: event.data.projectUrl || "https://claude.ai",
-        },
-        () => {
-          // ignore response — background handles everything
-          if (chrome.runtime.lastError) {
-            console.warn("[SMV Bridge] sendMessage error:", chrome.runtime.lastError.message);
-          }
-        }
-      );
+      safeSendRuntimeMessage({
+        type: "SMV_LAUNCH_CLAUDE_TASK",
+        taskId: event.data.taskId,
+        tripId: event.data.tripId || null,
+        tripCode: event.data.tripCode || null,
+        clientName: event.data.clientName || null,
+        clientMobile: event.data.clientMobile || null,
+        clientType: event.data.clientType || null,
+        destination: event.data.destination || null,
+        duration: event.data.duration || null,
+        sourceCity: event.data.sourceCity || null,
+        planningDetails: event.data.planningDetails || null,
+        prompt: event.data.prompt || "",
+        projectUrl: event.data.projectUrl || "https://claude.ai",
+      });
     }
   }
 
@@ -85,7 +91,7 @@
         },
         "*"
       );
-      chrome.runtime.sendMessage({ type: "SMV_CLAUDE_OUTPUT_ACK" }, () => void chrome.runtime.lastError);
+      safeSendRuntimeMessage({ type: "SMV_CLAUDE_OUTPUT_ACK" });
     }
   });
 })();
