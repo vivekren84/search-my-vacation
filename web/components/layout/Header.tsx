@@ -8,6 +8,7 @@ import SiteBrand from "@/components/brand/SiteBrand";
 import { siteConfig } from "@/config/site.config";
 import Container from "./Container";
 import { ThemeToggle } from "@/components/theme/ThemeToggle";
+import { HeaderSoundToggle } from "@/components/media/AmbientAudioPlayer";
 import { useCustomerAuth } from "@/context/CustomerAuthContext";
 
 export default function Header() {
@@ -137,7 +138,8 @@ export default function Header() {
             )}
           </div>
 
-          <div className="hidden md:flex">
+          <div className="hidden md:flex items-center gap-2">
+            <HeaderSoundToggle />
             <ThemeToggle variant="compact" />
           </div>
 
