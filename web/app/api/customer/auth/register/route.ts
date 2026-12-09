@@ -24,7 +24,7 @@ export async function POST(request: Request) {
     const mobileE164 = typeof mobile === "string" ? normalizeMobileE164(mobile) : null;
     if (!mobileE164) {
       return NextResponse.json(
-        { ok: false, message: "A valid mobile number (E.164 format, e.g. +919840123456) is mandatory." },
+        { ok: false, message: "A valid mobile number with country code (e.g. +91 90000 00000) is mandatory." },
         { status: 400 }
       );
     }

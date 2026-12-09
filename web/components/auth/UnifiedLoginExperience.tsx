@@ -601,7 +601,7 @@ function UnifiedLoginInner({ passwordRotationTitle }: { passwordRotationTitle: s
                             required
                             value={identifier}
                             onChange={(e) => setIdentifier(e.target.value)}
-                            placeholder="you@example.com or +9198401..."
+                            placeholder="you@example.com or +91 90000 00000"
                             className="w-full rounded-xl border border-[#e4d2b5] dark:border-white/15 bg-white dark:bg-[#09090B] px-4 py-2.5 text-sm text-[#2A211C] dark:text-white focus:border-[#F5951C] focus:outline-none"
                           />
                         </div>
@@ -707,7 +707,7 @@ function UnifiedLoginInner({ passwordRotationTitle }: { passwordRotationTitle: s
                           required
                           value={identifier}
                           onChange={(e) => setIdentifier(e.target.value)}
-                          placeholder="you@example.com or +9198401..."
+                          placeholder="you@example.com or +91 90000 00000"
                           className="w-full rounded-xl border border-[#e4d2b5] dark:border-white/15 bg-white dark:bg-[#09090B] px-4 py-2.5 text-sm text-[#2A211C] dark:text-white focus:border-[#F5951C] focus:outline-none"
                         />
                       </div>

@@ -105,7 +105,7 @@ export default function ForgotPasswordPage() {
                   required
                   value={identifier}
                   onChange={(e) => setIdentifier(e.target.value)}
-                  placeholder="you@example.com or +919840123456"
+                  placeholder="you@example.com or +91 90000 00000"
                   className="w-full rounded-lg border border-[#2A211C]/20 bg-white px-3.5 py-2.5 text-sm dark:border-white/15 dark:bg-white/5"
                 />
               </div>

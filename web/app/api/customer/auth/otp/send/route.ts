@@ -99,7 +99,7 @@ export async function POST(request: Request) {
           message:
             resolvedChannel === "email"
               ? "Please enter a valid email address."
-              : "Please enter a valid E.164 mobile number (e.g. +919840123456).",
+              : "Please enter a valid mobile number with country code (e.g. +91 90000 00000).",
         },
         { status: 400 }
       );
