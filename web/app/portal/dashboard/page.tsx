@@ -1957,6 +1957,8 @@ COMMERCIAL & PRICING GOVERNANCE:
 
                 // 4. Curation & Quotes (Proposals and customized itineraries under discussion)
                 if (
+                  ds === "in progress" ||
+                  ds.includes("progress") ||
                   ds.includes("proposal") ||
                   ds.includes("quote") ||
                   ds.includes("plan") ||
