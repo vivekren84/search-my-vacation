@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { StaffOption } from "./EditTripModal";
 import { StageGateModal } from "./StageGateModal";
 import { LetterheadModal } from "./LetterheadModal";
+import { VendorPayoutsPanel, ZohoSyncStrip } from "./ZohoAndPayoutsPanel";
 import { useDestinationClock } from "@/lib/portal/useDestinationClock";
 import { RELATIONSHIP_OPTIONS, normalizeRelationshipKey } from "@/lib/validations/household";
 
@@ -911,6 +912,16 @@ export function JourneyDetailDrawer({
                     )}
                   </div>
 
+                  {/* CRM-17-08: Zoho Books Lifecycle Strip */}
+                  <ZohoSyncStrip
+                    trip={trip}
+                    callerEmail={callerEmail}
+                    onSynced={(msg) => {
+                      showToastMsg(msg);
+                      loadWorkspace();
+                    }}
+                  />
+
                   {showAmendmentForm && (
                     <form
                       onSubmit={handleLogAmendment}
@@ -1194,6 +1205,16 @@ export function JourneyDetailDrawer({
               {/* TAB 3: STAYS, TRANSPORT & BOOKINGS (US-154-06) */}
               {activeTab === "bookings" && (
                 <div className="space-y-4">
+                  {isPrivilegeOrAbove && (
+                    <VendorPayoutsPanel
+                      tripId={tripId}
+                      callerEmail={callerEmail}
+                      onUpdated={(msg) => {
+                        showToastMsg(msg);
+                        loadWorkspace();
+                      }}
+                    />
+                  )}
                   <form
                     onSubmit={handleAddBooking}
                     className="p-4 rounded-xl bg-[#F8FAFC] dark:bg-[#09090B] border border-[#E2E8F0] dark:border-white/10 space-y-3"
