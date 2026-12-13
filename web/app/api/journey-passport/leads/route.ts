@@ -116,6 +116,26 @@ export async function POST(request: Request) {
 
     await processJourneyLead(parsed.value, { repository, notifier });
 
+    const { enqueueInboundEnquiry } = await import("@/lib/portal/inbound-enquiries");
+    const summary = parsed.value.passportSummary;
+    const destNames = (summary.preferredDestinations || []).map((d) => d.canonicalName).filter(Boolean);
+    await enqueueInboundEnquiry({
+      source: "journey_passport",
+      sourceRefId: parsed.value.passportReference,
+      travellerName: parsed.value.guestName || summary.name,
+      mobileE164: parsed.value.mobileE164,
+      destinationSummary: destNames.join(", ") || summary.getawayDescription || summary.dreamJourney || "Open to Suggestions",
+      travelMonth: summary.timing || null,
+      moodSignals: summary.travelStyles || [],
+      payload: {
+        passportReference: parsed.value.passportReference,
+        companion: summary.companion || null,
+        dreamJourney: summary.dreamJourney || null,
+        getawayDescription: summary.getawayDescription || null,
+        travelScope: summary.travelScope || null,
+      },
+    });
+
     emitDiagnosticLog({
       event: "lead_submission_success",
       level: "info",

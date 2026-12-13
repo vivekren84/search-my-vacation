@@ -14,6 +14,15 @@ interface StaffDealAuditItem {
   status: "pending" | "in_review" | "completed";
   scorecard: DealAuditScorecard | null;
   created_at: string;
+  sla_hours_remaining?: number;
+  customer_preferences?: {
+    preferred_stay_category?: string;
+    adults_count?: number;
+    children_count?: number;
+    seniors_count?: number;
+    comfort_tier?: string;
+    pace_preference?: string;
+  } | null;
   customer_accounts?: {
     full_name?: string;
     email?: string;
@@ -26,6 +35,7 @@ interface DealAuditsModalProps {
   reviewerName: string;
   onClose: () => void;
   onPendingCountChange?: (count: number) => void;
+  onConvertToJourney?: (item: StaffDealAuditItem) => void;
 }
 
 export function DealAuditsModal({
@@ -33,6 +43,7 @@ export function DealAuditsModal({
   reviewerName,
   onClose,
   onPendingCountChange,
+  onConvertToJourney,
 }: DealAuditsModalProps) {
   const [audits, setAudits] = useState<StaffDealAuditItem[]>([]);
   const [activeId, setActiveId] = useState<string | null>(null);
@@ -174,7 +185,22 @@ export function DealAuditsModal({
                       {a.travel_month} • {a.nights}N
                     </p>
                   </div>
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
+                    {a.status !== "completed" && typeof a.sla_hours_remaining === "number" && (
+                      <span
+                        className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
+                          a.sla_hours_remaining <= 0
+                            ? "bg-rose-500/15 text-rose-600 dark:text-rose-300"
+                            : a.sla_hours_remaining <= 6
+                              ? "bg-amber-500/20 text-amber-700 dark:text-amber-300"
+                              : "bg-sky-500/15 text-sky-700 dark:text-sky-300"
+                        }`}
+                      >
+                        {a.sla_hours_remaining <= 0
+                          ? `SLA Overdue (${Math.abs(a.sla_hours_remaining).toFixed(0)}h)`
+                          : `24h SLA: ${a.sla_hours_remaining.toFixed(0)}h left`}
+                      </span>
+                    )}
                     <span
                       className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold uppercase ${
                         a.status === "completed"
@@ -184,6 +210,15 @@ export function DealAuditsModal({
                     >
                       {a.status}
                     </span>
+                    {onConvertToJourney && (
+                      <button
+                        type="button"
+                        onClick={() => onConvertToJourney(a)}
+                        className="rounded-lg border border-[#F36523] px-2.5 py-1.5 text-xs font-bold text-[#F36523] hover:bg-[#F36523]/10"
+                      >
+                        Convert to Journey
+                      </button>
+                    )}
                     <button
                       type="button"
                       onClick={() => openEditor(a)}
@@ -224,6 +259,16 @@ export function DealAuditsModal({
                         <strong>Destination &amp; Window:</strong> {a.destination_name} • {a.travel_month} • {a.nights}N
                         {a.quoted_price_text ? ` • ${a.quoted_price_text}` : ""}
                       </p>
+                      {a.customer_preferences && (
+                        <p className="text-[#0F172A] dark:text-zinc-200">
+                          <strong>ACCT-01 Preferences:</strong>{" "}
+                          {a.customer_preferences.preferred_stay_category || "4-Star Premier"} •{" "}
+                          {a.customer_preferences.adults_count ?? 2}A
+                          {a.customer_preferences.children_count ? ` + ${a.customer_preferences.children_count}C` : ""}
+                          {a.customer_preferences.seniors_count ? ` + ${a.customer_preferences.seniors_count}S` : ""} •{" "}
+                          {a.customer_preferences.pace_preference || "Balanced"} Pace
+                        </p>
+                      )}
                       {a.quote_url ? (
                         <p>
                           <strong>Quote URL:</strong>{" "}

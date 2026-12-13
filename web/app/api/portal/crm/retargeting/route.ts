@@ -31,7 +31,7 @@ export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
   const includeDoNotContact = searchParams.get("includeDnd") === "true";
 
-  const [tripsRes, leadsRes, raahiRes, outreachRes, alertsRes, subsRes] =
+  const [tripsRes, leadsRes, raahiRes, outreachRes, alertsRes, subsRes, annualRes, custOptOutRes] =
     await Promise.all([
       fetch(
         `${config.projectUrl}/rest/v1/workspace_trips?trip_status=eq.Complete&select=id,deal_reference_id,destination,travel_year,travel_month,start_date,end_date,trip_status,travel_party_type,created_at,workspace_customers(primary_name,primary_mobile,primary_email)&order=created_at.desc&limit=1000`,
@@ -57,6 +57,14 @@ export async function GET(request: Request) {
         `${config.projectUrl}/rest/v1/customer_subscriptions?status=eq.active&select=customer_id`,
         { method: "GET", headers: headers(config.secretKey), signal: AbortSignal.timeout(6000) }
       ),
+      fetch(
+        `${config.projectUrl}/rest/v1/raahi_annual_plans?select=id,customer_id,plan_year,breaks,created_at,customer_accounts(full_name,mobile_e164,email)&order=plan_year.desc&limit=500`,
+        { method: "GET", headers: headers(config.secretKey), signal: AbortSignal.timeout(6000) }
+      ),
+      fetch(
+        `${config.projectUrl}/rest/v1/workspace_customers?marketing_opt_out=eq.true&select=primary_mobile,primary_email`,
+        { method: "GET", headers: headers(config.secretKey), signal: AbortSignal.timeout(6000) }
+      ),
     ]);
 
   const trips: TripRetargetingSourceRow[] = tripsRes.ok ? await tripsRes.json() : [];
@@ -67,6 +75,38 @@ export async function GET(request: Request) {
     customer_accounts?: { mobile_e164?: string | null; email?: string | null } | null;
   }> = alertsRes.ok ? await alertsRes.json() : [];
   const subRows: Array<{ customer_id: string }> = subsRes.ok ? await subsRes.json() : [];
+  const annualRows: Array<{
+    id: string;
+    customer_id: string;
+    plan_year: number;
+    breaks?: Array<{ month?: string; label?: string; destination?: string }> | null;
+    created_at: string;
+    customer_accounts?: { full_name: string; mobile_e164: string | null; email: string | null } | null;
+  }> = annualRes.ok ? await annualRes.json() : [];
+  const optOutCusts: Array<{ primary_mobile?: string | null; primary_email?: string | null }> = custOptOutRes.ok
+    ? await custOptOutRes.json()
+    : [];
+
+  // CRM-17-07: Surface Annual Vacation Planner target months 60-90 days ahead
+  const month60 = new Date(Date.now() + 60 * 86_400_000).toLocaleString("en-US", { month: "long" }).toLowerCase();
+  const month90 = new Date(Date.now() + 90 * 86_400_000).toLocaleString("en-US", { month: "long" }).toLowerCase();
+  for (const ap of annualRows) {
+    for (const br of ap.breaks || []) {
+      const m = (br.month || "").trim();
+      if (!m) continue;
+      const mLower = m.toLowerCase();
+      if (month60.startsWith(mLower.slice(0, 3)) || month90.startsWith(mLower.slice(0, 3))) {
+        raahiPlans.push({
+          id: `annual-${ap.id}-${m}`,
+          customer_id: ap.customer_id,
+          selected_destination_name: br.destination || br.label || "Annual Vacation Plan",
+          travel_month: m,
+          created_at: ap.created_at,
+          customer_accounts: ap.customer_accounts ?? null,
+        });
+      }
+    }
+  }
 
   const outreachMap = new Map<string, RetargetingOutreachRecord>();
   for (const row of outreachRows) {
@@ -78,6 +118,12 @@ export async function GET(request: Request) {
   for (const row of alertRows) {
     const mobile = row.customer_accounts?.mobile_e164?.replace(/\D/g, "").slice(-10);
     const email = row.customer_accounts?.email?.trim().toLowerCase();
+    if (mobile) dndPhones.add(mobile);
+    if (email) dndEmails.add(email);
+  }
+  for (const oc of optOutCusts) {
+    const mobile = oc.primary_mobile?.replace(/\D/g, "").slice(-10);
+    const email = oc.primary_email?.trim().toLowerCase();
     if (mobile) dndPhones.add(mobile);
     if (email) dndEmails.add(email);
   }

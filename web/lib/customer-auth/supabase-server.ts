@@ -312,10 +312,154 @@ export async function createCustomerAccountInSupabase(params: {
   return { ok: true, account: createdAccount };
 }
 
+function normalizeCompanionName(name: string): string {
+  return name.trim().replace(/\s+/g, " ").toLowerCase();
+}
+
+const VALID_COMPANION_RELATIONSHIPS = new Set([
+  "spouse",
+  "child",
+  "parent",
+  "parent_in_law",
+  "sibling",
+  "grandparent",
+  "extended_companion",
+]);
+
 /**
- * Ensures any customer_accounts record (Google Sign-In or email/OTP signup)
- * has a matching CUST-XXXXX row in workspace_customers so advisors and Super Admin
- * always see portal clients in Master Client Atelier CRM without creating duplicates.
+ * Non-destructively reconciles active household companions between
+ * customer_family_members (website) and workspace_client_companions (CRM)
+ * while strictly honoring R1.6.2/R1.6.3 partial unique indexes (max 1 active
+ * spouse, unique normalized active name, unique active passport, no self-add).
+ */
+async function reconcileHouseholdCompanions(params: {
+  projectUrl: string;
+  headers: Record<string, string>;
+  accountId: string;
+  workspaceCustomerId: string;
+  primaryName?: string | null;
+}): Promise<void> {
+  const { projectUrl, headers, accountId, workspaceCustomerId, primaryName } = params;
+  try {
+    const [famRes, crmRes] = await Promise.all([
+      fetch(
+        `${projectUrl}/rest/v1/customer_family_members?customer_id=eq.${encodeURIComponent(accountId)}&is_active=eq.true&select=id,full_name,relationship,dob,mobile_e164,email,dietary_override,mobility_notes,passport_number,passport_expiry_date`,
+        { method: "GET", headers, signal: AbortSignal.timeout(5000) }
+      ),
+      fetch(
+        `${projectUrl}/rest/v1/workspace_client_companions?client_id=eq.${encodeURIComponent(workspaceCustomerId)}&is_active=eq.true&select=id,full_name,relationship,dob,mobile_e164,email,dietary_override,mobility_notes,passport_number,passport_expiry_date`,
+        { method: "GET", headers, signal: AbortSignal.timeout(5000) }
+      ),
+    ]);
+    if (!famRes.ok || !crmRes.ok) return;
+
+    type CompanionRow = {
+      id: string;
+      full_name: string;
+      relationship: string;
+      dob?: string | null;
+      mobile_e164?: string | null;
+      email?: string | null;
+      dietary_override?: string | null;
+      mobility_notes?: string | null;
+      passport_number?: string | null;
+      passport_expiry_date?: string | null;
+    };
+
+    const famRows = (await famRes.json()) as CompanionRow[];
+    const crmRows = (await crmRes.json()) as CompanionRow[];
+    const primaryNorm = primaryName ? normalizeCompanionName(primaryName) : "";
+
+    // 1. Push missing website family members -> CRM workspace_client_companions
+    const crmNames = new Set(crmRows.map((r) => normalizeCompanionName(r.full_name)));
+    let crmHasSpouse = crmRows.some((r) => r.relationship === "spouse");
+    const crmPassports = new Set(
+      crmRows.map((r) => r.passport_number?.trim().toUpperCase()).filter(Boolean) as string[]
+    );
+
+    for (const f of famRows) {
+      const norm = normalizeCompanionName(f.full_name);
+      if (!norm || norm === primaryNorm || crmNames.has(norm)) continue;
+      const rel = VALID_COMPANION_RELATIONSHIPS.has(f.relationship) ? f.relationship : "extended_companion";
+      if (rel === "spouse" && crmHasSpouse) continue;
+      const pp = f.passport_number?.trim().toUpperCase() || null;
+      if (pp && crmPassports.has(pp)) continue;
+
+      const ins = await fetch(`${projectUrl}/rest/v1/workspace_client_companions`, {
+        method: "POST",
+        headers,
+        body: JSON.stringify({
+          client_id: workspaceCustomerId,
+          full_name: f.full_name.trim(),
+          relationship: rel,
+          dob: f.dob || null,
+          mobile_e164: f.mobile_e164 || null,
+          email: f.email || null,
+          dietary_override: f.dietary_override || null,
+          mobility_notes: f.mobility_notes || null,
+          passport_number: pp,
+          passport_expiry_date: f.passport_expiry_date || null,
+          is_active: true,
+        }),
+        signal: AbortSignal.timeout(4000),
+      }).catch(() => null);
+
+      if (ins?.ok) {
+        crmNames.add(norm);
+        if (rel === "spouse") crmHasSpouse = true;
+        if (pp) crmPassports.add(pp);
+      }
+    }
+
+    // 2. Push missing CRM companions -> website customer_family_members
+    const famNames = new Set(famRows.map((r) => normalizeCompanionName(r.full_name)));
+    let famHasSpouse = famRows.some((r) => r.relationship === "spouse");
+    const famPassports = new Set(
+      famRows.map((r) => r.passport_number?.trim().toUpperCase()).filter(Boolean) as string[]
+    );
+
+    for (const c of crmRows) {
+      const norm = normalizeCompanionName(c.full_name);
+      if (!norm || norm === primaryNorm || famNames.has(norm)) continue;
+      const rel = VALID_COMPANION_RELATIONSHIPS.has(c.relationship) ? c.relationship : "extended_companion";
+      if (rel === "spouse" && famHasSpouse) continue;
+      const pp = c.passport_number?.trim().toUpperCase() || null;
+      if (pp && famPassports.has(pp)) continue;
+
+      const ins = await fetch(`${projectUrl}/rest/v1/customer_family_members`, {
+        method: "POST",
+        headers,
+        body: JSON.stringify({
+          customer_id: accountId,
+          full_name: c.full_name.trim(),
+          relationship: rel,
+          dob: c.dob || null,
+          mobile_e164: c.mobile_e164 || null,
+          email: c.email || null,
+          dietary_override: c.dietary_override || null,
+          mobility_notes: c.mobility_notes || null,
+          passport_number: pp,
+          passport_expiry_date: c.passport_expiry_date || null,
+          is_active: true,
+        }),
+        signal: AbortSignal.timeout(4000),
+      }).catch(() => null);
+
+      if (ins?.ok) {
+        famNames.add(norm);
+        if (rel === "spouse") famHasSpouse = true;
+        if (pp) famPassports.add(pp);
+      }
+    }
+  } catch {
+    // Non-blocking companion reconciliation
+  }
+}
+
+/**
+ * Ensures any customer_accounts record (Google Sign-In, email/OTP signup, or mobile completion)
+ * links cleanly to an existing CUST-XXXXX row in workspace_customers via auth_user_id, E.164 mobile,
+ * or email without creating duplicates or overwriting advisor notes, and reconciles R1.6.2 companions.
  */
 export async function syncCustomerAccountToWorkspaceMaster(params: {
   accountId: string;
@@ -332,19 +476,23 @@ export async function syncCustomerAccountToWorkspaceMaster(params: {
   const mobileDigits = mobile ? mobile.replace(/\D/g, "").slice(-10) : "";
 
   try {
-    // 1. Check if already present in workspace_customers by mobile or email
-    const filters: string[] = [];
+    // 1. Check if already present in workspace_customers by auth_user_id, mobile (primary/secondary), or email
+    const filters: string[] = [`auth_user_id.eq.${encodeURIComponent(params.accountId)}`];
+    if (mobileDigits.length >= 7) {
+      filters.push(`primary_mobile.ilike.*${mobileDigits}`);
+      filters.push(`secondary_mobile.ilike.*${mobileDigits}`);
+    }
     if (email) filters.push(`primary_email.ilike.${encodeURIComponent(email)}`);
-    if (mobileDigits.length >= 7) filters.push(`primary_mobile.ilike.*${mobileDigits}`);
-    if (filters.length === 0) return;
 
     const existingRes = await fetch(
-      `${config.projectUrl}/rest/v1/workspace_customers?or=(${filters.join(",")})&select=id,primary_mobile,primary_email,primary_name&limit=1`,
+      `${config.projectUrl}/rest/v1/workspace_customers?or=(${filters.join(",")})&select=id,customer_code,auth_user_id,primary_mobile,primary_email,primary_name&order=created_at.asc&limit=1`,
       { method: "GET", headers, signal: AbortSignal.timeout(5000) }
     );
     if (existingRes.ok) {
       const existing = (await existingRes.json()) as Array<{
         id: string;
+        customer_code?: string | null;
+        auth_user_id?: string | null;
         primary_mobile?: string | null;
         primary_email?: string | null;
         primary_name?: string | null;
@@ -352,6 +500,9 @@ export async function syncCustomerAccountToWorkspaceMaster(params: {
       if (existing.length > 0) {
         const match = existing[0];
         const patch: Record<string, unknown> = {};
+        if (!match.auth_user_id) {
+          patch.auth_user_id = params.accountId;
+        }
         if (!match.primary_mobile && mobile) {
           patch.primary_mobile = mobile;
           patch.needs_contact_enrichment = false;
@@ -366,15 +517,34 @@ export async function syncCustomerAccountToWorkspaceMaster(params: {
             { method: "PATCH", headers, body: JSON.stringify(patch), signal: AbortSignal.timeout(4000) }
           ).catch(() => {});
         }
+        if (match.customer_code) {
+          await fetch(
+            `${config.projectUrl}/rest/v1/customer_accounts?id=eq.${encodeURIComponent(params.accountId)}`,
+            {
+              method: "PATCH",
+              headers,
+              body: JSON.stringify({ crm_customer_code: match.customer_code, updated_at: new Date().toISOString() }),
+              signal: AbortSignal.timeout(4000),
+            }
+          ).catch(() => {});
+        }
+        await reconcileHouseholdCompanions({
+          projectUrl: config.projectUrl,
+          headers,
+          accountId: params.accountId,
+          workspaceCustomerId: match.id,
+          primaryName: match.primary_name || params.fullName,
+        });
         return;
       }
     }
 
     // 2. Insert new CUST-XXXXX master row
-    await fetch(`${config.projectUrl}/rest/v1/workspace_customers`, {
+    const insertRes = await fetch(`${config.projectUrl}/rest/v1/workspace_customers`, {
       method: "POST",
-      headers,
+      headers: { ...headers, Prefer: "return=representation" },
       body: JSON.stringify({
+        auth_user_id: params.accountId,
         primary_name: params.fullName.trim() || email.split("@")[0] || "Portal Traveller",
         primary_mobile: mobile,
         primary_email: email || null,
@@ -387,6 +557,30 @@ export async function syncCustomerAccountToWorkspaceMaster(params: {
       }),
       signal: AbortSignal.timeout(5000),
     });
+
+    if (insertRes.ok) {
+      const created = (await insertRes.json()) as Array<{ id: string; customer_code?: string | null; primary_name?: string | null }>;
+      if (created[0]?.customer_code) {
+        await fetch(
+          `${config.projectUrl}/rest/v1/customer_accounts?id=eq.${encodeURIComponent(params.accountId)}`,
+          {
+            method: "PATCH",
+            headers,
+            body: JSON.stringify({ crm_customer_code: created[0].customer_code, updated_at: new Date().toISOString() }),
+            signal: AbortSignal.timeout(4000),
+          }
+        ).catch(() => {});
+      }
+      if (created[0]?.id) {
+        await reconcileHouseholdCompanions({
+          projectUrl: config.projectUrl,
+          headers,
+          accountId: params.accountId,
+          workspaceCustomerId: created[0].id,
+          primaryName: created[0].primary_name || params.fullName,
+        });
+      }
+    }
   } catch {
     // Non-blocking sync
   }

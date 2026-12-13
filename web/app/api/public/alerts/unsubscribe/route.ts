@@ -25,6 +25,7 @@ export async function GET(request: Request) {
         apikey: config.secretKey,
         Authorization: `Bearer ${config.secretKey}`,
         "Content-Type": "application/json",
+        Prefer: "return=representation",
       },
       body: JSON.stringify({
         seasonal_notes_opt_in: false,
@@ -39,6 +40,23 @@ export async function GET(request: Request) {
 
   if (!res.ok) {
     return NextResponse.json({ ok: false, message: "Could not process unsubscribe." }, { status: 500 });
+  }
+
+  const updatedPrefs = (await res.json().catch(() => [])) as Array<{ customer_id?: string }>;
+  if (updatedPrefs[0]?.customer_id) {
+    await fetch(
+      `${config.projectUrl}/rest/v1/workspace_customers?auth_user_id=eq.${encodeURIComponent(updatedPrefs[0].customer_id)}`,
+      {
+        method: "PATCH",
+        headers: {
+          apikey: config.secretKey,
+          Authorization: `Bearer ${config.secretKey}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ marketing_opt_out: true, updated_at: new Date().toISOString() }),
+        signal: AbortSignal.timeout(4000),
+      }
+    ).catch(() => {});
   }
 
   return new NextResponse(

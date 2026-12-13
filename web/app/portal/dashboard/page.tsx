@@ -11,7 +11,8 @@ import { EditTripModal, EditableTrip, StaffOption } from "@/components/portal/Ed
 import { EditCustomerModal, EditableCustomer } from "@/components/portal/EditCustomerModal";
 import { EditStaffModal, EditableStaffMember } from "@/components/portal/EditStaffModal";
 import { ItineraryBuilderPanel } from "@/components/portal/ItineraryBuilderPanel";
-import { NewJourneyModal, CustomerLookupOption } from "@/components/portal/NewJourneyModal";
+import { NewJourneyModal, CustomerLookupOption, InboundLeadPrefill } from "@/components/portal/NewJourneyModal";
+import { InboundLeadsModal } from "@/components/portal/InboundLeadsModal";
 import { JourneyDetailDrawer } from "@/components/portal/JourneyDetailDrawer";
 import { StageGateModal } from "@/components/portal/StageGateModal";
 import { ConciergeRadar } from "@/components/portal/ConciergeRadar";
@@ -22,6 +23,10 @@ import { ExportTripsModal } from "@/components/portal/ExportTripsModal";
 import { PendingTestimonialsModal } from "@/components/portal/PendingTestimonialsModal";
 import { DealAuditsModal } from "@/components/portal/DealAuditsModal";
 import { RetargetingModal } from "@/components/portal/RetargetingModal";
+import { TaskInboxModal } from "@/components/portal/TaskInboxModal";
+import { NewsletterSubscribersModal } from "@/components/portal/NewsletterSubscribersModal";
+import { MembershipConfigsModal } from "@/components/portal/MembershipConfigsModal";
+import { ExecutiveAnalyticsModal } from "@/components/portal/ExecutiveAnalyticsModal";
 
 interface StaffSession {
   fullName: string;
@@ -229,7 +234,14 @@ export default function PortalDashboardPage() {
   const [pendingTestimonialsCount, setPendingTestimonialsCount] = useState(0);
   const [showDealAuditsModal, setShowDealAuditsModal] = useState(false);
   const [pendingDealAuditsCount, setPendingDealAuditsCount] = useState(0);
+  const [showInboundLeadsModal, setShowInboundLeadsModal] = useState(false);
+  const [unassignedLeadsCount, setUnassignedLeadsCount] = useState(0);
   const [showRetargetingModal, setShowRetargetingModal] = useState(false);
+  const [showTaskInboxModal, setShowTaskInboxModal] = useState(false);
+  const [urgentTasksCount, setUrgentTasksCount] = useState(0);
+  const [showNewsletterModal, setShowNewsletterModal] = useState(false);
+  const [showMembershipConfigsModal, setShowMembershipConfigsModal] = useState(false);
+  const [showAnalyticsModal, setShowAnalyticsModal] = useState(false);
   const [exportingFinancialCsv, setExportingFinancialCsv] = useState(false);
   const [inviteName, setInviteName] = useState("");
   const [inviteEmail, setInviteEmail] = useState("");
@@ -370,6 +382,7 @@ export default function PortalDashboardPage() {
   // Release 1.5.4: + New Journey, Unified Drawer, Stage Gates & Operational Quick-Filters
   const [showNewJourneyModal, setShowNewJourneyModal] = useState(false);
   const [newJourneyCustomer, setNewJourneyCustomer] = useState<CustomerLookupOption | null>(null);
+  const [inboundLeadPrefill, setInboundLeadPrefill] = useState<InboundLeadPrefill | null>(null);
   const [drawerTripId, setDrawerTripId] = useState<string | null>(null);
   const [quickFilter, setQuickFilter] = useState<
     "all" | "mine" | "departing14" | "payment_due" | "on_hold" | "domestic" | "international" | "cancelled"
@@ -381,7 +394,24 @@ export default function PortalDashboardPage() {
     targetStage: "Booked/Won" | "On Hold" | "Lost" | "Cancelled" | "In Progress" | "Complete";
   } | null>(null);
 
+  function refreshInboundLeadsCount(emailOverride?: string) {
+    const staffEmail = emailOverride || session?.email || "";
+    if (!staffEmail) return;
+    fetch("/api/portal/crm/inbound-leads?status=Unassigned", {
+      cache: "no-store",
+      headers: { "x-staff-email": staffEmail },
+    })
+      .then((r) => r.json())
+      .then((d) => {
+        if (d?.ok && typeof d.unassignedCount === "number") {
+          setUnassignedLeadsCount(d.unassignedCount);
+        }
+      })
+      .catch(() => {});
+  }
+
   function refreshApprovalsData() {
+    refreshInboundLeadsCount();
     fetch("/api/portal/crm/trips/approvals?status=pending")
       .then((res) => res.json())
       .then((data) => {
@@ -1804,30 +1834,100 @@ COMMERCIAL & PRICING GOVERNANCE:
   return (
     <div className="min-h-screen bg-[#F8FAFC] dark:bg-[#09090B] text-[#0F172A] dark:text-white flex flex-col font-sans transition-colors duration-200 pb-24">
       {/* Top Staff Navbar — Fully Unified with Search My Vacation */}
-      <header className="border-b border-[#E2E8F0] dark:border-white/10 bg-[#0F172A] dark:bg-[#09090B] px-3 sm:px-8 py-3 flex items-center justify-between gap-2 sticky top-0 z-40 shadow-md transition-colors">
-        <div className="flex items-center gap-3 sm:gap-6 min-w-0">
-          <Link href="/" title="Go to Search My Vacation Home (Session Persists)" className="shrink-0">
-            <SiteBrand variant="header" surface="dark" linked={false} className="w-24 sm:w-36 text-white" />
-          </Link>
+      <header className="border-b border-[#E2E8F0] dark:border-white/10 bg-[#0F172A] dark:bg-[#09090B] px-3 sm:px-8 py-3 sticky top-0 z-40 shadow-md transition-colors">
+        <div className="flex items-center justify-between gap-4">
+          <div className="flex items-center gap-3 sm:gap-6 shrink-0">
+            <Link href="/" title="Go to Search My Vacation Home (Session Persists)" className="shrink-0">
+              <SiteBrand variant="header" surface="dark" linked={false} className="w-28 sm:w-36 text-white" />
+            </Link>
 
-          {/* Integrated Main Site Navigation */}
-          <nav className="hidden 2xl:flex items-center gap-4 text-xs font-medium text-white/70">
-            <Link href="/" className="hover:text-white transition">
-              Home
+            {/* Integrated Main Site Navigation */}
+            <nav className="hidden lg:flex items-center gap-4 text-xs font-medium text-white/70">
+              <Link href="/" className="hover:text-white transition">
+                Home
+              </Link>
+              <Link href="/destinations" className="hover:text-white transition">
+                Destinations
+              </Link>
+              <Link href="/experiences" className="hover:text-white transition">
+                Experiences
+              </Link>
+              <Link href="/travel-inspiration" className="hover:text-white transition">
+                Inspiration
+              </Link>
+            </nav>
+          </div>
+
+          <div className="flex items-center gap-2 shrink-0">
+            <ThemeToggle variant="compact" />
+
+            <Link
+              href="/portal/profile"
+              className="flex items-center gap-2 rounded-full border border-white/20 bg-white/10 hover:bg-white/15 px-2 sm:px-3 py-1 sm:py-1.5 text-xs text-white transition hover:border-[#F5951C] shadow-sm shrink-0"
+              title="View / Edit Advisor Workspace Profile"
+            >
+              <StaffAvatar name={session.fullName} size="xs" />
+              <div className="text-left hidden md:block">
+                <p className="text-[11px] font-bold leading-tight text-white flex items-center gap-1">
+                  <span>{session.fullName.split(" ")[0]}</span>
+                  <span className="text-[10px] text-white/50">⚙️</span>
+                </p>
+                <p className="text-[9px] uppercase tracking-wider text-[#F5951C] font-semibold leading-tight">
+                  {isSuperAdmin ? "Super Admin" : session.role.replace("_", " ")}
+                </p>
+              </div>
             </Link>
-            <Link href="/destinations" className="hover:text-white transition">
-              Destinations
-            </Link>
-            <Link href="/experiences" className="hover:text-white transition">
-              Experiences
-            </Link>
-            <Link href="/travel-inspiration" className="hover:text-white transition">
-              Inspiration
-            </Link>
-          </nav>
+
+            <button
+              onClick={handleSignOut}
+              className="whitespace-nowrap rounded-full border border-white/20 px-2.5 sm:px-3.5 py-1.5 text-[11px] sm:text-xs font-semibold uppercase tracking-wider text-white/80 hover:border-[#F5951C] hover:text-[#F5951C] transition shrink-0"
+            >
+              <span className="hidden sm:inline">Sign Out</span>
+              <span className="sm:hidden">Exit</span>
+            </button>
+          </div>
         </div>
 
-        <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+        {/* Row 2: Wrap-friendly CRM Action Pills Strip (Zero overlap with logo) */}
+        <div className="mt-2.5 pt-2.5 border-t border-white/10 flex flex-wrap items-center gap-1.5 sm:gap-2">
+          {/* Unassigned Inbound Leads Queue Pill (CRM-17-01) */}
+          <button
+            onClick={() => setShowInboundLeadsModal(true)}
+            className={`flex items-center gap-1.5 rounded-full px-2.5 sm:px-3.5 py-1.5 text-[11px] sm:text-xs font-bold uppercase tracking-wider transition shadow-md whitespace-nowrap ${
+              unassignedLeadsCount > 0
+                ? "bg-emerald-500 text-white hover:bg-emerald-600"
+                : "border border-white/20 bg-white/10 text-white hover:border-[#F5951C]"
+            }`}
+            title="Unassigned Inbound Leads Queue (CRM-17-01)"
+          >
+            <span className="hidden sm:inline">Inbound Leads ({unassignedLeadsCount})</span>
+            <span className="sm:hidden">Leads ({unassignedLeadsCount})</span>
+          </button>
+
+          {/* Role-Scoped Executive Analytics Pill (CRM-17-11 / US-015) */}
+          <button
+            onClick={() => setShowAnalyticsModal(true)}
+            className="flex items-center gap-1.5 rounded-full border border-white/20 bg-white/10 px-2.5 sm:px-3.5 py-1.5 text-[11px] sm:text-xs font-bold uppercase tracking-wider text-white transition shadow-md hover:border-[#F5951C] whitespace-nowrap"
+            title="Role-Scoped Analytics & Pipeline (CRM-17-11)"
+          >
+            <span className="hidden sm:inline">Analytics</span>
+            <span className="sm:hidden">Stats</span>
+          </button>
+
+          {/* Unified Task Inbox Pill (CRM-17-09) */}
+          <button
+            onClick={() => setShowTaskInboxModal(true)}
+            className={`flex items-center gap-1.5 rounded-full px-2.5 sm:px-3.5 py-1.5 text-[11px] sm:text-xs font-bold uppercase tracking-wider transition shadow-md whitespace-nowrap ${
+              urgentTasksCount > 0
+                ? "bg-rose-500 text-white hover:bg-rose-600"
+                : "border border-white/20 bg-white/10 text-white hover:border-[#F5951C]"
+            }`}
+            title="Unified Advisor Follow-Up & Task Inbox (CRM-17-09)"
+          >
+            <span className="hidden sm:inline">My Tasks ({urgentTasksCount})</span>
+            <span className="sm:hidden">Tasks ({urgentTasksCount})</span>
+          </button>
+
           {/* Retargeting Queue Pill (CRM-RET-01) */}
           <button
             onClick={() => setShowRetargetingModal(true)}
@@ -1853,6 +1953,26 @@ COMMERCIAL & PRICING GOVERNANCE:
           </button>
 
           {/* Pending Traveller Reviews Pill (Super Admin Only) */}
+          {(session.role === "super_admin" || session.role === "administrator" || session.role === "privilege_user") && (
+            <button
+              onClick={() => setShowNewsletterModal(true)}
+              className="flex items-center gap-1.5 rounded-full border border-white/20 bg-white/10 px-2.5 sm:px-3.5 py-1.5 text-[11px] sm:text-xs font-bold uppercase tracking-wider text-white transition shadow-md hover:border-[#F5951C] whitespace-nowrap"
+              title="Newsletter & Seasonal Subscribers (ACCT-06 / CRM-17-07)"
+            >
+              <span className="hidden sm:inline">Newsletter</span>
+              <span className="sm:hidden">News</span>
+            </button>
+          )}
+          {(session.role === "super_admin" || session.role === "administrator") && (
+            <button
+              onClick={() => setShowMembershipConfigsModal(true)}
+              className="flex items-center gap-1.5 rounded-full border border-white/20 bg-white/10 px-2.5 sm:px-3.5 py-1.5 text-[11px] sm:text-xs font-bold uppercase tracking-wider text-white transition shadow-md hover:border-[#F5951C] whitespace-nowrap"
+              title="Raahi Tier & Entitlement Configs (CRM-17-03)"
+            >
+              <span className="hidden sm:inline">Raahi Config</span>
+              <span className="sm:hidden">Raahi</span>
+            </button>
+          )}
           {isSuperAdmin && (
             <button
               onClick={() => setShowTestimonialsModal(true)}
@@ -1886,34 +2006,6 @@ COMMERCIAL & PRICING GOVERNANCE:
               <span className="sm:hidden">Invite</span>
             </button>
           )}
-
-          <ThemeToggle variant="compact" />
-
-          {/* Prominent Profile Access (Punch-List Item 2) */}
-          <Link
-            href="/portal/profile"
-            className="flex items-center gap-2 rounded-full border border-white/20 bg-white/10 hover:bg-white/15 px-2 sm:px-3 py-1 sm:py-1.5 text-xs text-white transition hover:border-[#F5951C] shadow-sm shrink-0"
-            title="View / Edit Advisor Workspace Profile"
-          >
-            <StaffAvatar name={session.fullName} size="xs" />
-            <div className="text-left hidden md:block">
-              <p className="text-[11px] font-bold leading-tight text-white flex items-center gap-1">
-                <span>{session.fullName.split(" ")[0]}</span>
-                <span className="text-[10px] text-white/50">⚙️</span>
-              </p>
-              <p className="text-[9px] uppercase tracking-wider text-[#F5951C] font-semibold leading-tight">
-                {isSuperAdmin ? "Super Admin" : session.role.replace("_", " ")}
-              </p>
-            </div>
-          </Link>
-
-          <button
-            onClick={handleSignOut}
-            className="whitespace-nowrap rounded-full border border-white/20 px-2.5 sm:px-3.5 py-1.5 text-[11px] sm:text-xs font-semibold uppercase tracking-wider text-white/80 hover:border-[#F5951C] hover:text-[#F5951C] transition shrink-0"
-          >
-            <span className="hidden sm:inline">Sign Out</span>
-            <span className="sm:hidden">Exit</span>
-          </button>
         </div>
       </header>
 
@@ -5381,16 +5473,31 @@ COMMERCIAL & PRICING GOVERNANCE:
           }))}
           staffOptions={staffOptions}
           preselectedCustomer={newJourneyCustomer}
+          inboundLeadPrefill={inboundLeadPrefill}
           callerEmail={session.email}
           callerName={session.fullName}
           callerRole={session.role}
           onClose={() => {
             setShowNewJourneyModal(false);
             setNewJourneyCustomer(null);
+            setInboundLeadPrefill(null);
           }}
-          onCreated={(res) => {
+          onCreated={async (res) => {
+            const convertedEnquiryId = inboundLeadPrefill?.enquiryId;
             setShowNewJourneyModal(false);
             setNewJourneyCustomer(null);
+            setInboundLeadPrefill(null);
+            if (convertedEnquiryId) {
+              await fetch(`/api/portal/crm/inbound-leads/${encodeURIComponent(convertedEnquiryId)}`, {
+                method: "PATCH",
+                headers: { "Content-Type": "application/json", "x-staff-email": session.email },
+                body: JSON.stringify({
+                  action: "convert",
+                  convertedTripId: res.tripId,
+                }),
+              }).catch(() => {});
+              refreshInboundLeadsCount();
+            }
             setCrmNotice(res.message);
             setTimeout(() => setCrmNotice(null), 5000);
             refreshCrmData();
@@ -5457,6 +5564,7 @@ COMMERCIAL & PRICING GOVERNANCE:
       {editingCustomer && (
         <EditCustomerModal
           customer={editingCustomer}
+          callerEmail={session.email}
           onClose={() => setEditingCustomer(null)}
           onSaved={(msg) => {
             setEditingCustomer(null);
@@ -5508,11 +5616,104 @@ COMMERCIAL & PRICING GOVERNANCE:
       )}
 
       {/* External Deal Audits Modal (RAAHI-04) */}
+      <InboundLeadsModal
+        isOpen={showInboundLeadsModal}
+        callerEmail={session.email}
+        onClose={() => setShowInboundLeadsModal(false)}
+        onCountChange={(count) => setUnassignedLeadsCount(count)}
+        onConvertLead={(lead) => {
+          setShowInboundLeadsModal(false);
+          const matchedCust = lead.workspace_customer_id
+            ? crmCustomers.find((c) => c.id === lead.workspace_customer_id) || null
+            : crmCustomers.find(
+                (c) =>
+                  (lead.mobile_e164 && c.primaryMobile?.includes(lead.mobile_e164.replace(/\D/g, "").slice(-10))) ||
+                  (lead.email && c.primaryEmail?.toLowerCase() === lead.email.toLowerCase())
+              ) || null;
+          setNewJourneyCustomer(
+            matchedCust
+              ? {
+                  id: matchedCust.id,
+                  customerCode: matchedCust.customerCode,
+                  primaryName: matchedCust.primaryName,
+                  primaryMobile: matchedCust.primaryMobile,
+                  primaryEmail: matchedCust.primaryEmail,
+                }
+              : null
+          );
+          setInboundLeadPrefill({
+            enquiryId: lead.id,
+            travellerName: lead.traveller_name,
+            mobileE164: lead.mobile_e164,
+            email: lead.email,
+            destinationSummary: lead.destination_summary,
+            travelMonth: lead.travel_month,
+            adultsCount: lead.adults_count,
+            childrenCount: lead.children_count,
+          });
+          setShowNewJourneyModal(true);
+        }}
+      />
       <DealAuditsModal
         isOpen={showDealAuditsModal}
         reviewerName={session.fullName}
         onClose={() => setShowDealAuditsModal(false)}
         onPendingCountChange={(count) => setPendingDealAuditsCount(count)}
+        onConvertToJourney={(item) => {
+          setShowDealAuditsModal(false);
+          const email = item.customer_accounts?.email?.toLowerCase();
+          const mobileDigits = item.customer_accounts?.mobile_e164?.replace(/\D/g, "").slice(-10) || "";
+          const matchedCust =
+            crmCustomers.find(
+              (c) =>
+                (mobileDigits && c.primaryMobile?.includes(mobileDigits)) ||
+                (email && c.primaryEmail?.toLowerCase() === email)
+            ) || null;
+          setNewJourneyCustomer(
+            matchedCust
+              ? {
+                  id: matchedCust.id,
+                  customerCode: matchedCust.customerCode,
+                  primaryName: matchedCust.primaryName,
+                  primaryMobile: matchedCust.primaryMobile,
+                  primaryEmail: matchedCust.primaryEmail,
+                }
+              : null
+          );
+          setInboundLeadPrefill({
+            enquiryId: "",
+            travellerName: item.customer_accounts?.full_name || "Compare Deals Traveller",
+            mobileE164: item.customer_accounts?.mobile_e164 || null,
+            email: item.customer_accounts?.email || null,
+            destinationSummary: item.destination_name,
+            travelMonth: item.travel_month,
+            adultsCount: item.customer_preferences?.adults_count ?? 2,
+            childrenCount: item.customer_preferences?.children_count ?? 0,
+          });
+          setShowNewJourneyModal(true);
+        }}
+      />
+      <TaskInboxModal
+        isOpen={showTaskInboxModal}
+        callerEmail={session.email}
+        onClose={() => setShowTaskInboxModal(false)}
+        onOpenTrip={(tripId) => setDrawerTripId(tripId)}
+        onCountChange={(count) => setUrgentTasksCount(count)}
+      />
+      <NewsletterSubscribersModal
+        isOpen={showNewsletterModal}
+        callerEmail={session.email}
+        onClose={() => setShowNewsletterModal(false)}
+      />
+      <MembershipConfigsModal
+        isOpen={showMembershipConfigsModal}
+        callerEmail={session.email}
+        onClose={() => setShowMembershipConfigsModal(false)}
+      />
+      <ExecutiveAnalyticsModal
+        isOpen={showAnalyticsModal}
+        callerEmail={session.email}
+        onClose={() => setShowAnalyticsModal(false)}
       />
 
       {/* Old Client Retargeting Modal (CRM-RET-01) */}
