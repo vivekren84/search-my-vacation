@@ -7,6 +7,7 @@ import Header from "@/components/layout/Header";
 import PublicFooter from "@/components/layout/PublicFooter";
 import Container from "@/components/layout/Container";
 import { useCustomerAuth } from "@/context/CustomerAuthContext";
+import { DocumentVaultSection } from "@/components/customer/DocumentVaultSection";
 import {
   RELATIONSHIP_OPTIONS,
   isMinorAgeGroupAllowed,
@@ -672,6 +673,7 @@ export default function MyJourneysPage() {
                       Enter full name exactly as printed on the Passport (Given Name + Surname) to avoid airline name-change penalties. Age guide: Under 5 yrs usually stays complimentary at hotels; 6–11 yrs is treated as Child (with or without extra bed, based on hotel policy &amp; your preference); 12+ yrs is Adult for flights &amp; domestic hotels (select international hotels treat 10+ yrs as Adult).
                     </p>
                   </div>
+                  <DocumentVaultSection />
                 </div>
               )}
 
