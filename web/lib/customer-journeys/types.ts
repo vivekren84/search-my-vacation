@@ -8,7 +8,7 @@ export interface WishlistItem {
   createdAt?: string;
 }
 
-export type FamilyAgeGroup = "Adult" | "Child" | "Senior";
+export type FamilyAgeGroup = "Adult" | "Child" | "Infant" | "Senior";
 
 export interface FamilyMemberRecord {
   id: string;

@@ -48,14 +48,10 @@ export function AmbientAudioProvider({ children }: { children: React.ReactNode }
         setShowDiscoveryTooltip(false);
       }
 
-      const storedState = localStorage.getItem(STORAGE_STATE_KEY);
-      const legacyMuted = localStorage.getItem(LEGACY_MUTED_KEY);
-      if (storedState === "unmuted" && legacyMuted !== "true") {
-        // User explicitly chose unmuted in a prior session
-        setIsMuted(false);
-      } else {
-        setIsMuted(true);
-      }
+      // R163-06: Always start muted on fresh page load so the UI honestly reflects
+      // browser autoplay policy; a single click unmutes and plays immediately.
+      setIsMuted(true);
+      setIsPlaying(false);
     } catch {
       // Graceful fallback for privacy/restricted browsing modes
     }

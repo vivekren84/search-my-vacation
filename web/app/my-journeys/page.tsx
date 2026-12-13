@@ -9,6 +9,7 @@ import Container from "@/components/layout/Container";
 import { useCustomerAuth } from "@/context/CustomerAuthContext";
 import {
   RELATIONSHIP_OPTIONS,
+  isMinorAgeGroupAllowed,
   normalizeRelationshipKey,
   validateHouseholdMemberInput,
 } from "@/lib/validations/household";
@@ -178,9 +179,23 @@ export default function MyJourneysPage() {
     setFamilyError(null);
     setFamilyWarning(null);
 
+    const hasActiveSpouse = familyMembers.some(
+      (m) => !m.isPrimarySelf && normalizeRelationshipKey(m.relation) === "spouse"
+    );
+    const effectiveRel =
+      hasActiveSpouse && normalizeRelationshipKey(newMemberRelation) === "spouse"
+        ? "child"
+        : newMemberRelation;
+    const minorAllowed = isMinorAgeGroupAllowed(normalizeRelationshipKey(effectiveRel));
+    const effectiveAgeGroup: FamilyAgeGroup =
+      !minorAllowed && (newMemberAgeGroup === "Child" || newMemberAgeGroup === "Infant")
+        ? "Adult"
+        : newMemberAgeGroup;
+
     const check = validateHouseholdMemberInput({
       fullName: newMemberName,
-      relationship: newMemberRelation,
+      relationship: effectiveRel,
+      ageGroup: effectiveAgeGroup,
       dob: newMemberDob || null,
       passportNumber: newMemberPassport || null,
       primaryName: customer?.fullName || null,
@@ -205,7 +220,7 @@ export default function MyJourneysPage() {
         body: JSON.stringify({
           fullName: check.sanitizedName,
           relation: check.relationshipKey,
-          ageGroup: newMemberAgeGroup,
+          ageGroup: effectiveAgeGroup,
           dob: check.dob,
           dietaryOverride: newMemberDietary.trim() || undefined,
           mobilityNotes: newMemberMobility.trim() || undefined,
@@ -541,6 +556,11 @@ export default function MyJourneysPage() {
                         hasActiveSpouse && normalizeRelationshipKey(newMemberRelation) === "spouse"
                           ? "child"
                           : newMemberRelation;
+                      const minorAllowed = isMinorAgeGroupAllowed(normalizeRelationshipKey(effectiveRel));
+                      const effectiveAgeGroup: FamilyAgeGroup =
+                        !minorAllowed && (newMemberAgeGroup === "Child" || newMemberAgeGroup === "Infant")
+                          ? "Adult"
+                          : newMemberAgeGroup;
                       return (
                         <form onSubmit={handleAddFamilyMember} className="space-y-3">
                           <div className="grid grid-cols-1 gap-3 sm:grid-cols-4">
@@ -554,7 +574,16 @@ export default function MyJourneysPage() {
                             />
                             <select
                               value={effectiveRel}
-                              onChange={(e) => setNewMemberRelation(e.target.value)}
+                              onChange={(e) => {
+                                const nextRel = e.target.value;
+                                setNewMemberRelation(nextRel);
+                                if (
+                                  !isMinorAgeGroupAllowed(normalizeRelationshipKey(nextRel)) &&
+                                  (newMemberAgeGroup === "Child" || newMemberAgeGroup === "Infant")
+                                ) {
+                                  setNewMemberAgeGroup("Adult");
+                                }
+                              }}
                               className="rounded-lg border border-[#2A211C]/20 bg-white px-3 py-2 text-sm dark:border-white/15 dark:bg-[#161412]"
                             >
                               {RELATIONSHIP_OPTIONS.map((opt) => (
@@ -569,12 +598,17 @@ export default function MyJourneysPage() {
                               ))}
                             </select>
                             <select
-                              value={newMemberAgeGroup}
+                              value={effectiveAgeGroup}
                               onChange={(e) => setNewMemberAgeGroup(e.target.value as FamilyAgeGroup)}
                               className="rounded-lg border border-[#2A211C]/20 bg-white px-3 py-2 text-sm dark:border-white/15 dark:bg-[#161412]"
                             >
                               <option value="Adult">Adult (12–59 yrs)</option>
-                              <option value="Child">Child (Under 12 yrs)</option>
+                              <option value="Child" disabled={!minorAllowed}>
+                                Child (2–11 yrs){!minorAllowed ? " (Not valid)" : ""}
+                              </option>
+                              <option value="Infant" disabled={!minorAllowed}>
+                                Infant (Under 2 yrs){!minorAllowed ? " (Not valid)" : ""}
+                              </option>
                               <option value="Senior">Senior (60+ yrs)</option>
                             </select>
                             <button

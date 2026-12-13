@@ -9,14 +9,14 @@
  */
 
 import { isValidMobileNumber, normalizeNationalDigits } from "../phone/phone-normalization";
-import { hasNumericCharacter, sanitizeTravellerName } from "./traveller-name";
+import { hasDisallowedNameCharacter, hasNumericCharacter } from "./traveller-name";
 
 export const NAME_MIN_LENGTH = 2;
-export const NAME_MAX_LENGTH = 80;
+export const NAME_MAX_LENGTH = 50;
 
 export const PASSPORT_VALIDATION_MESSAGES = {
-  NAME_REQUIRED: "Please share the name you would like us to use.",
-  NAME_INVALID: "Please enter a valid name using letters, spaces, or hyphens (2–80 characters).",
+  NAME_REQUIRED: "Please enter a valid name using letters only.",
+  NAME_INVALID: "Please enter a valid name using letters only.",
   MOBILE_REQUIRED: "Please enter your mobile number to receive your verification code.",
   MOBILE_INVALID: "Please enter a valid 10-digit mobile number.",
   DATES_REQUIRED: "Please select both a start date and an end date.",
@@ -47,7 +47,12 @@ export function validateTravellerName(rawName: string): { isValid: boolean; erro
     return { isValid: false, error: PASSPORT_VALIDATION_MESSAGES.NAME_REQUIRED };
   }
 
-  if (cleaned.length > NAME_MAX_LENGTH || !/\p{L}/u.test(cleaned) || hasNumericCharacter(cleaned)) {
+  if (
+    cleaned.length > NAME_MAX_LENGTH ||
+    !/\p{L}/u.test(cleaned) ||
+    hasNumericCharacter(cleaned) ||
+    hasDisallowedNameCharacter(cleaned)
+  ) {
     return { isValid: false, error: PASSPORT_VALIDATION_MESSAGES.NAME_INVALID };
   }
 
@@ -130,4 +135,4 @@ export function hasValidTravelStyles(styles: string[]): boolean {
   return validateTravelStyles(styles).isValid;
 }
 
-export { sanitizeTravellerName };
+export { sanitizeTravellerName } from "./traveller-name";

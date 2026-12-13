@@ -110,7 +110,8 @@ export default function JourneyPassport() {
     return { source: "direct" };
   }, [destinationParam, experienceParam, inspirationParam, moodParam]);
 
-  const passport = useJourneyPassport(entryContext);
+  const resumeParam = params.get("resume");
+  const passport = useJourneyPassport(entryContext, { autoResume: resumeParam === "1" });
   const entryPreselection = resolveJourneyEntryPreselection(passport.state.entryContext);
 
   // Modular OTP state machine (Release 1.4 — TD-01)
@@ -168,12 +169,13 @@ export default function JourneyPassport() {
       passport.dispatch({ type: "update", value: updates });
     }
     if (
+      resumeParam !== "1" &&
       customer.fullName?.trim() &&
       (passport.moment.id === "welcome" || passport.moment.id === "about-you")
     ) {
       passport.dispatch({ type: "go-to", value: "companions", direction: "forward" });
     }
-  }, [customer, passport]);
+  }, [customer, passport, resumeParam]);
 
   // Pre-fill Chapter 4 (styles + timing) & Chapter 5 (confirmed destination) from Raahi
   useEffect(() => {
@@ -561,7 +563,7 @@ export default function JourneyPassport() {
         </button>
       </header>
 
-      <main>
+      <main className={passport.moment.id !== "welcome" ? "pb-24" : undefined}>
         <section
           className={`layout-container layout-container--wide relative ${
             passport.moment.id === "welcome"
@@ -662,14 +664,6 @@ export default function JourneyPassport() {
                 showEntryAdvisory={isJourneyEntryPreselectionActive(entryPreselection, "pace-and-timing", passport.state)}
                 onUpdate={update}
                 onToggle={(value) => passport.dispatch({ type: "toggle-style", value })}
-              />
-            ) : null}
-
-            {passport.moment.id === "destination" ? (
-              <DestinationMoment
-                headingRef={headingRef}
-                moment={passport.moment}
-                state={passport.state}
                 onPreferredDestinationsChange={(preferredDestinations) => update({ preferredDestinations })}
                 onGetawayDescriptionChange={(getawayDescription) => update({ getawayDescription })}
               />

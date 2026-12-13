@@ -29,7 +29,14 @@
 // accepted embedded newlines, and that is unchanged by this card.
 
 export function sanitizeTravellerName(raw: string): string {
-  return raw.replace(/[\r\n]+/g, " ").replace(/\p{Nd}/gu, "");
+  return raw
+    .replace(/[\r\n]+/g, " ")
+    .replace(/[^\p{L}\p{M}\s.'-]/gu, "")
+    .slice(0, 50);
+}
+
+export function hasDisallowedNameCharacter(value: string): boolean {
+  return /[^\p{L}\p{M}\s.'-]/u.test(value);
 }
 
 /**

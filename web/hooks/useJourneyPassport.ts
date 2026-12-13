@@ -12,6 +12,7 @@ import { sanitizeTravellerName } from "@/lib/journey-passport/traveller-name";
 import { isJourneyEntryDestinationTheme, isJourneyEntryExperience, isJourneyEntryInspiration, isJourneyFeeling, JOURNEY_PASSPORT_SCHEMA_VERSION, type JourneyMomentId, type JourneyPassportDraft, type JourneyPassportEntryContext, type JourneyPassportState } from "@/types/journey-passport.types";
 
 export const JOURNEY_PASSPORT_SESSION_KEY = "smv:journey-passport:v1";
+export const JOURNEY_PASSPORT_LOCAL_KEY = "smv_passport_draft_v1";
 export const JOURNEY_PASSPORT_ENTRY_KEY = "smv:journey-passport:entry:v1";
 const MAX_DRAFT_AGE = 24 * 60 * 60 * 1000;
 
@@ -65,11 +66,12 @@ function sanitiseDraft(value: unknown): JourneyPassportDraft | null {
   const draft = value as Partial<JourneyPassportDraft>;
   if (draft.schemaVersion !== JOURNEY_PASSPORT_SCHEMA_VERSION || !draft.state || typeof draft.savedAt !== "number" || Date.now() - draft.savedAt > MAX_DRAFT_AGE) return null;
   const raw = draft.state as Partial<JourneyPassportState>;
-  const currentMoment = momentValues.has(raw.currentMoment as JourneyMomentId) ? raw.currentMoment as JourneyMomentId : "welcome";
+  const rawMoment = raw.currentMoment === "destination" ? "pace-and-timing" : raw.currentMoment;
+  const currentMoment = momentValues.has(rawMoment as JourneyMomentId) ? rawMoment as JourneyMomentId : "welcome";
   const entryContext = sanitiseEntryContext(raw.entryContext);
   const state: JourneyPassportState = {
     ...createInitialJourneyPassportState(entryContext), currentMoment,
-    name: typeof raw.name === "string" ? sanitizeTravellerName(raw.name).slice(0, 80) : "",
+    name: typeof raw.name === "string" ? sanitizeTravellerName(raw.name) : "",
     companion: companionValues.has(raw.companion ?? "") ? raw.companion! : "",
     dreamJourney: dreamValues.has(raw.dreamJourney ?? "") ? raw.dreamJourney! : "",
     travelStyles: Array.isArray(raw.travelStyles) ? [...new Set(raw.travelStyles.filter((item): item is string => typeof item === "string" && styleValues.has(item)))].slice(0, 3) : [],
@@ -79,7 +81,7 @@ function sanitiseDraft(value: unknown): JourneyPassportDraft | null {
     getawayDescription: typeof raw.getawayDescription === "string" ? sanitizeGetawayDescription(raw.getawayDescription) : "",
     mobile: typeof raw.mobile === "string" ? raw.mobile.replace(/\D/g, "").slice(0, 10) : "",
     journeyReference: typeof raw.journeyReference === "string" ? raw.journeyReference.slice(0, 12) : "",
-    visitedMoments: Array.isArray(raw.visitedMoments) ? raw.visitedMoments.filter((id): id is JourneyMomentId => momentValues.has(id as JourneyMomentId)) : ["welcome"],
+    visitedMoments: Array.isArray(raw.visitedMoments) ? [...new Set(raw.visitedMoments.map((id): string => (id === "destination" ? "pace-and-timing" : String(id))).filter((id): id is JourneyMomentId => momentValues.has(id as JourneyMomentId)))] : ["welcome"],
     completion: "idle", navigationDirection: "none", updatedAt: typeof raw.updatedAt === "number" ? raw.updatedAt : draft.savedAt,
   };
   const currentIndex = journeyMomentIndex(state.currentMoment);
@@ -88,13 +90,44 @@ function sanitiseDraft(value: unknown): JourneyPassportDraft | null {
   return { schemaVersion: JOURNEY_PASSPORT_SCHEMA_VERSION, state, savedAt: draft.savedAt };
 }
 
-export function useJourneyPassport(initialEntryContext: JourneyPassportEntryContext = {}) {
+function readStoredDraft(): string | null {
+  try {
+    return localStorage.getItem(JOURNEY_PASSPORT_LOCAL_KEY) ?? sessionStorage.getItem(JOURNEY_PASSPORT_SESSION_KEY);
+  } catch {
+    return null;
+  }
+}
+
+function writeStoredDraft(draft: JourneyPassportDraft) {
+  const serialized = JSON.stringify(draft);
+  try {
+    localStorage.setItem(JOURNEY_PASSPORT_LOCAL_KEY, serialized);
+  } catch { /* ignore */ }
+  try {
+    sessionStorage.setItem(JOURNEY_PASSPORT_SESSION_KEY, serialized);
+  } catch { /* ignore */ }
+}
+
+function removeStoredDraft() {
+  try {
+    localStorage.removeItem(JOURNEY_PASSPORT_LOCAL_KEY);
+  } catch { /* ignore */ }
+  try {
+    sessionStorage.removeItem(JOURNEY_PASSPORT_SESSION_KEY);
+  } catch { /* ignore */ }
+}
+
+export function useJourneyPassport(
+  initialEntryContext: JourneyPassportEntryContext = {},
+  options: { autoResume?: boolean } = {},
+) {
   const entryContextRef = useRef(initialEntryContext);
+  const autoResumeRef = useRef(Boolean(options.autoResume));
   const [state, dispatch] = useReducer(reducer, initialEntryContext, createInitialJourneyPassportState);
   const [hydrated, setHydrated] = useState(false);
   const [resumeDraft, setResumeDraft] = useState<JourneyPassportDraft | null>(null);
   const currentIndex = journeyMomentIndex(state.currentMoment);
-  const moment = journeyMoments[currentIndex];
+  const moment = journeyMoments[currentIndex] ?? journeyMoments[0];
   const isValid = moment.validate(state);
 
   useEffect(() => {
@@ -102,16 +135,28 @@ export function useJourneyPassport(initialEntryContext: JourneyPassportEntryCont
     try {
       const storedEntry = sessionStorage.getItem(JOURNEY_PASSPORT_ENTRY_KEY);
       if (storedEntry) { const parsedEntry: unknown = JSON.parse(storedEntry); entryContext = { ...entryContext, ...sanitiseEntryContext(parsedEntry) }; sessionStorage.removeItem(JOURNEY_PASSPORT_ENTRY_KEY); dispatch({ type: "reset", value: entryContext }); }
-      const storedDraft = sessionStorage.getItem(JOURNEY_PASSPORT_SESSION_KEY);
-      if (storedDraft) { const safe = sanitiseDraft(JSON.parse(storedDraft)); if (safe) setResumeDraft(safe); else sessionStorage.removeItem(JOURNEY_PASSPORT_SESSION_KEY); }
-    } catch { sessionStorage.removeItem(JOURNEY_PASSPORT_SESSION_KEY); }
+      const storedDraft = readStoredDraft();
+      if (storedDraft) {
+        const safe = sanitiseDraft(JSON.parse(storedDraft));
+        if (safe) {
+          if (autoResumeRef.current && safe.state.currentMoment !== "welcome") {
+            dispatch({ type: "restore", value: safe.state });
+            setResumeDraft(null);
+          } else {
+            setResumeDraft(safe);
+          }
+        } else {
+          removeStoredDraft();
+        }
+      }
+    } catch { removeStoredDraft(); }
     window.history.replaceState({ ...(window.history.state ?? {}), journeyMoment: "welcome" }, "");
     setHydrated(true);
   }, []); // Initial browser hydration only.
 
   useEffect(() => {
     if (!hydrated || state.completion !== "idle" || state.currentMoment === "welcome") return;
-    try { const draft: JourneyPassportDraft = { schemaVersion: JOURNEY_PASSPORT_SCHEMA_VERSION, state, savedAt: Date.now() }; sessionStorage.setItem(JOURNEY_PASSPORT_SESSION_KEY, JSON.stringify(draft)); } catch { /* In-memory flow remains available. */ }
+    writeStoredDraft({ schemaVersion: JOURNEY_PASSPORT_SCHEMA_VERSION, state, savedAt: Date.now() });
   }, [hydrated, state]);
 
   useEffect(() => {
@@ -130,7 +175,17 @@ export function useJourneyPassport(initialEntryContext: JourneyPassportEntryCont
   const completedMoments = useMemo(() => journeyMoments.filter((candidate, index) => index < currentIndex && candidate.validate(state)).map((candidate) => candidate.id), [currentIndex, state]);
   const navigate = (id: JourneyMomentId, direction: "forward" | "backward", history: "push" | "none" = "push") => { dispatch({ type: "go-to", value: id, direction }); if (history === "push") window.history.pushState({ ...(window.history.state ?? {}), journeyMoment: id }, ""); };
   const next = () => { if (!isValid || currentIndex >= journeyMoments.length - 1) return false; navigate(journeyMoments[currentIndex + 1].id, "forward"); return true; };
-  const previous = () => { if (currentIndex <= 0) return false; window.history.back(); return true; };
+  const previous = () => {
+    if (currentIndex <= 0) return false;
+    const targetId = journeyMoments[currentIndex - 1].id;
+    if (targetId === "welcome" && state.currentMoment !== "welcome") {
+      const draft: JourneyPassportDraft = { schemaVersion: JOURNEY_PASSPORT_SCHEMA_VERSION, state, savedAt: Date.now() };
+      setResumeDraft(draft);
+      writeStoredDraft(draft);
+    }
+    navigate(targetId, "backward", "none");
+    return true;
+  };
   const goTo = (id: JourneyMomentId) => { const target = journeyMomentIndex(id); if (target < 0 || target > currentIndex) return; navigate(id, target < currentIndex ? "backward" : "forward"); };
   const resume = () => {
     if (!resumeDraft) return;
@@ -140,8 +195,8 @@ export function useJourneyPassport(initialEntryContext: JourneyPassportEntryCont
     journeyMoments.slice(1, target + 1).forEach((candidate) => window.history.pushState({ ...(window.history.state ?? {}), journeyMoment: candidate.id }, ""));
     setResumeDraft(null);
   };
-  const startAgain = () => { try { sessionStorage.removeItem(JOURNEY_PASSPORT_SESSION_KEY); } catch {} setResumeDraft(null); dispatch({ type: "reset", value: initialEntryContext }); };
-  const clearDraft = () => { try { sessionStorage.removeItem(JOURNEY_PASSPORT_SESSION_KEY); } catch {} };
+  const startAgain = () => { removeStoredDraft(); setResumeDraft(null); dispatch({ type: "reset", value: initialEntryContext }); };
+  const clearDraft = () => { removeStoredDraft(); };
 
   return { state, moment, currentIndex, completedMoments, isValid, hydrated, resumeDraft, dispatch, next, previous, goTo, resume, startAgain, clearDraft };
 }

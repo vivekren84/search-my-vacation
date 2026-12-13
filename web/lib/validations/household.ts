@@ -79,6 +79,31 @@ export function isValidRelationshipValue(raw: string | null | undefined): boolea
   ].includes(v);
 }
 
+export const ADULT_ONLY_RELATIONSHIPS = new Set<HouseholdRelationship>([
+  "spouse",
+  "parent",
+  "parent_in_law",
+  "grandparent",
+]);
+
+export function isMinorAgeGroupAllowed(rel: HouseholdRelationship): boolean {
+  return !ADULT_ONLY_RELATIONSHIPS.has(rel);
+}
+
+export function validateRelationshipAgeGroup(
+  rel: HouseholdRelationship,
+  ageGroup: string | null | undefined
+): { ok: true } | { ok: false; message: string } {
+  if (!ageGroup) return { ok: true };
+  if ((ageGroup === "Child" || ageGroup === "Infant") && !isMinorAgeGroupAllowed(rel)) {
+    return {
+      ok: false,
+      message: `${getRelationshipLabel(rel)} cannot be listed as ${ageGroup}. Please select Adult or Senior.`,
+    };
+  }
+  return { ok: true };
+}
+
 export function getRelationshipLabel(rel: string | null | undefined): string {
   const key = normalizeRelationshipKey(rel);
   return RELATIONSHIP_OPTIONS.find((o) => o.value === key)?.label || "Extended Family / Companion";
@@ -315,6 +340,7 @@ export function validateHouseholdMemberInput(params: {
   editingId?: string | null;
   fullName: string;
   relationship: string;
+  ageGroup?: string | null;
   dob?: string | null;
   mobile?: string | null;
   email?: string | null;
@@ -348,6 +374,11 @@ export function validateHouseholdMemberInput(params: {
     };
   }
   const relKey = normalizeRelationshipKey(params.relationship);
+
+  const ageGroupCheck = validateRelationshipAgeGroup(relKey, params.ageGroup);
+  if (!ageGroupCheck.ok) {
+    return { ok: false, status: 400, message: ageGroupCheck.message };
+  }
 
   const activeOthers = params.existingMembers.filter(
     (m) => m.isActive !== false && !m.isPrimarySelf && m.id !== params.editingId
