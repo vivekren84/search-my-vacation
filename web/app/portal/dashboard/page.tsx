@@ -11,7 +11,8 @@ import { EditTripModal, EditableTrip, StaffOption } from "@/components/portal/Ed
 import { EditCustomerModal, EditableCustomer } from "@/components/portal/EditCustomerModal";
 import { EditStaffModal, EditableStaffMember } from "@/components/portal/EditStaffModal";
 import { ItineraryBuilderPanel } from "@/components/portal/ItineraryBuilderPanel";
-import { NewJourneyModal, CustomerLookupOption } from "@/components/portal/NewJourneyModal";
+import { NewJourneyModal, CustomerLookupOption, InboundLeadPrefill } from "@/components/portal/NewJourneyModal";
+import { InboundLeadsModal } from "@/components/portal/InboundLeadsModal";
 import { JourneyDetailDrawer } from "@/components/portal/JourneyDetailDrawer";
 import { StageGateModal } from "@/components/portal/StageGateModal";
 import { ConciergeRadar } from "@/components/portal/ConciergeRadar";
@@ -229,6 +230,8 @@ export default function PortalDashboardPage() {
   const [pendingTestimonialsCount, setPendingTestimonialsCount] = useState(0);
   const [showDealAuditsModal, setShowDealAuditsModal] = useState(false);
   const [pendingDealAuditsCount, setPendingDealAuditsCount] = useState(0);
+  const [showInboundLeadsModal, setShowInboundLeadsModal] = useState(false);
+  const [unassignedLeadsCount, setUnassignedLeadsCount] = useState(0);
   const [showRetargetingModal, setShowRetargetingModal] = useState(false);
   const [exportingFinancialCsv, setExportingFinancialCsv] = useState(false);
   const [inviteName, setInviteName] = useState("");
@@ -370,6 +373,7 @@ export default function PortalDashboardPage() {
   // Release 1.5.4: + New Journey, Unified Drawer, Stage Gates & Operational Quick-Filters
   const [showNewJourneyModal, setShowNewJourneyModal] = useState(false);
   const [newJourneyCustomer, setNewJourneyCustomer] = useState<CustomerLookupOption | null>(null);
+  const [inboundLeadPrefill, setInboundLeadPrefill] = useState<InboundLeadPrefill | null>(null);
   const [drawerTripId, setDrawerTripId] = useState<string | null>(null);
   const [quickFilter, setQuickFilter] = useState<
     "all" | "mine" | "departing14" | "payment_due" | "on_hold" | "domestic" | "international" | "cancelled"
@@ -381,7 +385,24 @@ export default function PortalDashboardPage() {
     targetStage: "Booked/Won" | "On Hold" | "Lost" | "Cancelled" | "In Progress" | "Complete";
   } | null>(null);
 
+  function refreshInboundLeadsCount(emailOverride?: string) {
+    const staffEmail = emailOverride || session?.email || "";
+    if (!staffEmail) return;
+    fetch("/api/portal/crm/inbound-leads?status=Unassigned", {
+      cache: "no-store",
+      headers: { "x-staff-email": staffEmail },
+    })
+      .then((r) => r.json())
+      .then((d) => {
+        if (d?.ok && typeof d.unassignedCount === "number") {
+          setUnassignedLeadsCount(d.unassignedCount);
+        }
+      })
+      .catch(() => {});
+  }
+
   function refreshApprovalsData() {
+    refreshInboundLeadsCount();
     fetch("/api/portal/crm/trips/approvals?status=pending")
       .then((res) => res.json())
       .then((data) => {
@@ -1828,6 +1849,20 @@ COMMERCIAL & PRICING GOVERNANCE:
         </div>
 
         <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+          {/* Unassigned Inbound Leads Queue Pill (CRM-17-01) */}
+          <button
+            onClick={() => setShowInboundLeadsModal(true)}
+            className={`flex items-center gap-1.5 rounded-full px-2.5 sm:px-3.5 py-1.5 text-[11px] sm:text-xs font-bold uppercase tracking-wider transition shadow-md whitespace-nowrap ${
+              unassignedLeadsCount > 0
+                ? "bg-emerald-500 text-white hover:bg-emerald-600"
+                : "border border-white/20 bg-white/10 text-white hover:border-[#F5951C]"
+            }`}
+            title="Unassigned Inbound Leads Queue (CRM-17-01)"
+          >
+            <span className="hidden sm:inline">Inbound Leads ({unassignedLeadsCount})</span>
+            <span className="sm:hidden">Leads ({unassignedLeadsCount})</span>
+          </button>
+
           {/* Retargeting Queue Pill (CRM-RET-01) */}
           <button
             onClick={() => setShowRetargetingModal(true)}
@@ -5381,16 +5416,31 @@ COMMERCIAL & PRICING GOVERNANCE:
           }))}
           staffOptions={staffOptions}
           preselectedCustomer={newJourneyCustomer}
+          inboundLeadPrefill={inboundLeadPrefill}
           callerEmail={session.email}
           callerName={session.fullName}
           callerRole={session.role}
           onClose={() => {
             setShowNewJourneyModal(false);
             setNewJourneyCustomer(null);
+            setInboundLeadPrefill(null);
           }}
-          onCreated={(res) => {
+          onCreated={async (res) => {
+            const convertedEnquiryId = inboundLeadPrefill?.enquiryId;
             setShowNewJourneyModal(false);
             setNewJourneyCustomer(null);
+            setInboundLeadPrefill(null);
+            if (convertedEnquiryId) {
+              await fetch(`/api/portal/crm/inbound-leads/${encodeURIComponent(convertedEnquiryId)}`, {
+                method: "PATCH",
+                headers: { "Content-Type": "application/json", "x-staff-email": session.email },
+                body: JSON.stringify({
+                  action: "convert",
+                  convertedTripId: res.tripId,
+                }),
+              }).catch(() => {});
+              refreshInboundLeadsCount();
+            }
             setCrmNotice(res.message);
             setTimeout(() => setCrmNotice(null), 5000);
             refreshCrmData();
@@ -5508,6 +5558,44 @@ COMMERCIAL & PRICING GOVERNANCE:
       )}
 
       {/* External Deal Audits Modal (RAAHI-04) */}
+      <InboundLeadsModal
+        isOpen={showInboundLeadsModal}
+        callerEmail={session.email}
+        onClose={() => setShowInboundLeadsModal(false)}
+        onCountChange={(count) => setUnassignedLeadsCount(count)}
+        onConvertLead={(lead) => {
+          setShowInboundLeadsModal(false);
+          const matchedCust = lead.workspace_customer_id
+            ? crmCustomers.find((c) => c.id === lead.workspace_customer_id) || null
+            : crmCustomers.find(
+                (c) =>
+                  (lead.mobile_e164 && c.primaryMobile?.includes(lead.mobile_e164.replace(/\D/g, "").slice(-10))) ||
+                  (lead.email && c.primaryEmail?.toLowerCase() === lead.email.toLowerCase())
+              ) || null;
+          setNewJourneyCustomer(
+            matchedCust
+              ? {
+                  id: matchedCust.id,
+                  customerCode: matchedCust.customerCode,
+                  primaryName: matchedCust.primaryName,
+                  primaryMobile: matchedCust.primaryMobile,
+                  primaryEmail: matchedCust.primaryEmail,
+                }
+              : null
+          );
+          setInboundLeadPrefill({
+            enquiryId: lead.id,
+            travellerName: lead.traveller_name,
+            mobileE164: lead.mobile_e164,
+            email: lead.email,
+            destinationSummary: lead.destination_summary,
+            travelMonth: lead.travel_month,
+            adultsCount: lead.adults_count,
+            childrenCount: lead.children_count,
+          });
+          setShowNewJourneyModal(true);
+        }}
+      />
       <DealAuditsModal
         isOpen={showDealAuditsModal}
         reviewerName={session.fullName}

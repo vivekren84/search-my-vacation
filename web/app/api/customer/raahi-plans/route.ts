@@ -83,6 +83,26 @@ export async function POST(request: Request) {
 
   // AI-04: Update preference signals ONLY if customer opted in
   const profile = await getCustomerWithPreferencesById(session.customerId);
+  const { enqueueInboundEnquiry } = await import("@/lib/portal/inbound-enquiries");
+  await enqueueInboundEnquiry({
+    source: "raahi_explorer",
+    sourceRefId: typeof created[0]?.id === "string" ? created[0].id : null,
+    customerAccountId: session.customerId,
+    travellerName: profile?.account.fullName || session.email.split("@")[0] || "Raahi Traveller",
+    mobileE164: profile?.account.mobileE164 || null,
+    email: profile?.account.email || session.email,
+    destinationSummary: body.selectedDestinationSlug || body.title || "Raahi Curated Plan",
+    travelMonth: body.travelMonth || null,
+    stayCategory: profile?.preferences.preferredStayCategory || null,
+    adultsCount: profile?.preferences.adultsCount ?? 2,
+    childrenCount: profile?.preferences.childrenCount ?? 0,
+    moodSignals: Array.isArray(body.moods) ? body.moods : [],
+    payload: {
+      departureCity: body.departureCity || "Chennai",
+      nights: Math.max(1, Number(body.nights ?? 5)),
+      designerReviewNotes: (body.designerReviewNotes || "").trim(),
+    },
+  });
   if (profile?.preferences.consentPersonalization) {
     await fetch(`${config.projectUrl}/rest/v1/raahi_preference_signals`, {
       method: "POST",
