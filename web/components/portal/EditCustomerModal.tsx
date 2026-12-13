@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { MultiContactEditor, StructuredContact } from "./MultiContactEditor";
 import { validateEmailWithTypoHint } from "@/lib/validations/household";
 
@@ -17,11 +17,12 @@ export interface EditableCustomer {
 
 interface EditCustomerModalProps {
   customer: EditableCustomer;
+  callerEmail?: string;
   onClose: () => void;
   onSaved: (message: string) => void;
 }
 
-export function EditCustomerModal({ customer, onClose, onSaved }: EditCustomerModalProps) {
+export function EditCustomerModal({ customer, callerEmail = "", onClose, onSaved }: EditCustomerModalProps) {
   const [primaryName, setPrimaryName] = useState(customer.primaryName || "");
   const [primaryMobile, setPrimaryMobile] = useState(customer.primaryMobile || "");
   const [secondaryMobile, setSecondaryMobile] = useState(customer.secondaryMobile || "");
@@ -33,6 +34,41 @@ export function EditCustomerModal({ customer, onClose, onSaved }: EditCustomerMo
 
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [raahiCtx, setRaahiCtx] = useState<{
+    raahiTier?: string;
+    creditBalance?: number;
+    dealAuditsRemaining?: number;
+    marketingOptOut?: boolean;
+    preferences?: {
+      preferred_stay_category?: string;
+      comfort_tier?: string;
+      pace_preference?: string;
+      dietary_notes?: string;
+      mobility_accessibility_notes?: string;
+    } | null;
+    companionOverrides?: Array<{
+      id: string;
+      full_name: string;
+      relationship: string;
+      dietary_override?: string | null;
+      mobility_notes?: string | null;
+    }>;
+    savedPlans?: Array<{ id: string; title: string; travel_month?: string }>;
+    annualPlans?: Array<{ id: string; plan_year: number; breaks?: Array<{ month?: string; label?: string }> }>;
+  } | null>(null);
+
+  useEffect(() => {
+    if (!callerEmail) return;
+    fetch(`/api/portal/crm/customers/${encodeURIComponent(customer.id)}/raahi-context`, {
+      headers: { "x-staff-email": callerEmail },
+      cache: "no-store",
+    })
+      .then((r) => r.json())
+      .then((d) => {
+        if (d?.ok) setRaahiCtx(d);
+      })
+      .catch(() => {});
+  }, [customer.id, callerEmail]);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -181,6 +217,70 @@ export function EditCustomerModal({ customer, onClose, onSaved }: EditCustomerMo
             />
             <span>Flag as Needs Contact Enrichment</span>
           </label>
+
+          {/* CRM-17-03 & CRM-17-07: Raahi & Travel Preferences Dossier Card */}
+          {raahiCtx && (
+            <div className="rounded-xl border border-slate-200 bg-slate-50 p-3.5 text-xs space-y-2 dark:border-white/10 dark:bg-white/5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="font-bold uppercase tracking-wider text-[11px] text-[#0F172A] dark:text-white">
+                  Raahi &amp; Travel Preferences
+                </span>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-[10px] font-bold text-amber-800">
+                    {raahiCtx.raahiTier || "Raahi Explorer"}
+                  </span>
+                  {typeof raahiCtx.creditBalance === "number" && raahiCtx.creditBalance > 0 && (
+                    <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-[10px] font-bold text-emerald-800">
+                      Credit: ₹{raahiCtx.creditBalance.toLocaleString("en-IN")}
+                    </span>
+                  )}
+                  {raahiCtx.marketingOptOut && (
+                    <span className="rounded-full bg-rose-100 px-2.5 py-0.5 text-[10px] font-bold text-rose-700">
+                      DND / Opted Out
+                    </span>
+                  )}
+                </div>
+              </div>
+              {raahiCtx.preferences && (
+                <div className="text-slate-700 dark:text-zinc-300 space-y-0.5">
+                  <p>
+                    <strong>Stay Category:</strong> {raahiCtx.preferences.preferred_stay_category || "4-Star Premier"} •{" "}
+                    <strong>Pace:</strong> {raahiCtx.preferences.pace_preference || "Balanced"}
+                  </p>
+                  {(raahiCtx.preferences.dietary_notes || raahiCtx.preferences.mobility_accessibility_notes) && (
+                    <p>
+                      {raahiCtx.preferences.dietary_notes && <><strong>Dietary:</strong> {raahiCtx.preferences.dietary_notes} </>}
+                      {raahiCtx.preferences.mobility_accessibility_notes && <><strong>Mobility:</strong> {raahiCtx.preferences.mobility_accessibility_notes}</>}
+                    </p>
+                  )}
+                </div>
+              )}
+              {Array.isArray(raahiCtx.annualPlans) && raahiCtx.annualPlans.length > 0 && (
+                <div className="text-slate-700 dark:text-zinc-300">
+                  <strong>Annual Vacation Planner:</strong>{" "}
+                  {raahiCtx.annualPlans
+                    .flatMap((ap) => (ap.breaks || []).map((b) => `${b.month || b.label || "Planned"} (${ap.plan_year})`))
+                    .join(", ") || "Configured"}
+                </div>
+              )}
+              {Array.isArray(raahiCtx.savedPlans) && raahiCtx.savedPlans.length > 0 && (
+                <div className="text-slate-700 dark:text-zinc-300">
+                  <strong>Saved Raahi Plans:</strong>{" "}
+                  {raahiCtx.savedPlans.map((sp) => `${sp.title}${sp.travel_month ? ` (${sp.travel_month})` : ""}`).join(" • ")}
+                </div>
+              )}
+              {Array.isArray(raahiCtx.companionOverrides) &&
+                raahiCtx.companionOverrides.some((c) => c.dietary_override || c.mobility_notes) && (
+                  <div className="text-slate-600 dark:text-zinc-400">
+                    <strong>Family Overrides:</strong>{" "}
+                    {raahiCtx.companionOverrides
+                      .filter((c) => c.dietary_override || c.mobility_notes)
+                      .map((c) => `${c.full_name}: ${[c.dietary_override, c.mobility_notes].filter(Boolean).join(" / ")}`)
+                      .join("; ")}
+                  </div>
+                )}
+            </div>
+          )}
 
           <div className="flex justify-end items-center gap-3 pt-3 border-t border-[#E2E8F0] dark:border-white/10">
             <button
