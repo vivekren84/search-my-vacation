@@ -71,6 +71,7 @@ interface PersistedItinerary {
 }
 
 interface ItineraryBuilderPanelProps {
+  callerEmail?: string;
   customers: Array<{ id: string; customerCode: string; primaryName: string }>;
   trips: Array<{ id: string; dealReferenceId: string; customerId: string; destination: string }>;
   importedClaudeText?: string | null;
@@ -133,6 +134,7 @@ function parseClaudeDays(rawText: string): DayDraft[] {
 }
 
 export function ItineraryBuilderPanel({
+  callerEmail = "",
   customers,
   trips,
   importedClaudeText,
@@ -152,6 +154,51 @@ export function ItineraryBuilderPanel({
   const [editEndDate, setEditEndDate] = useState("");
   const [editTripId, setEditTripId] = useState("");
   const [editDays, setEditDays] = useState<DayDraft[]>([]);
+  const [draftingCopilot, setDraftingCopilot] = useState(false);
+
+  async function handleDraftNarrativeCopilot() {
+    if (!selectedItinerary) return;
+    setDraftingCopilot(true);
+    try {
+      const staffEmail =
+        callerEmail ||
+        (typeof window !== "undefined" ? JSON.parse(localStorage.getItem("smv_portal_session") || "{}")?.email || "" : "");
+      const res = await fetch("/api/portal/itineraries/narrative-copilot", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "x-staff-email": staffEmail },
+        body: JSON.stringify({
+          destination: editTitle || selectedItinerary.title,
+          durationDays: Math.max(1, editDays.length || selectedItinerary.durationDays || 5),
+        }),
+      });
+      const d = await res.json();
+      if (d.ok && Array.isArray(d.dayDrafts)) {
+        setEditDays((prev) => {
+          const base: DayDraft[] =
+            prev.length > 0
+              ? prev
+              : d.dayDrafts.map((dd: { dayNumber: number; title: string; narrative: string }) => ({
+                  dayNumber: dd.dayNumber,
+                  title: dd.title,
+                  destination: editTitle || "",
+                  notes: dd.narrative,
+                  segments: [],
+                }));
+          return base.map((day, idx) => {
+            const match = d.dayDrafts[idx];
+            if (!match) return day;
+            return {
+              ...day,
+              title: day.title || match.title,
+              notes: day.notes ? day.notes : match.narrative,
+            };
+          });
+        });
+      }
+    } finally {
+      setDraftingCopilot(false);
+    }
+  }
 
   // New itinerary form state
   const [newClientId, setNewClientId] = useState("");
@@ -669,6 +716,14 @@ export function ItineraryBuilderPanel({
             </div>
 
             <div className="flex items-center gap-2 flex-wrap">
+              <button
+                type="button"
+                disabled={draftingCopilot}
+                onClick={handleDraftNarrativeCopilot}
+                className="rounded-xl border border-[#1E3A5F] bg-[#1E3A5F]/10 px-3 py-1.5 text-xs font-bold text-[#1E3A5F] dark:border-[#F5951C]/40 dark:bg-[#F5951C]/10 dark:text-[#F5951C] hover:opacity-80 disabled:opacity-50"
+              >
+                {draftingCopilot ? "Drafting..." : "✨ Draft Narrative (AI Co-Pilot)"}
+              </button>
               <select
                 value={editStatus}
                 onChange={(e) => setEditStatus(e.target.value as any)}
