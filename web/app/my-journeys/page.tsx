@@ -10,6 +10,7 @@ import { useCustomerAuth } from "@/context/CustomerAuthContext";
 import {
   RELATIONSHIP_OPTIONS,
   isMinorAgeGroupAllowed,
+  isSeniorAgeGroupAllowed,
   normalizeRelationshipKey,
   validateHouseholdMemberInput,
 } from "@/lib/validations/household";
@@ -186,9 +187,12 @@ export default function MyJourneysPage() {
       hasActiveSpouse && normalizeRelationshipKey(newMemberRelation) === "spouse"
         ? "child"
         : newMemberRelation;
-    const minorAllowed = isMinorAgeGroupAllowed(normalizeRelationshipKey(effectiveRel));
+    const relKey = normalizeRelationshipKey(effectiveRel);
+    const minorAllowed = isMinorAgeGroupAllowed(relKey);
+    const seniorAllowed = isSeniorAgeGroupAllowed(relKey);
     const effectiveAgeGroup: FamilyAgeGroup =
-      !minorAllowed && (newMemberAgeGroup === "Child" || newMemberAgeGroup === "Infant")
+      (!minorAllowed && (newMemberAgeGroup === "Child" || newMemberAgeGroup === "Infant")) ||
+      (!seniorAllowed && newMemberAgeGroup === "Senior")
         ? "Adult"
         : newMemberAgeGroup;
 
@@ -556,9 +560,12 @@ export default function MyJourneysPage() {
                         hasActiveSpouse && normalizeRelationshipKey(newMemberRelation) === "spouse"
                           ? "child"
                           : newMemberRelation;
-                      const minorAllowed = isMinorAgeGroupAllowed(normalizeRelationshipKey(effectiveRel));
+                      const relKey = normalizeRelationshipKey(effectiveRel);
+                      const minorAllowed = isMinorAgeGroupAllowed(relKey);
+                      const seniorAllowed = isSeniorAgeGroupAllowed(relKey);
                       const effectiveAgeGroup: FamilyAgeGroup =
-                        !minorAllowed && (newMemberAgeGroup === "Child" || newMemberAgeGroup === "Infant")
+                        (!minorAllowed && (newMemberAgeGroup === "Child" || newMemberAgeGroup === "Infant")) ||
+                        (!seniorAllowed && newMemberAgeGroup === "Senior")
                           ? "Adult"
                           : newMemberAgeGroup;
                       return (
@@ -576,10 +583,12 @@ export default function MyJourneysPage() {
                               value={effectiveRel}
                               onChange={(e) => {
                                 const nextRel = e.target.value;
+                                const nextKey = normalizeRelationshipKey(nextRel);
                                 setNewMemberRelation(nextRel);
                                 if (
-                                  !isMinorAgeGroupAllowed(normalizeRelationshipKey(nextRel)) &&
-                                  (newMemberAgeGroup === "Child" || newMemberAgeGroup === "Infant")
+                                  (!isMinorAgeGroupAllowed(nextKey) &&
+                                    (newMemberAgeGroup === "Child" || newMemberAgeGroup === "Infant")) ||
+                                  (!isSeniorAgeGroupAllowed(nextKey) && newMemberAgeGroup === "Senior")
                                 ) {
                                   setNewMemberAgeGroup("Adult");
                                 }
@@ -603,13 +612,15 @@ export default function MyJourneysPage() {
                               className="rounded-lg border border-[#2A211C]/20 bg-white px-3 py-2 text-sm dark:border-white/15 dark:bg-[#161412]"
                             >
                               <option value="Adult">Adult (12–59 yrs)</option>
-                              <option value="Child" disabled={!minorAllowed}>
+                              <option value="Child" disabled={!minorAllowed} className={!minorAllowed ? "text-gray-400" : undefined}>
                                 Child (2–11 yrs){!minorAllowed ? " (Not valid)" : ""}
                               </option>
-                              <option value="Infant" disabled={!minorAllowed}>
+                              <option value="Infant" disabled={!minorAllowed} className={!minorAllowed ? "text-gray-400" : undefined}>
                                 Infant (Under 2 yrs){!minorAllowed ? " (Not valid)" : ""}
                               </option>
-                              <option value="Senior">Senior (60+ yrs)</option>
+                              <option value="Senior" disabled={!seniorAllowed} className={!seniorAllowed ? "text-gray-400" : undefined}>
+                                Senior (60+ yrs){!seniorAllowed ? " (Not valid)" : ""}
+                              </option>
                             </select>
                             <button
                               type="submit"

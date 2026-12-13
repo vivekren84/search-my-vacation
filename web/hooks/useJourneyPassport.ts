@@ -117,6 +117,14 @@ function removeStoredDraft() {
   } catch { /* ignore */ }
 }
 
+function syncHistoryToMoment(targetId: JourneyMomentId) {
+  const target = journeyMomentIndex(targetId);
+  window.history.replaceState({ ...(window.history.state ?? {}), journeyMoment: "welcome" }, "");
+  journeyMoments.slice(1, target + 1).forEach((candidate) => {
+    window.history.pushState({ ...(window.history.state ?? {}), journeyMoment: candidate.id }, "");
+  });
+}
+
 export function useJourneyPassport(
   initialEntryContext: JourneyPassportEntryContext = {},
   options: { autoResume?: boolean } = {},
@@ -132,6 +140,7 @@ export function useJourneyPassport(
 
   useEffect(() => {
     let entryContext = entryContextRef.current;
+    let restoredMoment: JourneyMomentId = "welcome";
     try {
       const storedEntry = sessionStorage.getItem(JOURNEY_PASSPORT_ENTRY_KEY);
       if (storedEntry) { const parsedEntry: unknown = JSON.parse(storedEntry); entryContext = { ...entryContext, ...sanitiseEntryContext(parsedEntry) }; sessionStorage.removeItem(JOURNEY_PASSPORT_ENTRY_KEY); dispatch({ type: "reset", value: entryContext }); }
@@ -142,6 +151,7 @@ export function useJourneyPassport(
           if (autoResumeRef.current && safe.state.currentMoment !== "welcome") {
             dispatch({ type: "restore", value: safe.state });
             setResumeDraft(null);
+            restoredMoment = safe.state.currentMoment;
           } else {
             setResumeDraft(safe);
           }
@@ -150,7 +160,7 @@ export function useJourneyPassport(
         }
       }
     } catch { removeStoredDraft(); }
-    window.history.replaceState({ ...(window.history.state ?? {}), journeyMoment: "welcome" }, "");
+    syncHistoryToMoment(restoredMoment);
     setHydrated(true);
   }, []); // Initial browser hydration only.
 
@@ -166,7 +176,14 @@ export function useJourneyPassport(
       const target = journeyMomentIndex(id);
       const direction = target < journeyMomentIndex(state.currentMoment) ? "backward" : "forward";
       const canOpen = target <= 0 || journeyMoments.slice(1, target + 1).every((candidate) => candidate.validate(state));
-      if (canOpen) dispatch({ type: "go-to", value: id, direction });
+      if (canOpen) {
+        if (id === "welcome" && state.currentMoment !== "welcome") {
+          const draft: JourneyPassportDraft = { schemaVersion: JOURNEY_PASSPORT_SCHEMA_VERSION, state, savedAt: Date.now() };
+          setResumeDraft(draft);
+          writeStoredDraft(draft);
+        }
+        dispatch({ type: "go-to", value: id, direction });
+      }
     };
     window.addEventListener("popstate", handlePopState);
     return () => window.removeEventListener("popstate", handlePopState);
@@ -187,16 +204,18 @@ export function useJourneyPassport(
     return true;
   };
   const goTo = (id: JourneyMomentId) => { const target = journeyMomentIndex(id); if (target < 0 || target > currentIndex) return; navigate(id, target < currentIndex ? "backward" : "forward"); };
+  const skipTo = (id: JourneyMomentId) => {
+    dispatch({ type: "go-to", value: id, direction: "forward" });
+    syncHistoryToMoment(id);
+  };
   const resume = () => {
     if (!resumeDraft) return;
     dispatch({ type: "restore", value: resumeDraft.state });
-    const target = journeyMomentIndex(resumeDraft.state.currentMoment);
-    window.history.replaceState({ ...(window.history.state ?? {}), journeyMoment: "welcome" }, "");
-    journeyMoments.slice(1, target + 1).forEach((candidate) => window.history.pushState({ ...(window.history.state ?? {}), journeyMoment: candidate.id }, ""));
+    syncHistoryToMoment(resumeDraft.state.currentMoment);
     setResumeDraft(null);
   };
   const startAgain = () => { removeStoredDraft(); setResumeDraft(null); dispatch({ type: "reset", value: initialEntryContext }); };
   const clearDraft = () => { removeStoredDraft(); };
 
-  return { state, moment, currentIndex, completedMoments, isValid, hydrated, resumeDraft, dispatch, next, previous, goTo, resume, startAgain, clearDraft };
+  return { state, moment, currentIndex, completedMoments, isValid, hydrated, resumeDraft, dispatch, next, previous, goTo, skipTo, resume, startAgain, clearDraft };
 }

@@ -175,7 +175,7 @@ export default function JourneyPassport() {
       cleanName &&
       (passport.moment.id === "welcome" || passport.moment.id === "about-you")
     ) {
-      passport.dispatch({ type: "go-to", value: "companions", direction: "forward" });
+      passport.skipTo("companions");
     }
   }, [customer, passport, resumeParam]);
 
@@ -608,7 +608,7 @@ export default function JourneyPassport() {
                       if (Object.keys(updates).length > 0) {
                         passport.dispatch({ type: "update", value: updates });
                       }
-                      passport.dispatch({ type: "go-to", value: "companions", direction: "forward" });
+                      passport.skipTo("companions");
                       return;
                     }
                     passport.next();

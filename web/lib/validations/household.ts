@@ -90,6 +90,10 @@ export function isMinorAgeGroupAllowed(rel: HouseholdRelationship): boolean {
   return !ADULT_ONLY_RELATIONSHIPS.has(rel);
 }
 
+export function isSeniorAgeGroupAllowed(rel: HouseholdRelationship): boolean {
+  return rel !== "child";
+}
+
 export function validateRelationshipAgeGroup(
   rel: HouseholdRelationship,
   ageGroup: string | null | undefined
@@ -99,6 +103,12 @@ export function validateRelationshipAgeGroup(
     return {
       ok: false,
       message: `${getRelationshipLabel(rel)} cannot be listed as ${ageGroup}. Please select Adult or Senior.`,
+    };
+  }
+  if (ageGroup === "Senior" && !isSeniorAgeGroupAllowed(rel)) {
+    return {
+      ok: false,
+      message: "Child cannot be listed as Senior (60+ yrs). Please select Adult, Child, or Infant.",
     };
   }
   return { ok: true };
