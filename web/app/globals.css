@@ -93,6 +93,8 @@
 
   /* Shared Travel Inspiration surface. */
   --surface-inspiration-base: #FFFDFC;
+  --surface-inspiration-edge: #FFFDFC;
+  --surface-inspiration-edge-alt: #fff8f2;
   --surface-inspiration-gold: rgba(245, 149, 28, .18);
   --surface-inspiration-champagne: rgba(42, 33, 28, .06);
 
@@ -120,6 +122,8 @@
   --background: #0E0D0C;
   --foreground: #F5EFEA;
   --surface-inspiration-base: #12100E;
+  --surface-inspiration-edge: #0E0D0C;
+  --surface-inspiration-edge-alt: #1A1410;
   --surface-inspiration-gold: rgba(245, 149, 28, .14);
   --surface-inspiration-champagne: rgba(255, 255, 255, .04);
   --portal-canvas: #09090B; /* Deep Obsidian Zinc 950 */
@@ -226,8 +230,8 @@ body {
   background:
     radial-gradient(circle at 12% 4%, var(--surface-inspiration-gold), transparent 34rem),
     radial-gradient(circle at 92% 88%, var(--surface-inspiration-champagne), transparent 30rem),
-    linear-gradient(135deg, #FFFDFC 0%, var(--surface-inspiration-base) 48%, #fff8f2 100%);
-  color: var(--color-espresso);
+    linear-gradient(135deg, var(--surface-inspiration-edge) 0%, var(--surface-inspiration-base) 48%, var(--surface-inspiration-edge-alt) 100%);
+  color: var(--foreground);
 }
 
 .golden-inspiration-surface::before {
@@ -239,6 +243,10 @@ body {
   content: "";
   mask-image: linear-gradient(to bottom, rgba(0,0,0,.24), transparent 70%);
   pointer-events: none;
+}
+
+[data-theme="dark"] .golden-inspiration-surface::before {
+  background-image: linear-gradient(rgba(255,255,255,.06) 1px, transparent 1px);
 }
 
 :where(h1, h2, h3, p, li, a, button, label, address) {

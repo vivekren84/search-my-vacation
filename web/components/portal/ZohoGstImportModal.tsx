@@ -163,7 +163,7 @@ export function ZohoGstImportModal({
               disabled={!csvText || loading}
               className="px-4 py-2 rounded-xl bg-[#F5951C] text-[#0F172A] font-bold uppercase tracking-wider hover:bg-[#e08515] disabled:opacity-40"
             >
-              {loading ? "Analyzing..." : fileName ? "Run Dry-Run Preview" : "Analyze CSV"}
+              {loading ? "Analysing..." : fileName ? "Run Dry-Run Preview" : "Analyse CSV"}
             </button>
           </div>
 

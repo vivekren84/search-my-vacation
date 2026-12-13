@@ -1188,7 +1188,7 @@ export function JourneyDetailDrawer({
                     className="p-4 rounded-xl bg-[#F8FAFC] dark:bg-[#09090B] border border-[#E2E8F0] dark:border-white/10 space-y-3"
                   >
                     <h4 className="font-bold uppercase tracking-wider text-[11px] text-[#0F172A] dark:text-white">
-                      + Add White-Labeled Booking Allocation
+                      + Add White-Labelled Booking Allocation
                     </h4>
                     <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                       <select

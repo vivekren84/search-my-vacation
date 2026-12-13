@@ -21,8 +21,8 @@ interface VerifiedReviewsStripProps {
 
 export function VerifiedReviewsStrip({
   limit = 6,
-  title = "Verified Traveler Reviews",
-  subtitle = "Direct reflections from guests who traveled with Search My Vacation.",
+  title = "Verified Traveller Reviews",
+  subtitle = "Direct reflections from guests who travelled with Search My Vacation.",
 }: VerifiedReviewsStripProps) {
   const [reviews, setReviews] = useState<PublicTestimonial[]>([]);
   const [loaded, setLoaded] = useState(false);
@@ -54,7 +54,7 @@ export function VerifiedReviewsStrip({
     <div className="mt-12 sm:mt-16 pt-10 border-t border-[#e4d2b5] dark:border-white/10">
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2 mb-6">
         <div>
-          <p className="text-[11px] font-bold uppercase tracking-[0.2em] text-[#F5951C]">
+          <p className="text-[11px] font-bold uppercase tracking-[0.2em] text-[#986328] dark:text-[#F5951C]">
             Live Guest Feedback
           </p>
           <h3 className="mt-1 font-serif text-xl sm:text-2xl font-bold text-[#2A211C] dark:text-[#F5EFEA]">

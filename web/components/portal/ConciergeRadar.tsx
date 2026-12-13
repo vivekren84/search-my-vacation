@@ -458,6 +458,26 @@ export function ConciergeRadar({ trips, onOpenTrip }: ConciergeRadarProps) {
                                   </div>
                                 ))}
                               </div>
+                              {Array.isArray((w as any).regionHubs) && (w as any).regionHubs.length > 1 && (
+                                <div className="flex flex-wrap gap-1 pt-1">
+                                  {(w as any).regionHubs.map((hub: any) => (
+                                    <span
+                                      key={hub.name}
+                                      className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[9px] font-medium border ${
+                                        hub.alertLevel === "critical"
+                                          ? "bg-rose-500/10 border-rose-500/30 text-rose-700 dark:text-rose-300"
+                                          : hub.alertLevel === "warning"
+                                            ? "bg-amber-500/10 border-amber-500/30 text-amber-800 dark:text-amber-300"
+                                            : "bg-black/5 dark:bg-white/5 border-[#E2E8F0] dark:border-white/10 text-[#475569] dark:text-zinc-300"
+                                      }`}
+                                      title={`${hub.name}: ${hub.conditionLabel}${hub.precipChancePct !== null ? ` · Rain ${hub.precipChancePct}%` : ""}`}
+                                    >
+                                      <span>{hub.name}</span>
+                                      {hub.temperatureC !== null && <span>{Math.round(hub.temperatureC)}°</span>}
+                                    </span>
+                                  ))}
+                                </div>
+                              )}
                             </>
                           )}
                         </div>
@@ -612,6 +632,26 @@ export function ConciergeRadar({ trips, onOpenTrip }: ConciergeRadarProps) {
                               <p className="opacity-90">{alert.detail}</p>
                             </div>
                           ))}
+                        {Array.isArray(lookupResult.weather.regionHubs) &&
+                          lookupResult.weather.regionHubs.length > 1 && (
+                            <div className="flex flex-wrap gap-1 pt-1">
+                              {lookupResult.weather.regionHubs.map((hub: any) => (
+                                <span
+                                  key={hub.name}
+                                  className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[9px] font-medium border ${
+                                    hub.alertLevel === "critical"
+                                      ? "bg-rose-500/10 border-rose-500/30 text-rose-700 dark:text-rose-300"
+                                      : hub.alertLevel === "warning"
+                                        ? "bg-amber-500/10 border-amber-500/30 text-amber-800 dark:text-amber-300"
+                                        : "bg-black/5 dark:bg-white/5 border-[#E2E8F0] dark:border-white/10 text-[#475569] dark:text-zinc-300"
+                                  }`}
+                                >
+                                  <span>{hub.name}</span>
+                                  {hub.temperatureC !== null && <span>{Math.round(hub.temperatureC)}°</span>}
+                                </span>
+                              ))}
+                            </div>
+                          )}
                       </div>
                     )}
 

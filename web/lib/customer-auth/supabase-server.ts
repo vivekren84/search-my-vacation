@@ -300,7 +300,96 @@ export async function createCustomerAccountInSupabase(params: {
     body: JSON.stringify({ customer_id: authUser.id }),
   }).catch(() => {});
 
-  return { ok: true, account: mapCustomerRow(insertedRows[0]) };
+  const createdAccount = mapCustomerRow(insertedRows[0]);
+  await syncCustomerAccountToWorkspaceMaster({
+    accountId: createdAccount.id,
+    fullName: createdAccount.fullName,
+    email: createdAccount.email,
+    mobileE164: createdAccount.mobileE164,
+    authProvider: createdAccount.authProvider,
+  }).catch(() => {});
+
+  return { ok: true, account: createdAccount };
+}
+
+/**
+ * Ensures any customer_accounts record (Google Sign-In or email/OTP signup)
+ * has a matching CUST-XXXXX row in workspace_customers so advisors and Super Admin
+ * always see portal clients in Master Client Atelier CRM without creating duplicates.
+ */
+export async function syncCustomerAccountToWorkspaceMaster(params: {
+  accountId: string;
+  fullName: string;
+  email: string;
+  mobileE164?: string | null;
+  authProvider?: string | null;
+}): Promise<void> {
+  const config = getSupabaseAdminConfig();
+  if (!config) return;
+  const headers = adminHeaders(config.secretKey);
+  const email = normalizeEmail(params.email);
+  const mobile = params.mobileE164?.trim() || null;
+  const mobileDigits = mobile ? mobile.replace(/\D/g, "").slice(-10) : "";
+
+  try {
+    // 1. Check if already present in workspace_customers by mobile or email
+    const filters: string[] = [];
+    if (email) filters.push(`primary_email.ilike.${encodeURIComponent(email)}`);
+    if (mobileDigits.length >= 7) filters.push(`primary_mobile.ilike.*${mobileDigits}`);
+    if (filters.length === 0) return;
+
+    const existingRes = await fetch(
+      `${config.projectUrl}/rest/v1/workspace_customers?or=(${filters.join(",")})&select=id,primary_mobile,primary_email,primary_name&limit=1`,
+      { method: "GET", headers, signal: AbortSignal.timeout(5000) }
+    );
+    if (existingRes.ok) {
+      const existing = (await existingRes.json()) as Array<{
+        id: string;
+        primary_mobile?: string | null;
+        primary_email?: string | null;
+        primary_name?: string | null;
+      }>;
+      if (existing.length > 0) {
+        const match = existing[0];
+        const patch: Record<string, unknown> = {};
+        if (!match.primary_mobile && mobile) {
+          patch.primary_mobile = mobile;
+          patch.needs_contact_enrichment = false;
+        }
+        if (!match.primary_email && email) {
+          patch.primary_email = email;
+        }
+        if (Object.keys(patch).length > 0) {
+          patch.updated_at = new Date().toISOString();
+          await fetch(
+            `${config.projectUrl}/rest/v1/workspace_customers?id=eq.${encodeURIComponent(match.id)}`,
+            { method: "PATCH", headers, body: JSON.stringify(patch), signal: AbortSignal.timeout(4000) }
+          ).catch(() => {});
+        }
+        return;
+      }
+    }
+
+    // 2. Insert new CUST-XXXXX master row
+    await fetch(`${config.projectUrl}/rest/v1/workspace_customers`, {
+      method: "POST",
+      headers,
+      body: JSON.stringify({
+        primary_name: params.fullName.trim() || email.split("@")[0] || "Portal Traveller",
+        primary_mobile: mobile,
+        primary_email: email || null,
+        zoho_synced: false,
+        needs_contact_enrichment: !mobile,
+        metadata: {
+          source: params.authProvider === "google" ? "google_oauth" : "customer_portal",
+          customer_account_id: params.accountId,
+        },
+      }),
+      signal: AbortSignal.timeout(5000),
+    });
+  } catch {
+    // Non-blocking sync
+  }
 }
 
 export async function upsertGoogleCustomerAccount(params: {
@@ -325,7 +414,15 @@ export async function upsertGoogleCustomerAccount(params: {
         headers,
         body: JSON.stringify({ last_seen_at: new Date().toISOString() }),
       }).catch(() => {});
-      return mapCustomerRow(rows[0]);
+      const existingAcc = mapCustomerRow(rows[0]);
+      await syncCustomerAccountToWorkspaceMaster({
+        accountId: existingAcc.id,
+        fullName: existingAcc.fullName,
+        email: existingAcc.email,
+        mobileE164: existingAcc.mobileE164,
+        authProvider: existingAcc.authProvider,
+      }).catch(() => {});
+      return existingAcc;
     }
   }
 
@@ -352,7 +449,17 @@ export async function upsertGoogleCustomerAccount(params: {
     headers,
     body: JSON.stringify({ customer_id: params.authUserId }),
   }).catch(() => {});
-  return inserted.length > 0 ? mapCustomerRow(inserted[0]) : null;
+  const createdAcc = inserted.length > 0 ? mapCustomerRow(inserted[0]) : null;
+  if (createdAcc) {
+    await syncCustomerAccountToWorkspaceMaster({
+      accountId: createdAcc.id,
+      fullName: createdAcc.fullName,
+      email: createdAcc.email,
+      mobileE164: createdAcc.mobileE164,
+      authProvider: createdAcc.authProvider,
+    }).catch(() => {});
+  }
+  return createdAcc;
 }
 
 export async function verifyCustomerPasswordInSupabase(email: string, password: string): Promise<boolean> {

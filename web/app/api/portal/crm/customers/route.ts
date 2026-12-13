@@ -27,11 +27,17 @@ export async function GET(request: Request) {
       "Content-Type": "application/json",
     };
 
-    // 1. Fetch Customers
-    const custRes = await fetch(
-      `${projectUrl}/rest/v1/workspace_customers?select=*&order=created_at.desc`,
-      { headers, signal: AbortSignal.timeout(6000) }
-    );
+    // 1. Fetch Customers & sync any unsynced customer_accounts (e.g. Google Sign-In portal users)
+    const [custRes, portalAccRes] = await Promise.all([
+      fetch(`${projectUrl}/rest/v1/workspace_customers?select=*&order=created_at.desc`, {
+        headers,
+        signal: AbortSignal.timeout(6000),
+      }),
+      fetch(
+        `${projectUrl}/rest/v1/customer_accounts?select=id,full_name,email,mobile_e164,auth_provider,created_at&limit=500`,
+        { headers, signal: AbortSignal.timeout(5000) }
+      ),
+    ]);
 
     if (!custRes.ok) {
       const errText = await custRes.text();
@@ -41,7 +47,73 @@ export async function GET(request: Request) {
       );
     }
 
-    const customers: any[] = await custRes.json();
+    let customers: any[] = await custRes.json();
+
+    if (portalAccRes.ok) {
+      const portalAccounts: Array<{
+        id: string;
+        full_name?: string | null;
+        email?: string | null;
+        mobile_e164?: string | null;
+        auth_provider?: string | null;
+      }> = await portalAccRes.json();
+
+      const existingEmails = new Set(
+        customers.map((c) => (c.primary_email || "").trim().toLowerCase()).filter(Boolean)
+      );
+      const existingMobiles = new Set(
+        customers
+          .map((c) => (c.primary_mobile || "").replace(/\D/g, "").slice(-10))
+          .filter((d) => d.length >= 7)
+      );
+
+      const missingAccounts = portalAccounts.filter((acc) => {
+        const em = (acc.email || "").trim().toLowerCase();
+        const mob = (acc.mobile_e164 || "").replace(/\D/g, "").slice(-10);
+        if (em && existingEmails.has(em)) return false;
+        if (mob.length >= 7 && existingMobiles.has(mob)) return false;
+        return Boolean(em || mob);
+      });
+
+      if (missingAccounts.length > 0) {
+        const insertedRows = await Promise.all(
+          missingAccounts.map(async (acc) => {
+            try {
+              const ins = await fetch(`${projectUrl}/rest/v1/workspace_customers`, {
+                method: "POST",
+                headers: { ...headers, Prefer: "return=representation" },
+                body: JSON.stringify({
+                  primary_name:
+                    (acc.full_name || "").trim() ||
+                    (acc.email || "").split("@")[0] ||
+                    "Portal Traveller",
+                  primary_mobile: acc.mobile_e164?.trim() || null,
+                  primary_email: acc.email?.trim().toLowerCase() || null,
+                  zoho_synced: false,
+                  needs_contact_enrichment: !acc.mobile_e164,
+                  metadata: {
+                    source: acc.auth_provider === "google" ? "google_oauth" : "customer_portal",
+                    customer_account_id: acc.id,
+                  },
+                }),
+                signal: AbortSignal.timeout(4500),
+              });
+              if (ins.ok) {
+                const rows = await ins.json();
+                return Array.isArray(rows) ? rows[0] : null;
+              }
+            } catch {
+              // Ignore unique conflicts from concurrent requests
+            }
+            return null;
+          })
+        );
+        const newlyInserted = insertedRows.filter(Boolean);
+        if (newlyInserted.length > 0) {
+          customers = [...newlyInserted, ...customers];
+        }
+      }
+    }
 
     // 2. Fetch Trips for count & summary
     const tripsRes = await fetch(

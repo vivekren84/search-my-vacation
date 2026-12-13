@@ -86,7 +86,7 @@ export function PendingTestimonialsModal({
         );
         const data = await res.json();
         if (!res.ok) {
-          setErrorMsg(data.error || "Unable to load traveler reviews.");
+          setErrorMsg(data.error || "Unable to load traveller reviews.");
           setItems([]);
           return;
         }
@@ -106,7 +106,7 @@ export function PendingTestimonialsModal({
         setDraftTexts(nextTexts);
         setDraftDestinations(nextDests);
       } catch {
-        setErrorMsg("Network error while loading traveler reviews.");
+        setErrorMsg("Network error while loading traveller reviews.");
       } finally {
         setLoading(false);
       }
@@ -191,7 +191,7 @@ export function PendingTestimonialsModal({
             <div className="flex items-center gap-2">
               <span className="text-lg">⭐</span>
               <h2 className="text-base sm:text-lg font-bold tracking-tight">
-                Pending Traveler Reviews
+                Pending Traveller Reviews
               </h2>
               <span className="rounded-full bg-[#F5951C]/20 text-[#B45309] dark:text-[#F5951C] px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider">
                 Super Admin Only
@@ -240,12 +240,12 @@ export function PendingTestimonialsModal({
 
           {loading ? (
             <div className="py-12 text-center text-sm text-[#64748B] dark:text-white/50">
-              Loading traveler reviews...
+              Loading traveller reviews...
             </div>
           ) : items.length === 0 ? (
             <div className="py-12 text-center space-y-2">
               <p className="text-sm font-medium text-[#475569] dark:text-white/70">
-                No {statusTab === "rejected" ? "archived" : statusTab} traveler reviews.
+                No {statusTab === "rejected" ? "archived" : statusTab} traveller reviews.
               </p>
               <p className="text-xs text-[#64748B] dark:text-white/50">
                 New Google Reviews and Feedback Form entries appear here automatically.

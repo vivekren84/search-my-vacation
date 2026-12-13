@@ -1053,7 +1053,7 @@ export default function StaffProfilePage() {
       <SessionIdleGuard
         onLogout={() => {
           localStorage.removeItem("smv_staff_session");
-          router.replace("/portal/login");
+          router.replace("/");
         }}
       />
     </div>

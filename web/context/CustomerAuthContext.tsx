@@ -214,7 +214,7 @@ export function CustomerAuthProvider({ children }: { children: React.ReactNode }
           onLogout={async () => {
             await signOut();
             if (typeof window !== "undefined") {
-              window.location.href = "/login";
+              window.location.href = "/";
             }
           }}
         />

@@ -1852,7 +1852,7 @@ COMMERCIAL & PRICING GOVERNANCE:
             <span className="sm:hidden">Compare ({pendingDealAuditsCount})</span>
           </button>
 
-          {/* Pending Traveler Reviews Pill (Super Admin Only) */}
+          {/* Pending Traveller Reviews Pill (Super Admin Only) */}
           {isSuperAdmin && (
             <button
               onClick={() => setShowTestimonialsModal(true)}
@@ -1861,7 +1861,7 @@ COMMERCIAL & PRICING GOVERNANCE:
                   ? "bg-amber-400 text-[#0F172A] hover:bg-amber-300"
                   : "border border-white/20 bg-white/10 text-white hover:border-[#F5951C]"
               }`}
-              title="Moderate Pending Traveler Reviews (Super Admin Only)"
+              title="Moderate Pending Traveller Reviews (Super Admin Only)"
             >
               <span>⭐</span>
               <span className="hidden sm:inline">
@@ -5487,7 +5487,7 @@ COMMERCIAL & PRICING GOVERNANCE:
         />
       )}
 
-      {/* Super Admin Pending Traveler Reviews Modal (EPIC 6) */}
+      {/* Super Admin Pending Traveller Reviews Modal (EPIC 6) */}
       {isSuperAdmin && (
         <PendingTestimonialsModal
           isOpen={showTestimonialsModal}
@@ -5523,7 +5523,12 @@ COMMERCIAL & PRICING GOVERNANCE:
       />
 
       {/* 30-Min Inactivity Prompt + 2-Min Grace Countdown */}
-      <SessionIdleGuard onLogout={handleSignOut} />
+      <SessionIdleGuard
+        onLogout={() => {
+          localStorage.removeItem("smv_staff_session");
+          router.replace("/");
+        }}
+      />
 
       {/* R1.5.6.1 M2 — Bridge Toast Notification */}
       {bridgeToast && (
