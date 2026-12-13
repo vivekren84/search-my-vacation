@@ -22,6 +22,7 @@ import {
 import { createJourneyPassportSnapshot } from "@/lib/journey-director/passport-adapter";
 import { createJourneyReference } from "@/lib/journey-director/journey-synopsis";
 import { isJourneyEntryPreselectionActive, resolveJourneyEntryPreselection } from "@/lib/journey-passport/entry-context";
+import { sanitizeTravellerName } from "@/lib/journey-passport/traveller-name";
 import {
   isJourneyEntryExperience,
   isJourneyEntryInspiration,
@@ -110,7 +111,8 @@ export default function JourneyPassport() {
     return { source: "direct" };
   }, [destinationParam, experienceParam, inspirationParam, moodParam]);
 
-  const passport = useJourneyPassport(entryContext);
+  const resumeParam = params.get("resume");
+  const passport = useJourneyPassport(entryContext, { autoResume: resumeParam === "1" });
   const entryPreselection = resolveJourneyEntryPreselection(passport.state.entryContext);
 
   // Modular OTP state machine (Release 1.4 — TD-01)
@@ -154,11 +156,12 @@ export default function JourneyPassport() {
 
   // Pre-fill signed-in customer name & verified mobile, and skip Chapter 1 ("About You")
   useEffect(() => {
-    if (!customer || appliedCustomerPrefillRef.current) return;
+    if (!passport.hydrated || !customer || appliedCustomerPrefillRef.current) return;
     appliedCustomerPrefillRef.current = true;
+    const cleanName = customer.fullName?.trim() ? sanitizeTravellerName(customer.fullName.trim()) : "";
     const updates: Partial<Pick<JourneyPassportState, "name" | "mobile">> = {};
-    if (!passport.state.name.trim() && customer.fullName?.trim()) {
-      updates.name = customer.fullName.trim();
+    if (!passport.state.name.trim() && cleanName) {
+      updates.name = cleanName;
     }
     if (!passport.state.mobile.trim() && customer.mobileE164) {
       const digits = customer.mobileE164.replace(/\D/g, "").slice(-10);
@@ -168,12 +171,13 @@ export default function JourneyPassport() {
       passport.dispatch({ type: "update", value: updates });
     }
     if (
-      customer.fullName?.trim() &&
+      resumeParam !== "1" &&
+      cleanName &&
       (passport.moment.id === "welcome" || passport.moment.id === "about-you")
     ) {
-      passport.dispatch({ type: "go-to", value: "companions", direction: "forward" });
+      passport.skipTo("companions");
     }
-  }, [customer, passport]);
+  }, [customer, passport, resumeParam]);
 
   // Pre-fill Chapter 4 (styles + timing) & Chapter 5 (confirmed destination) from Raahi
   useEffect(() => {
@@ -561,7 +565,7 @@ export default function JourneyPassport() {
         </button>
       </header>
 
-      <main>
+      <main className={passport.moment.id !== "welcome" ? "pb-24" : undefined}>
         <section
           className={`layout-container layout-container--wide relative ${
             passport.moment.id === "welcome"
@@ -589,7 +593,27 @@ export default function JourneyPassport() {
           >
             {passport.moment.id === "welcome" ? (
               <div>
-                <WelcomeMoment onBegin={passport.next} />
+                <WelcomeMoment
+                  onBegin={() => {
+                    const cleanName = customer?.fullName?.trim()
+                      ? sanitizeTravellerName(customer.fullName.trim())
+                      : "";
+                    if (cleanName) {
+                      const updates: Partial<Pick<JourneyPassportState, "name" | "mobile">> = {};
+                      if (!passport.state.name.trim()) updates.name = cleanName;
+                      if (!passport.state.mobile.trim() && customer?.mobileE164) {
+                        const digits = customer.mobileE164.replace(/\D/g, "").slice(-10);
+                        if (digits.length === 10) updates.mobile = digits;
+                      }
+                      if (Object.keys(updates).length > 0) {
+                        passport.dispatch({ type: "update", value: updates });
+                      }
+                      passport.skipTo("companions");
+                      return;
+                    }
+                    passport.next();
+                  }}
+                />
                 {passport.resumeDraft ? (
                   <div
                     role="dialog"
@@ -662,14 +686,6 @@ export default function JourneyPassport() {
                 showEntryAdvisory={isJourneyEntryPreselectionActive(entryPreselection, "pace-and-timing", passport.state)}
                 onUpdate={update}
                 onToggle={(value) => passport.dispatch({ type: "toggle-style", value })}
-              />
-            ) : null}
-
-            {passport.moment.id === "destination" ? (
-              <DestinationMoment
-                headingRef={headingRef}
-                moment={passport.moment}
-                state={passport.state}
                 onPreferredDestinationsChange={(preferredDestinations) => update({ preferredDestinations })}
                 onGetawayDescriptionChange={(getawayDescription) => update({ getawayDescription })}
               />

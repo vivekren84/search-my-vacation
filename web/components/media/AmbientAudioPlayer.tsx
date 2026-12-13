@@ -7,8 +7,8 @@ import { useAmbientAudio } from "@/context/AmbientAudioContext";
  * Sits cleanly beside the ThemeToggle in Header.tsx so it never overlaps forms or CTAs.
  */
 export function HeaderSoundToggle() {
-  const { isMuted, toggleMute } = useAmbientAudio();
-  const isPlayingActive = !isMuted;
+  const { isMuted, isPlaying, toggleMute } = useAmbientAudio();
+  const isPlayingActive = !isMuted && isPlaying;
 
   return (
     <button

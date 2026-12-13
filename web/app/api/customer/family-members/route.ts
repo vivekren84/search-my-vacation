@@ -171,6 +171,7 @@ export async function POST(request: Request) {
   const validation = validateHouseholdMemberInput({
     fullName: body.fullName || "",
     relationship: body.relation || "extended_companion",
+    ageGroup: body.ageGroup || "Adult",
     dob: body.dob,
     mobile: body.mobile,
     email: body.email,
@@ -228,7 +229,10 @@ export async function POST(request: Request) {
       customer_id: session.customerId,
       full_name: validation.sanitizedName,
       relation: getRelationshipLabel(validation.relationshipKey),
-      age_group: body.ageGroup === "Child" || body.ageGroup === "Senior" ? body.ageGroup : "Adult",
+      age_group:
+        body.ageGroup === "Child" || body.ageGroup === "Infant" || body.ageGroup === "Senior"
+          ? body.ageGroup
+          : "Adult",
       is_primary_self: false,
       is_active: true,
       dob: validation.dob,
