@@ -26,6 +26,7 @@ import { RetargetingModal } from "@/components/portal/RetargetingModal";
 import { TaskInboxModal } from "@/components/portal/TaskInboxModal";
 import { NewsletterSubscribersModal } from "@/components/portal/NewsletterSubscribersModal";
 import { MembershipConfigsModal } from "@/components/portal/MembershipConfigsModal";
+import { ExecutiveAnalyticsModal } from "@/components/portal/ExecutiveAnalyticsModal";
 
 interface StaffSession {
   fullName: string;
@@ -240,6 +241,7 @@ export default function PortalDashboardPage() {
   const [urgentTasksCount, setUrgentTasksCount] = useState(0);
   const [showNewsletterModal, setShowNewsletterModal] = useState(false);
   const [showMembershipConfigsModal, setShowMembershipConfigsModal] = useState(false);
+  const [showAnalyticsModal, setShowAnalyticsModal] = useState(false);
   const [exportingFinancialCsv, setExportingFinancialCsv] = useState(false);
   const [inviteName, setInviteName] = useState("");
   const [inviteEmail, setInviteEmail] = useState("");
@@ -1868,6 +1870,16 @@ COMMERCIAL & PRICING GOVERNANCE:
           >
             <span className="hidden sm:inline">Inbound Leads ({unassignedLeadsCount})</span>
             <span className="sm:hidden">Leads ({unassignedLeadsCount})</span>
+          </button>
+
+          {/* Role-Scoped Executive Analytics Pill (CRM-17-11 / US-015) */}
+          <button
+            onClick={() => setShowAnalyticsModal(true)}
+            className="flex items-center gap-1.5 rounded-full border border-white/20 bg-white/10 px-2.5 sm:px-3.5 py-1.5 text-[11px] sm:text-xs font-bold uppercase tracking-wider text-white transition shadow-md hover:border-[#F5951C] whitespace-nowrap"
+            title="Role-Scoped Analytics & Pipeline (CRM-17-11)"
+          >
+            <span className="hidden sm:inline">Analytics</span>
+            <span className="sm:hidden">Stats</span>
           </button>
 
           {/* Unified Task Inbox Pill (CRM-17-09) */}
@@ -5693,6 +5705,11 @@ COMMERCIAL & PRICING GOVERNANCE:
         isOpen={showMembershipConfigsModal}
         callerEmail={session.email}
         onClose={() => setShowMembershipConfigsModal(false)}
+      />
+      <ExecutiveAnalyticsModal
+        isOpen={showAnalyticsModal}
+        callerEmail={session.email}
+        onClose={() => setShowAnalyticsModal(false)}
       />
 
       {/* Old Client Retargeting Modal (CRM-RET-01) */}
