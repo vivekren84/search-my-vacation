@@ -85,6 +85,23 @@ export async function POST(request: Request) {
         );
       }
 
+      const updatedRows = (await patchRes.json().catch(() => [])) as Array<{
+        full_name?: string;
+        email?: string;
+        auth_provider?: string;
+      }>;
+      const updatedAcct = updatedRows[0];
+      if (updatedAcct?.email) {
+        const { syncCustomerAccountToWorkspaceMaster } = await import("@/lib/customer-auth/supabase-server");
+        await syncCustomerAccountToWorkspaceMaster({
+          accountId: session.customerId,
+          fullName: updatedAcct.full_name || "",
+          email: updatedAcct.email,
+          mobileE164,
+          authProvider: updatedAcct.auth_provider || "google",
+        });
+      }
+
       return NextResponse.json({ ok: true, mobileE164, profileCompleted: true });
     }
 

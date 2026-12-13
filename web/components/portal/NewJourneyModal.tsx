@@ -21,10 +21,22 @@ export interface CustomerLookupOption {
   primaryEmail?: string | null;
 }
 
+export interface InboundLeadPrefill {
+  enquiryId: string;
+  travellerName: string;
+  mobileE164?: string | null;
+  email?: string | null;
+  destinationSummary?: string;
+  travelMonth?: string | null;
+  adultsCount?: number;
+  childrenCount?: number;
+}
+
 interface NewJourneyModalProps {
   customers: CustomerLookupOption[];
   staffOptions: StaffOption[];
   preselectedCustomer?: CustomerLookupOption | null;
+  inboundLeadPrefill?: InboundLeadPrefill | null;
   defaultLeadOwnerId?: string | null;
   callerEmail: string;
   callerName: string;
@@ -37,6 +49,7 @@ export function NewJourneyModal({
   customers,
   staffOptions,
   preselectedCustomer = null,
+  inboundLeadPrefill = null,
   defaultLeadOwnerId = "",
   callerEmail,
   callerName,
@@ -48,12 +61,14 @@ export function NewJourneyModal({
     preselectedCustomer
   );
   const [customerSearch, setCustomerSearch] = useState("");
-  const [showQuickCreate, setShowQuickCreate] = useState(false);
+  const [showQuickCreate, setShowQuickCreate] = useState(
+    !preselectedCustomer && Boolean(inboundLeadPrefill)
+  );
 
   // Quick-Create Customer fields
-  const [newCustName, setNewCustName] = useState("");
-  const [newCustMobile, setNewCustMobile] = useState("");
-  const [newCustEmail, setNewCustEmail] = useState("");
+  const [newCustName, setNewCustName] = useState(inboundLeadPrefill?.travellerName || "");
+  const [newCustMobile, setNewCustMobile] = useState(inboundLeadPrefill?.mobileE164 || "");
+  const [newCustEmail, setNewCustEmail] = useState(inboundLeadPrefill?.email || "");
   const [duplicatePrompt, setDuplicatePrompt] = useState<{
     id: string;
     customerCode: string;
@@ -73,17 +88,19 @@ export function NewJourneyModal({
       .catch(() => {});
   }, [dealChannel]);
   const [tripScope, setTripScope] = useState<"Domestic" | "International">("Domestic");
-  const [destination, setDestination] = useState("");
-  const [windowMode, setWindowMode] = useState<"exact" | "tentative">("exact");
+  const [destination, setDestination] = useState(inboundLeadPrefill?.destinationSummary || "");
+  const [windowMode, setWindowMode] = useState<"exact" | "tentative">(
+    inboundLeadPrefill?.travelMonth ? "tentative" : "exact"
+  );
   const [startDate, setStartDate] = useState("");
   const [endDate, setEndDate] = useState("");
   const [travelYear, setTravelYear] = useState(String(new Date().getFullYear()));
-  const [travelMonth, setTravelMonth] = useState("");
+  const [travelMonth, setTravelMonth] = useState(inboundLeadPrefill?.travelMonth || "");
   const [nights, setNights] = useState("5");
   const [durationLabel, setDurationLabel] = useState("5N/6D");
   const [travelPartyType, setTravelPartyType] = useState("Family");
-  const [paxAdults, setPaxAdults] = useState("2");
-  const [paxChildren, setPaxChildren] = useState("0");
+  const [paxAdults, setPaxAdults] = useState(String(inboundLeadPrefill?.adultsCount ?? 2));
+  const [paxChildren, setPaxChildren] = useState(String(inboundLeadPrefill?.childrenCount ?? 0));
 
   const isSolo = travelPartyType === "Solo";
 
