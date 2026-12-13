@@ -1834,30 +1834,62 @@ COMMERCIAL & PRICING GOVERNANCE:
   return (
     <div className="min-h-screen bg-[#F8FAFC] dark:bg-[#09090B] text-[#0F172A] dark:text-white flex flex-col font-sans transition-colors duration-200 pb-24">
       {/* Top Staff Navbar — Fully Unified with Search My Vacation */}
-      <header className="border-b border-[#E2E8F0] dark:border-white/10 bg-[#0F172A] dark:bg-[#09090B] px-3 sm:px-8 py-3 flex items-center justify-between gap-2 sticky top-0 z-40 shadow-md transition-colors">
-        <div className="flex items-center gap-3 sm:gap-6 min-w-0">
-          <Link href="/" title="Go to Search My Vacation Home (Session Persists)" className="shrink-0">
-            <SiteBrand variant="header" surface="dark" linked={false} className="w-24 sm:w-36 text-white" />
-          </Link>
+      <header className="border-b border-[#E2E8F0] dark:border-white/10 bg-[#0F172A] dark:bg-[#09090B] px-3 sm:px-8 py-3 sticky top-0 z-40 shadow-md transition-colors">
+        <div className="flex items-center justify-between gap-4">
+          <div className="flex items-center gap-3 sm:gap-6 shrink-0">
+            <Link href="/" title="Go to Search My Vacation Home (Session Persists)" className="shrink-0">
+              <SiteBrand variant="header" surface="dark" linked={false} className="w-28 sm:w-36 text-white" />
+            </Link>
 
-          {/* Integrated Main Site Navigation */}
-          <nav className="hidden 2xl:flex items-center gap-4 text-xs font-medium text-white/70">
-            <Link href="/" className="hover:text-white transition">
-              Home
+            {/* Integrated Main Site Navigation */}
+            <nav className="hidden lg:flex items-center gap-4 text-xs font-medium text-white/70">
+              <Link href="/" className="hover:text-white transition">
+                Home
+              </Link>
+              <Link href="/destinations" className="hover:text-white transition">
+                Destinations
+              </Link>
+              <Link href="/experiences" className="hover:text-white transition">
+                Experiences
+              </Link>
+              <Link href="/travel-inspiration" className="hover:text-white transition">
+                Inspiration
+              </Link>
+            </nav>
+          </div>
+
+          <div className="flex items-center gap-2 shrink-0">
+            <ThemeToggle variant="compact" />
+
+            <Link
+              href="/portal/profile"
+              className="flex items-center gap-2 rounded-full border border-white/20 bg-white/10 hover:bg-white/15 px-2 sm:px-3 py-1 sm:py-1.5 text-xs text-white transition hover:border-[#F5951C] shadow-sm shrink-0"
+              title="View / Edit Advisor Workspace Profile"
+            >
+              <StaffAvatar name={session.fullName} size="xs" />
+              <div className="text-left hidden md:block">
+                <p className="text-[11px] font-bold leading-tight text-white flex items-center gap-1">
+                  <span>{session.fullName.split(" ")[0]}</span>
+                  <span className="text-[10px] text-white/50">⚙️</span>
+                </p>
+                <p className="text-[9px] uppercase tracking-wider text-[#F5951C] font-semibold leading-tight">
+                  {isSuperAdmin ? "Super Admin" : session.role.replace("_", " ")}
+                </p>
+              </div>
             </Link>
-            <Link href="/destinations" className="hover:text-white transition">
-              Destinations
-            </Link>
-            <Link href="/experiences" className="hover:text-white transition">
-              Experiences
-            </Link>
-            <Link href="/travel-inspiration" className="hover:text-white transition">
-              Inspiration
-            </Link>
-          </nav>
+
+            <button
+              onClick={handleSignOut}
+              className="whitespace-nowrap rounded-full border border-white/20 px-2.5 sm:px-3.5 py-1.5 text-[11px] sm:text-xs font-semibold uppercase tracking-wider text-white/80 hover:border-[#F5951C] hover:text-[#F5951C] transition shrink-0"
+            >
+              <span className="hidden sm:inline">Sign Out</span>
+              <span className="sm:hidden">Exit</span>
+            </button>
+          </div>
         </div>
 
-        <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+        {/* Row 2: Wrap-friendly CRM Action Pills Strip (Zero overlap with logo) */}
+        <div className="mt-2.5 pt-2.5 border-t border-white/10 flex flex-wrap items-center gap-1.5 sm:gap-2">
           {/* Unassigned Inbound Leads Queue Pill (CRM-17-01) */}
           <button
             onClick={() => setShowInboundLeadsModal(true)}
@@ -1974,34 +2006,6 @@ COMMERCIAL & PRICING GOVERNANCE:
               <span className="sm:hidden">Invite</span>
             </button>
           )}
-
-          <ThemeToggle variant="compact" />
-
-          {/* Prominent Profile Access (Punch-List Item 2) */}
-          <Link
-            href="/portal/profile"
-            className="flex items-center gap-2 rounded-full border border-white/20 bg-white/10 hover:bg-white/15 px-2 sm:px-3 py-1 sm:py-1.5 text-xs text-white transition hover:border-[#F5951C] shadow-sm shrink-0"
-            title="View / Edit Advisor Workspace Profile"
-          >
-            <StaffAvatar name={session.fullName} size="xs" />
-            <div className="text-left hidden md:block">
-              <p className="text-[11px] font-bold leading-tight text-white flex items-center gap-1">
-                <span>{session.fullName.split(" ")[0]}</span>
-                <span className="text-[10px] text-white/50">⚙️</span>
-              </p>
-              <p className="text-[9px] uppercase tracking-wider text-[#F5951C] font-semibold leading-tight">
-                {isSuperAdmin ? "Super Admin" : session.role.replace("_", " ")}
-              </p>
-            </div>
-          </Link>
-
-          <button
-            onClick={handleSignOut}
-            className="whitespace-nowrap rounded-full border border-white/20 px-2.5 sm:px-3.5 py-1.5 text-[11px] sm:text-xs font-semibold uppercase tracking-wider text-white/80 hover:border-[#F5951C] hover:text-[#F5951C] transition shrink-0"
-          >
-            <span className="hidden sm:inline">Sign Out</span>
-            <span className="sm:hidden">Exit</span>
-          </button>
         </div>
       </header>
 

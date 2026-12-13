@@ -1,4 +1,29 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { buildTwoBucketSummary } from "./two-bucket-cost";
+
+let cachedLogoDataUri: string | null = null;
+
+function getSmvLogoDataUri(): string {
+  if (cachedLogoDataUri !== null) return cachedLogoDataUri;
+  const candidates = [
+    join(process.cwd(), "public/brand/icons/smv-icon-master.svg"),
+    join(process.cwd(), "web/public/brand/icons/smv-icon-master.svg"),
+    join(process.cwd(), "public/logos/smv-logo.png"),
+  ];
+  for (const p of candidates) {
+    try {
+      const buf = readFileSync(p);
+      const mime = p.endsWith(".svg") ? "image/svg+xml" : "image/png";
+      cachedLogoDataUri = `data:${mime};base64,${buf.toString("base64")}`;
+      return cachedLogoDataUri;
+    } catch {
+      // try next candidate
+    }
+  }
+  cachedLogoDataUri = "https://www.searchmyvacation.com/brand/icons/smv-icon-master.svg";
+  return cachedLogoDataUri;
+}
 
 export type LetterheadTemplateType =
   | "quotation"
@@ -177,44 +202,48 @@ export function renderOfficialLetterheadHtml(input: LetterheadRenderInput): {
     whatsappText = `Hello ${input.clientName},\n\nThank you! We have received your payment of *${formatInr(pay?.amountInr ?? input.amountReceivedInr)}* for *${input.destination}* (${input.dealReferenceId}).\n• *Cumulative Paid:* ${formatInr(input.amountReceivedInr)}\n• *Balance Due:* ${formatInr(input.balanceDueInr)}\n${input.zohoInvoiceNumber ? `• *Tax Invoice:* ${input.zohoInvoiceNumber}\n` : ""}\nMore than a trip, It's an Experience.`;
   }
 
+  const logoUri = getSmvLogoDataUri();
+  const phoneSvg = `<svg width="14" height="14" viewBox="0 0 24 24" fill="#1E3A5F" style="vertical-align:middle;margin-right:8px;"><path d="M6.62 10.79a15.05 15.05 0 006.59 6.59l2.2-2.2a1 1 0 011.01-.24c1.12.37 2.33.57 3.58.57a1 1 0 011 1V20a1 1 0 01-1 1C10.61 21 3 13.39 3 4a1 1 0 011-1h3.5a1 1 0 011 1c0 1.25.2 2.46.57 3.58a1 1 0 01-.25 1.01l-2.2 2.2z"/></svg>`;
+  const mailSvg = `<svg width="14" height="14" viewBox="0 0 24 24" fill="#1E3A5F" style="vertical-align:middle;margin-right:8px;"><path d="M20 4H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zm0 4l-8 5-8-5V6l8 5 8-5v2z"/></svg>`;
+  const globeSvg = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#1E3A5F" stroke-width="2" style="vertical-align:middle;margin-right:8px;"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 014 10 15.3 15.3 0 01-4 10 15.3 15.3 0 01-4-10 15.3 15.3 0 014-10z"/></svg>`;
+
   const html = `<!DOCTYPE html>
 <html>
 <head><meta charset="utf-8" /></head>
 <body style="margin:0;padding:0;background:#F1F5F9;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;color:#0F172A;">
-  <div style="max-width:740px;margin:20px auto;background:#FFFFFF;border:1px solid #E2E8F0;box-shadow:0 4px 24px rgba(15,23,42,0.08);position:relative;overflow:hidden;">
+  <div style="max-width:740px;margin:20px auto;background:#F8FAFC;border:1px solid #E2E8F0;box-shadow:0 4px 24px rgba(15,23,42,0.08);position:relative;overflow:hidden;">
     <!-- Official Top Gold Bar + Left Navy Accent -->
-    <div style="height:14px;background:#D89B38;position:relative;">
-      <div style="position:absolute;left:52px;top:0;width:128px;height:36px;background:#1E3A5F;"></div>
+    <div style="height:16px;background:#D89B38;position:relative;">
+      <div style="position:absolute;left:56px;top:0;width:142px;height:44px;background:#1E3A5F;"></div>
     </div>
 
-    <!-- Official Letterhead Header -->
-    <div style="padding:28px 36px 18px;display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:16px;">
-      <div>
-        <div style="display:flex;align-items:center;gap:10px;">
-          <div style="width:42px;height:42px;border-radius:999px;background:linear-gradient(135deg,#280336,#B72027,#F5951C);display:flex;align-items:center;justify-content:center;color:#FFFFFF;font-weight:900;font-size:14px;">SMV</div>
-          <div>
-            <div style="font-size:20px;font-weight:800;letter-spacing:0.06em;color:#1E3A5F;line-height:1.1;">SEARCH MY</div>
-            <div style="font-size:15px;font-weight:600;letter-spacing:0.14em;color:#1E3A5F;">VACATION</div>
-          </div>
-        </div>
+    <!-- Official Letterhead Header (Matches Official SMV Letter Pad PDF) -->
+    <div style="padding:36px 40px 18px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:16px;">
+      <div style="text-align:center;min-width:174px;">
+        <img src="${logoUri}" alt="Search My Vacation" style="width:74px;height:74px;object-fit:contain;display:block;margin:0 auto 6px;" />
+        <div style="font-size:20px;font-weight:800;letter-spacing:0.06em;color:#1E3A5F;line-height:1.15;">SEARCH MY</div>
+        <div style="font-size:15px;font-weight:500;letter-spacing:0.16em;color:#1E3A5F;margin-top:2px;">VACATION</div>
       </div>
-      <div style="font-size:12px;color:#1E3A5F;line-height:1.7;text-align:right;">
-        <div>+91 89258 38541/42/43/44</div>
-        <div>bookings@searchmyvacation.com</div>
-        <div>www.searchmyvacation.com</div>
+      <div style="font-size:13px;color:#0F172A;line-height:2.0;text-align:left;">
+        <div>${phoneSvg}+91 89258 38541/42/43/44</div>
+        <div>${mailSvg}bookings@searchmyvacation.com</div>
+        <div>${globeSvg}www.searchmyvacation.com</div>
       </div>
     </div>
 
-    <div style="margin:0 36px;border-top:1.5px solid #475569;"></div>
+    <div style="margin:0 40px;border-top:1.5px solid #475569;"></div>
+
+    <!-- Subtle Bottom-Right Official Watermark -->
+    <img src="${logoUri}" alt="" style="position:absolute;right:-18px;bottom:8px;width:190px;height:190px;opacity:0.10;pointer-events:none;object-fit:contain;" />
 
     <!-- Document Content -->
-    <div style="padding:24px 36px 36px;position:relative;">
+    <div style="padding:24px 40px 44px;position:relative;z-index:1;">
       <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:16px;">
         <h1 style="margin:0;font-size:16px;font-weight:800;color:#1E3A5F;letter-spacing:0.04em;">${docTitle}</h1>
         <span style="font-size:12px;color:#64748B;">Date: ${escapeHtml(today)}</span>
       </div>
 
-      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px 16px;font-size:12px;background:#F8FAFC;padding:12px 14px;border-radius:8px;border:1px solid #E2E8F0;margin-bottom:18px;">
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px 16px;font-size:12px;background:#FFFFFF;padding:12px 14px;border-radius:8px;border:1px solid #E2E8F0;margin-bottom:18px;">
         <div><strong>Traveller:</strong> ${escapeHtml(input.clientName)}</div>
         <div><strong>Reference ID:</strong> ${escapeHtml(input.dealReferenceId)}</div>
         <div><strong>Destination:</strong> ${escapeHtml(input.destination)}</div>
@@ -238,8 +267,8 @@ export function renderOfficialLetterheadHtml(input: LetterheadRenderInput): {
     </div>
 
     <!-- Official Bottom Gold Bar + Left Navy Accent -->
-    <div style="height:14px;background:#D89B38;position:relative;">
-      <div style="position:absolute;left:52px;bottom:0;width:128px;height:28px;background:#1E3A5F;"></div>
+    <div style="height:16px;background:#D89B38;position:relative;">
+      <div style="position:absolute;left:56px;bottom:0;width:142px;height:28px;background:#1E3A5F;"></div>
     </div>
   </div>
 </body>
