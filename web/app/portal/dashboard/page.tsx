@@ -23,6 +23,9 @@ import { ExportTripsModal } from "@/components/portal/ExportTripsModal";
 import { PendingTestimonialsModal } from "@/components/portal/PendingTestimonialsModal";
 import { DealAuditsModal } from "@/components/portal/DealAuditsModal";
 import { RetargetingModal } from "@/components/portal/RetargetingModal";
+import { TaskInboxModal } from "@/components/portal/TaskInboxModal";
+import { NewsletterSubscribersModal } from "@/components/portal/NewsletterSubscribersModal";
+import { MembershipConfigsModal } from "@/components/portal/MembershipConfigsModal";
 
 interface StaffSession {
   fullName: string;
@@ -233,6 +236,10 @@ export default function PortalDashboardPage() {
   const [showInboundLeadsModal, setShowInboundLeadsModal] = useState(false);
   const [unassignedLeadsCount, setUnassignedLeadsCount] = useState(0);
   const [showRetargetingModal, setShowRetargetingModal] = useState(false);
+  const [showTaskInboxModal, setShowTaskInboxModal] = useState(false);
+  const [urgentTasksCount, setUrgentTasksCount] = useState(0);
+  const [showNewsletterModal, setShowNewsletterModal] = useState(false);
+  const [showMembershipConfigsModal, setShowMembershipConfigsModal] = useState(false);
   const [exportingFinancialCsv, setExportingFinancialCsv] = useState(false);
   const [inviteName, setInviteName] = useState("");
   const [inviteEmail, setInviteEmail] = useState("");
@@ -1863,6 +1870,20 @@ COMMERCIAL & PRICING GOVERNANCE:
             <span className="sm:hidden">Leads ({unassignedLeadsCount})</span>
           </button>
 
+          {/* Unified Task Inbox Pill (CRM-17-09) */}
+          <button
+            onClick={() => setShowTaskInboxModal(true)}
+            className={`flex items-center gap-1.5 rounded-full px-2.5 sm:px-3.5 py-1.5 text-[11px] sm:text-xs font-bold uppercase tracking-wider transition shadow-md whitespace-nowrap ${
+              urgentTasksCount > 0
+                ? "bg-rose-500 text-white hover:bg-rose-600"
+                : "border border-white/20 bg-white/10 text-white hover:border-[#F5951C]"
+            }`}
+            title="Unified Advisor Follow-Up & Task Inbox (CRM-17-09)"
+          >
+            <span className="hidden sm:inline">My Tasks ({urgentTasksCount})</span>
+            <span className="sm:hidden">Tasks ({urgentTasksCount})</span>
+          </button>
+
           {/* Retargeting Queue Pill (CRM-RET-01) */}
           <button
             onClick={() => setShowRetargetingModal(true)}
@@ -1888,6 +1909,26 @@ COMMERCIAL & PRICING GOVERNANCE:
           </button>
 
           {/* Pending Traveller Reviews Pill (Super Admin Only) */}
+          {(session.role === "super_admin" || session.role === "administrator" || session.role === "privilege_user") && (
+            <button
+              onClick={() => setShowNewsletterModal(true)}
+              className="flex items-center gap-1.5 rounded-full border border-white/20 bg-white/10 px-2.5 sm:px-3.5 py-1.5 text-[11px] sm:text-xs font-bold uppercase tracking-wider text-white transition shadow-md hover:border-[#F5951C] whitespace-nowrap"
+              title="Newsletter & Seasonal Subscribers (ACCT-06 / CRM-17-07)"
+            >
+              <span className="hidden sm:inline">Newsletter</span>
+              <span className="sm:hidden">News</span>
+            </button>
+          )}
+          {(session.role === "super_admin" || session.role === "administrator") && (
+            <button
+              onClick={() => setShowMembershipConfigsModal(true)}
+              className="flex items-center gap-1.5 rounded-full border border-white/20 bg-white/10 px-2.5 sm:px-3.5 py-1.5 text-[11px] sm:text-xs font-bold uppercase tracking-wider text-white transition shadow-md hover:border-[#F5951C] whitespace-nowrap"
+              title="Raahi Tier & Entitlement Configs (CRM-17-03)"
+            >
+              <span className="hidden sm:inline">Raahi Config</span>
+              <span className="sm:hidden">Raahi</span>
+            </button>
+          )}
           {isSuperAdmin && (
             <button
               onClick={() => setShowTestimonialsModal(true)}
@@ -5507,6 +5548,7 @@ COMMERCIAL & PRICING GOVERNANCE:
       {editingCustomer && (
         <EditCustomerModal
           customer={editingCustomer}
+          callerEmail={session.email}
           onClose={() => setEditingCustomer(null)}
           onSaved={(msg) => {
             setEditingCustomer(null);
@@ -5601,6 +5643,56 @@ COMMERCIAL & PRICING GOVERNANCE:
         reviewerName={session.fullName}
         onClose={() => setShowDealAuditsModal(false)}
         onPendingCountChange={(count) => setPendingDealAuditsCount(count)}
+        onConvertToJourney={(item) => {
+          setShowDealAuditsModal(false);
+          const email = item.customer_accounts?.email?.toLowerCase();
+          const mobileDigits = item.customer_accounts?.mobile_e164?.replace(/\D/g, "").slice(-10) || "";
+          const matchedCust =
+            crmCustomers.find(
+              (c) =>
+                (mobileDigits && c.primaryMobile?.includes(mobileDigits)) ||
+                (email && c.primaryEmail?.toLowerCase() === email)
+            ) || null;
+          setNewJourneyCustomer(
+            matchedCust
+              ? {
+                  id: matchedCust.id,
+                  customerCode: matchedCust.customerCode,
+                  primaryName: matchedCust.primaryName,
+                  primaryMobile: matchedCust.primaryMobile,
+                  primaryEmail: matchedCust.primaryEmail,
+                }
+              : null
+          );
+          setInboundLeadPrefill({
+            enquiryId: "",
+            travellerName: item.customer_accounts?.full_name || "Compare Deals Traveller",
+            mobileE164: item.customer_accounts?.mobile_e164 || null,
+            email: item.customer_accounts?.email || null,
+            destinationSummary: item.destination_name,
+            travelMonth: item.travel_month,
+            adultsCount: item.customer_preferences?.adults_count ?? 2,
+            childrenCount: item.customer_preferences?.children_count ?? 0,
+          });
+          setShowNewJourneyModal(true);
+        }}
+      />
+      <TaskInboxModal
+        isOpen={showTaskInboxModal}
+        callerEmail={session.email}
+        onClose={() => setShowTaskInboxModal(false)}
+        onOpenTrip={(tripId) => setDrawerTripId(tripId)}
+        onCountChange={(count) => setUrgentTasksCount(count)}
+      />
+      <NewsletterSubscribersModal
+        isOpen={showNewsletterModal}
+        callerEmail={session.email}
+        onClose={() => setShowNewsletterModal(false)}
+      />
+      <MembershipConfigsModal
+        isOpen={showMembershipConfigsModal}
+        callerEmail={session.email}
+        onClose={() => setShowMembershipConfigsModal(false)}
       />
 
       {/* Old Client Retargeting Modal (CRM-RET-01) */}

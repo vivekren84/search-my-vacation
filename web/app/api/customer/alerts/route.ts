@@ -94,6 +94,13 @@ export async function PATCH(request: Request) {
     signal: AbortSignal.timeout(6000),
   });
 
+  await fetch(`${config.projectUrl}/rest/v1/workspace_customers?auth_user_id=eq.${encodeURIComponent(session.customerId)}`, {
+    method: "PATCH",
+    headers: headers(config.secretKey),
+    body: JSON.stringify({ marketing_opt_out: dnd, updated_at: now }),
+    signal: AbortSignal.timeout(4000),
+  }).catch(() => {});
+
   return NextResponse.json({
     ok: true,
     preferences: {

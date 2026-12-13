@@ -1,0 +1,264 @@
+import { NextResponse } from "next/server";
+import { getSupabaseAdminConfig } from "@/lib/supabase/admin";
+import { DIRECT_FINANCIAL_ROLES, getAdminHeaders, logTripEvent, resolveStaffCaller } from "@/lib/portal/trip-helpers";
+
+export const runtime = "nodejs";
+
+export type TaskBucket = "overdue" | "today" | "next_7_days" | "upcoming";
+export type TaskCategory = "expiring_quote" | "follow_up" | "client_balance" | "vendor_payout" | "retargeting";
+
+export interface UnifiedTaskItem {
+  id: string;
+  category: TaskCategory;
+  title: string;
+  subtitle: string;
+  tripId: string | null;
+  dealReferenceId: string | null;
+  customerName: string;
+  dueDate: string;
+  bucket: TaskBucket;
+  ownerUserId: string | null;
+}
+
+function classifyBucket(dueIso: string, todayIso: string, plus7Iso: string): TaskBucket {
+  const d = dueIso.slice(0, 10);
+  if (d < todayIso) return "overdue";
+  if (d === todayIso) return "today";
+  if (d <= plus7Iso) return "next_7_days";
+  return "upcoming";
+}
+
+export async function GET(request: Request) {
+  const caller = await resolveStaffCaller(request);
+  if (!caller.email) {
+    return NextResponse.json({ ok: false, message: "Unauthorized" }, { status: 401 });
+  }
+
+  const config = getSupabaseAdminConfig();
+  if (!config) {
+    return NextResponse.json({ ok: false, message: "Database not configured" }, { status: 500 });
+  }
+
+  const { searchParams } = new URL(request.url);
+  const canViewTeam = DIRECT_FINANCIAL_ROLES.has(caller.role);
+  const scope = canViewTeam && searchParams.get("scope") === "team" ? "team" : "mine";
+  const headers = getAdminHeaders(config.secretKey);
+
+  const now = new Date();
+  const todayIso = now.toISOString().slice(0, 10);
+  const plus7Iso = new Date(now.getTime() + 7 * 86_400_000).toISOString().slice(0, 10);
+  const plus2Iso = new Date(now.getTime() + 2 * 86_400_000).toISOString().slice(0, 10);
+  const plus30Iso = new Date(now.getTime() + 30 * 86_400_000).toISOString().slice(0, 10);
+
+  const [tripsRes, payoutsRes, annualRes] = await Promise.all([
+    fetch(
+      `${config.projectUrl}/rest/v1/workspace_trips?deal_stage=in.(Enquiry,In%20Progress,Proposal%20Sent,Booked/Won,In%20Travel,On%20Hold)&select=id,deal_reference_id,destination,deal_stage,lead_owner_id,start_date,quote_expiry_date,quote_status,balance_due,updated_at,workspace_customers(primary_name)&order=updated_at.asc&limit=300`,
+      { method: "GET", headers, signal: AbortSignal.timeout(6000) }
+    ),
+    canViewTeam
+      ? fetch(
+          `${config.projectUrl}/rest/v1/workspace_vendor_payouts?payout_status=neq.Paid&select=id,trip_id,tranche_label,amount_inr,due_date,payout_status,workspace_trips(deal_reference_id,destination,lead_owner_id,workspace_customers(primary_name))&order=due_date.asc&limit=100`,
+          { method: "GET", headers, signal: AbortSignal.timeout(5000) }
+        )
+      : Promise.resolve(null),
+    fetch(
+      `${config.projectUrl}/rest/v1/raahi_annual_plans?select=id,customer_id,breaks,customer_accounts(full_name)&limit=150`,
+      { method: "GET", headers, signal: AbortSignal.timeout(5000) }
+    ),
+  ]);
+
+  const trips = tripsRes.ok ? ((await tripsRes.json()) as Array<Record<string, unknown>>) : [];
+  const payouts = payoutsRes && payoutsRes.ok ? ((await payoutsRes.json()) as Array<Record<string, unknown>>) : [];
+  const annuals = annualRes.ok ? ((await annualRes.json()) as Array<Record<string, unknown>>) : [];
+
+  const tasks: UnifiedTaskItem[] = [];
+
+  for (const t of trips) {
+    const ownerId = typeof t.lead_owner_id === "string" ? t.lead_owner_id : null;
+    if (scope === "mine" && caller.userId && ownerId && ownerId !== caller.userId) continue;
+
+    const cust = t.workspace_customers as { primary_name?: string } | null;
+    const customerName = cust?.primary_name || "Traveller";
+    const tripId = String(t.id);
+    const dealRef = String(t.deal_reference_id || "");
+    const dest = String(t.destination || "Trip");
+
+    // 1. 48-hour expiring quotes
+    const expiry = typeof t.quote_expiry_date === "string" ? t.quote_expiry_date : null;
+    if (expiry && expiry <= plus2Iso && t.quote_status !== "Accepted" && t.deal_stage !== "Booked/Won") {
+      tasks.push({
+        id: `exp-${tripId}`,
+        category: "expiring_quote",
+        title: `Quote Expiring: ${dealRef} (${dest})`,
+        subtitle: `${customerName} • Expires ${expiry}`,
+        tripId,
+        dealReferenceId: dealRef,
+        customerName,
+        dueDate: expiry,
+        bucket: classifyBucket(expiry, todayIso, plus7Iso),
+        ownerUserId: ownerId,
+      });
+    }
+
+    // 2. Client balance due ahead of departure
+    const bal = Number(t.balance_due ?? 0);
+    const startDate = typeof t.start_date === "string" ? t.start_date : null;
+    if (bal > 0 && (t.deal_stage === "Booked/Won" || t.deal_stage === "In Travel") && (!startDate || startDate <= plus30Iso)) {
+      const due = startDate || todayIso;
+      tasks.push({
+        id: `bal-${tripId}`,
+        category: "client_balance",
+        title: `Collect Balance ₹${bal.toLocaleString("en-IN")}: ${dealRef}`,
+        subtitle: `${customerName} • ${dest}${startDate ? ` (Departs ${startDate})` : ""}`,
+        tripId,
+        dealReferenceId: dealRef,
+        customerName,
+        dueDate: due,
+        bucket: classifyBucket(due, todayIso, plus7Iso),
+        ownerUserId: ownerId,
+      });
+    }
+
+    // 3. Stale enquiry / active quote follow-up (updated > 3 days ago)
+    if (t.deal_stage === "Enquiry" || t.deal_stage === "In Progress" || t.deal_stage === "Proposal Sent") {
+      const updatedIso = typeof t.updated_at === "string" ? t.updated_at.slice(0, 10) : todayIso;
+      const ageDays = Math.floor((now.getTime() - Date.parse(updatedIso)) / 86_400_000);
+      if (ageDays >= 3) {
+        tasks.push({
+          id: `fu-${tripId}`,
+          category: "follow_up",
+          title: `Follow Up (${t.deal_stage}): ${dealRef}`,
+          subtitle: `${customerName} • ${dest} • Last touch ${ageDays}d ago`,
+          tripId,
+          dealReferenceId: dealRef,
+          customerName,
+          dueDate: todayIso,
+          bucket: "today",
+          ownerUserId: ownerId,
+        });
+      }
+    }
+  }
+
+  // 4. Vendor Payout Due Alerts (privilege_user+ only)
+  if (canViewTeam) {
+    for (const p of payouts) {
+      const trip = p.workspace_trips as {
+        deal_reference_id?: string;
+        destination?: string;
+        lead_owner_id?: string | null;
+        workspace_customers?: { primary_name?: string } | null;
+      } | null;
+      const ownerId = trip?.lead_owner_id ?? null;
+      if (scope === "mine" && caller.userId && ownerId && ownerId !== caller.userId) continue;
+
+      const due = String(p.due_date || todayIso);
+      tasks.push({
+        id: `pay-${String(p.id)}`,
+        category: "vendor_payout",
+        title: `Vendor Payout ₹${Number(p.amount_inr ?? 0).toLocaleString("en-IN")}: ${String(p.tranche_label || "Tranche")}`,
+        subtitle: `${trip?.deal_reference_id || ""} • ${trip?.destination || ""} • Due ${due}`,
+        tripId: typeof p.trip_id === "string" ? p.trip_id : null,
+        dealReferenceId: trip?.deal_reference_id ?? null,
+        customerName: trip?.workspace_customers?.primary_name || "Vendor Settlement",
+        dueDate: due,
+        bucket: classifyBucket(due, todayIso, plus7Iso),
+        ownerUserId: ownerId,
+      });
+    }
+  }
+
+  // 5. 60-90 day Raahi / Annual Planner Retargeting Nudges
+  const m60 = new Date(now.getTime() + 60 * 86_400_000).toLocaleString("en-US", { month: "long" }).toLowerCase();
+  const m90 = new Date(now.getTime() + 90 * 86_400_000).toLocaleString("en-US", { month: "long" }).toLowerCase();
+  for (const ap of annuals) {
+    const acct = ap.customer_accounts as { full_name?: string } | null;
+    const breaks = (ap.breaks as Array<{ month?: string; label?: string; destination?: string }>) || [];
+    for (const br of breaks) {
+      const m = (br.month || "").trim();
+      if (!m) continue;
+      const ml = m.toLowerCase();
+      if (m60.startsWith(ml.slice(0, 3)) || m90.startsWith(ml.slice(0, 3))) {
+        tasks.push({
+          id: `ret-${String(ap.id)}-${m}`,
+          category: "retargeting",
+          title: `60-90d Retarget (${m}): ${acct?.full_name || "Traveller"}`,
+          subtitle: `Annual Planner: ${br.destination || br.label || m}`,
+          tripId: null,
+          dealReferenceId: null,
+          customerName: acct?.full_name || "Traveller",
+          dueDate: todayIso,
+          bucket: "next_7_days",
+          ownerUserId: null,
+        });
+      }
+    }
+  }
+
+  const order: Record<TaskBucket, number> = { overdue: 0, today: 1, next_7_days: 2, upcoming: 3 };
+  tasks.sort((a, b) => order[a.bucket] - order[b.bucket] || a.dueDate.localeCompare(b.dueDate));
+
+  return NextResponse.json({
+    ok: true,
+    canViewTeam,
+    tasks,
+    counts: {
+      total: tasks.length,
+      overdue: tasks.filter((t) => t.bucket === "overdue").length,
+      today: tasks.filter((t) => t.bucket === "today").length,
+      next7Days: tasks.filter((t) => t.bucket === "next_7_days").length,
+    },
+  });
+}
+
+export async function POST(request: Request) {
+  const caller = await resolveStaffCaller(request);
+  if (!caller.email) {
+    return NextResponse.json({ ok: false, message: "Unauthorized" }, { status: 401 });
+  }
+
+  const config = getSupabaseAdminConfig();
+  if (!config) {
+    return NextResponse.json({ ok: false, message: "Database not configured" }, { status: 500 });
+  }
+
+  const body = (await request.json().catch(() => ({}))) as {
+    action?: "done" | "snooze" | "note";
+    tripId?: string | null;
+    taskTitle?: string;
+    note?: string;
+    snoozeDays?: number;
+  };
+
+  if (!body.action) {
+    return NextResponse.json({ ok: false, message: "action is required" }, { status: 400 });
+  }
+
+  if (body.tripId) {
+    const eventType =
+      body.action === "done"
+        ? "TASK_COMPLETED"
+        : body.action === "snooze"
+          ? "TASK_SNOOZED"
+          : "TASK_NOTE_LOGGED";
+    const notes =
+      body.action === "done"
+        ? `Marked task completed: ${body.taskTitle || "Follow-up"}`
+        : body.action === "snooze"
+          ? `Snoozed task (${body.snoozeDays || 3}d): ${body.taskTitle || "Follow-up"}`
+          : body.note || `Logged note on ${body.taskTitle || "task"}`;
+
+    await logTripEvent({
+      projectUrl: config.projectUrl,
+      secretKey: config.secretKey,
+      tripId: body.tripId,
+      eventType,
+      actorId: caller.userId,
+      actorName: caller.displayName || caller.email,
+      comment: notes,
+      newState: { action: body.action, snooze_days: body.snoozeDays ?? null },
+    });
+  }
+
+  return NextResponse.json({ ok: true });
+}
