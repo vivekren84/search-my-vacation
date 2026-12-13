@@ -22,6 +22,7 @@ import {
 import { createJourneyPassportSnapshot } from "@/lib/journey-director/passport-adapter";
 import { createJourneyReference } from "@/lib/journey-director/journey-synopsis";
 import { isJourneyEntryPreselectionActive, resolveJourneyEntryPreselection } from "@/lib/journey-passport/entry-context";
+import { sanitizeTravellerName } from "@/lib/journey-passport/traveller-name";
 import {
   isJourneyEntryExperience,
   isJourneyEntryInspiration,
@@ -155,11 +156,12 @@ export default function JourneyPassport() {
 
   // Pre-fill signed-in customer name & verified mobile, and skip Chapter 1 ("About You")
   useEffect(() => {
-    if (!customer || appliedCustomerPrefillRef.current) return;
+    if (!passport.hydrated || !customer || appliedCustomerPrefillRef.current) return;
     appliedCustomerPrefillRef.current = true;
+    const cleanName = customer.fullName?.trim() ? sanitizeTravellerName(customer.fullName.trim()) : "";
     const updates: Partial<Pick<JourneyPassportState, "name" | "mobile">> = {};
-    if (!passport.state.name.trim() && customer.fullName?.trim()) {
-      updates.name = customer.fullName.trim();
+    if (!passport.state.name.trim() && cleanName) {
+      updates.name = cleanName;
     }
     if (!passport.state.mobile.trim() && customer.mobileE164) {
       const digits = customer.mobileE164.replace(/\D/g, "").slice(-10);
@@ -170,7 +172,7 @@ export default function JourneyPassport() {
     }
     if (
       resumeParam !== "1" &&
-      customer.fullName?.trim() &&
+      cleanName &&
       (passport.moment.id === "welcome" || passport.moment.id === "about-you")
     ) {
       passport.dispatch({ type: "go-to", value: "companions", direction: "forward" });
@@ -591,7 +593,27 @@ export default function JourneyPassport() {
           >
             {passport.moment.id === "welcome" ? (
               <div>
-                <WelcomeMoment onBegin={passport.next} />
+                <WelcomeMoment
+                  onBegin={() => {
+                    const cleanName = customer?.fullName?.trim()
+                      ? sanitizeTravellerName(customer.fullName.trim())
+                      : "";
+                    if (cleanName) {
+                      const updates: Partial<Pick<JourneyPassportState, "name" | "mobile">> = {};
+                      if (!passport.state.name.trim()) updates.name = cleanName;
+                      if (!passport.state.mobile.trim() && customer?.mobileE164) {
+                        const digits = customer.mobileE164.replace(/\D/g, "").slice(-10);
+                        if (digits.length === 10) updates.mobile = digits;
+                      }
+                      if (Object.keys(updates).length > 0) {
+                        passport.dispatch({ type: "update", value: updates });
+                      }
+                      passport.dispatch({ type: "go-to", value: "companions", direction: "forward" });
+                      return;
+                    }
+                    passport.next();
+                  }}
+                />
                 {passport.resumeDraft ? (
                   <div
                     role="dialog"
