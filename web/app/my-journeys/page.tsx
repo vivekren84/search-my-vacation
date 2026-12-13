@@ -813,26 +813,161 @@ export default function MyJourneysPage() {
                         </Link>
                       </div>
                     ) : (
-                      <div className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-2">
+                      <div className="mt-4 grid grid-cols-1 gap-4">
                         {enquiries.map((enq) => (
                           <div
                             key={enq.id}
-                            className="rounded-xl border border-[#e4d2b5] bg-[#FFFDFC] p-4 dark:border-white/10 dark:bg-white/5"
+                            className="rounded-xl border border-[#e4d2b5] bg-[#FFFDFC] p-5 dark:border-white/10 dark:bg-white/5 space-y-3"
                           >
-                            <div className="flex items-center justify-between text-xs">
+                            <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                               <span className="font-bold text-[#F36523]">{enq.referenceId}</span>
                               <span className="rounded-full bg-[#280336] px-2.5 py-0.5 text-[10px] font-semibold text-white dark:bg-[#F5951C] dark:text-[#0E0D0C]">
                                 {enq.stage}
                               </span>
                             </div>
-                            <h3 className="mt-1.5 font-[family-name:var(--font-editorial)] text-lg font-bold">
+                            <h3 className="font-[family-name:var(--font-editorial)] text-lg font-bold">
                               {enq.destination}
                             </h3>
-                            <p className="mt-1 text-xs text-[#2A211C]/70 dark:text-white/70">
+                            <p className="text-xs text-[#2A211C]/70 dark:text-white/70">
                               {enq.partySummary}
                               {enq.nights ? ` • ${enq.nights} Nights` : ""}
                               {enq.travelMonth ? ` • ${enq.travelMonth}` : ""}
                             </p>
+
+                            {/* R162-04: < 6 months international passport alert */}
+                            {enq.passportAlerts && enq.passportAlerts.length > 0 && (
+                              <div className="rounded-lg border border-amber-300 bg-amber-50 p-2.5 text-xs text-amber-900 dark:border-amber-500/40 dark:bg-amber-950/40 dark:text-amber-200">
+                                <strong>Passport Validity Alert:</strong>{" "}
+                                {enq.passportAlerts
+                                  .map((a) => `${a.memberName} (expires ${a.expiryDate})`)
+                                  .join(", ")}{" "}
+                                — international travel typically requires 6+ months validity.
+                              </div>
+                            )}
+
+                            {/* CRM-17-04: Auto-Synced Branded SMV PDF Itineraries */}
+                            {enq.brandedPdfs && enq.brandedPdfs.length > 0 && (
+                              <div className="flex flex-wrap gap-2 pt-1">
+                                {enq.brandedPdfs.map((pdf) => (
+                                  <a
+                                    key={pdf.id}
+                                    href={pdf.downloadUrl}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="inline-flex items-center gap-1.5 rounded-full bg-[#F36523] px-3.5 py-1.5 text-xs font-bold text-white hover:bg-[#d95317] transition"
+                                  >
+                                    Download Branded Itinerary ({pdf.fileName})
+                                  </a>
+                                ))}
+                              </div>
+                            )}
+
+                            {/* CRM-17-04: Personal Payment Summary */}
+                            {enq.paymentSummary && (
+                              <div className="grid grid-cols-3 gap-2 rounded-lg border border-[#e4d2b5]/70 bg-white p-3 text-xs dark:border-white/10 dark:bg-black/20">
+                                <div>
+                                  <span className="block text-[10px] uppercase text-[#2A211C]/60 dark:text-white/60">Total Quote</span>
+                                  <strong className="text-sm">₹{enq.paymentSummary.totalQuote.toLocaleString("en-IN")}</strong>
+                                </div>
+                                <div>
+                                  <span className="block text-[10px] uppercase text-[#2A211C]/60 dark:text-white/60">Amount Paid</span>
+                                  <strong className="text-sm text-emerald-700 dark:text-emerald-400">
+                                    ₹{enq.paymentSummary.amountPaid.toLocaleString("en-IN")}
+                                  </strong>
+                                </div>
+                                <div>
+                                  <span className="block text-[10px] uppercase text-[#2A211C]/60 dark:text-white/60">Balance Due</span>
+                                  <strong className="text-sm text-amber-700 dark:text-amber-300">
+                                    ₹{enq.paymentSummary.balanceDue.toLocaleString("en-IN")}
+                                  </strong>
+                                </div>
+                              </div>
+                            )}
+
+                            {/* CRM-17-04: White-Labeled Confirmed Vouchers */}
+                            {enq.vouchers && enq.vouchers.length > 0 && (
+                              <div className="space-y-1.5 pt-1">
+                                <p className="text-[11px] font-bold uppercase tracking-wider text-[#2A211C]/70 dark:text-white/70">
+                                  Confirmed Arrangements &amp; Vouchers
+                                </p>
+                                <div className="flex flex-wrap gap-2">
+                                  {enq.vouchers.map((v) =>
+                                    v.downloadUrl ? (
+                                      <a
+                                        key={v.id}
+                                        href={v.downloadUrl}
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        className="rounded-lg border border-emerald-300 bg-emerald-50 px-2.5 py-1 text-[11px] font-semibold text-emerald-800 hover:bg-emerald-100 dark:border-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-200"
+                                      >
+                                        {v.title}
+                                      </a>
+                                    ) : (
+                                      <span
+                                        key={v.id}
+                                        className="rounded-lg border border-[#e4d2b5] bg-white px-2.5 py-1 text-[11px] font-medium dark:border-white/10 dark:bg-white/5"
+                                      >
+                                        {v.title}
+                                        {v.confirmationRef ? ` (${v.confirmationRef})` : ""}
+                                      </span>
+                                    )
+                                  )}
+                                </div>
+                              </div>
+                            )}
+
+                            {/* ACCT-05: Interactive Day-by-Day Visual Itinerary & Two-Bucket Cost */}
+                            {enq.interactiveItinerary && (
+                              <details className="rounded-lg border border-[#e4d2b5] bg-white p-3 text-xs dark:border-white/10 dark:bg-black/20">
+                                <summary className="cursor-pointer font-bold text-[#1E3A5F] dark:text-[#F5951C]">
+                                  View Interactive Route Timeline ({enq.interactiveItinerary.days.length} Days)
+                                </summary>
+                                <div className="mt-3 space-y-3">
+                                  <p className="text-[#2A211C]/80 dark:text-white/80">
+                                    {enq.interactiveItinerary.summary}
+                                  </p>
+                                  {enq.interactiveItinerary.twoBucketCost && (
+                                    <div className="rounded-lg border border-dashed border-[#e4d2b5] p-2.5 dark:border-white/15 space-y-1">
+                                      <p className="font-bold">
+                                        All-In Curated Land Journey:{" "}
+                                        {enq.interactiveItinerary.twoBucketCost.allInLandTotal
+                                          ? `₹${enq.interactiveItinerary.twoBucketCost.allInLandTotal.toLocaleString("en-IN")}`
+                                          : "Shared on Quotation"}
+                                      </p>
+                                      <p className="text-[11px] text-[#2A211C]/70 dark:text-white/70">
+                                        Indicative Flights / Train: {enq.interactiveItinerary.twoBucketCost.indicativeFlightsLabel}
+                                      </p>
+                                    </div>
+                                  )}
+                                  <div className="space-y-2 border-l-2 border-[#F5951C] pl-3">
+                                    {enq.interactiveItinerary.days.map((d) => (
+                                      <div key={d.dayNumber} className="space-y-0.5">
+                                        <div className="flex flex-wrap items-center gap-2 font-bold">
+                                          <span>Day {d.dayNumber}: {d.title}</span>
+                                          {d.stayTier && (
+                                            <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] text-amber-800">
+                                              {d.stayTier}
+                                            </span>
+                                          )}
+                                          {d.pacing && (
+                                            <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] text-slate-700 dark:bg-white/10 dark:text-white/80">
+                                              {d.pacing}
+                                            </span>
+                                          )}
+                                        </div>
+                                        {d.highlights.length > 0 && (
+                                          <ul className="list-disc pl-4 text-[11px] text-[#2A211C]/75 dark:text-white/75">
+                                            {d.highlights.map((h, i) => (
+                                              <li key={i}>{h}</li>
+                                            ))}
+                                          </ul>
+                                        )}
+                                      </div>
+                                    ))}
+                                  </div>
+                                </div>
+                              </details>
+                            )}
                           </div>
                         ))}
                       </div>

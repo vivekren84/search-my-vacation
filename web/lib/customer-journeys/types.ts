@@ -61,4 +61,52 @@ export interface CustomerEnquirySummary {
   nights?: number;
   partySummary?: string;
   createdAt: string;
+  paymentSummary?: {
+    totalQuote: number;
+    amountPaid: number;
+    balanceDue: number;
+    tranches: Array<{
+      label: string;
+      amount: number;
+      paidAt: string;
+      mode?: string;
+    }>;
+  };
+  brandedPdfs?: Array<{
+    id: string;
+    fileName: string;
+    downloadUrl: string;
+    uploadedAt: string;
+  }>;
+  vouchers?: Array<{
+    id: string;
+    title: string;
+    status: string;
+    confirmationRef?: string | null;
+    startDate?: string | null;
+    endDate?: string | null;
+    downloadUrl?: string | null;
+  }>;
+  passportAlerts?: Array<{
+    memberName: string;
+    expiryDate: string;
+    monthsRemaining: number;
+  }>;
+  interactiveItinerary?: {
+    summary: string;
+    twoBucketCost?: {
+      allInLandTotal: number | null;
+      indicativeFlightsLabel: string;
+      inclusions: string[];
+      exclusions: string[];
+      outOfPocketBuffer?: string;
+    };
+    days: Array<{
+      dayNumber: number;
+      title: string;
+      highlights: string[];
+      stayTier?: string;
+      pacing?: string;
+    }>;
+  };
 }
