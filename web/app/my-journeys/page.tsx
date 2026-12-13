@@ -7,6 +7,11 @@ import Header from "@/components/layout/Header";
 import PublicFooter from "@/components/layout/PublicFooter";
 import Container from "@/components/layout/Container";
 import { useCustomerAuth } from "@/context/CustomerAuthContext";
+import {
+  RELATIONSHIP_OPTIONS,
+  normalizeRelationshipKey,
+  validateHouseholdMemberInput,
+} from "@/lib/validations/household";
 import type { CustomerFamilyPreferences } from "@/lib/customer-auth/types";
 import type {
   CustomerEnquirySummary,
@@ -68,8 +73,15 @@ export default function MyJourneysPage() {
   // Named Family Roster (ACCT-01 extension)
   const [familyMembers, setFamilyMembers] = useState<FamilyMemberRecord[]>([]);
   const [newMemberName, setNewMemberName] = useState("");
-  const [newMemberRelation, setNewMemberRelation] = useState("Spouse");
+  const [newMemberRelation, setNewMemberRelation] = useState("spouse");
   const [newMemberAgeGroup, setNewMemberAgeGroup] = useState<FamilyAgeGroup>("Adult");
+  const [newMemberDob, setNewMemberDob] = useState("");
+  const [newMemberDietary, setNewMemberDietary] = useState("");
+  const [newMemberMobility, setNewMemberMobility] = useState("");
+  const [newMemberPassport, setNewMemberPassport] = useState("");
+  const [newMemberPassportExpiry, setNewMemberPassportExpiry] = useState("");
+  const [familyError, setFamilyError] = useState<string | null>(null);
+  const [familyWarning, setFamilyWarning] = useState<string | null>(null);
   const [addingMember, setAddingMember] = useState(false);
 
   // Saved Enquiries & Synopses (ACCT-03)
@@ -163,22 +175,59 @@ export default function MyJourneysPage() {
 
   async function handleAddFamilyMember(e: React.FormEvent) {
     e.preventDefault();
-    if (!newMemberName.trim()) return;
+    setFamilyError(null);
+    setFamilyWarning(null);
+
+    const check = validateHouseholdMemberInput({
+      fullName: newMemberName,
+      relationship: newMemberRelation,
+      dob: newMemberDob || null,
+      passportNumber: newMemberPassport || null,
+      primaryName: customer?.fullName || null,
+      existingMembers: familyMembers.map((m) => ({
+        id: m.id,
+        fullName: m.fullName,
+        relationship: m.relation,
+        isPrimarySelf: m.isPrimarySelf,
+      })),
+    });
+
+    if (!check.ok) {
+      setFamilyError(check.message);
+      return;
+    }
+
     setAddingMember(true);
     try {
       const res = await fetch("/api/customer/family-members", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          fullName: newMemberName.trim(),
-          relation: newMemberRelation,
+          fullName: check.sanitizedName,
+          relation: check.relationshipKey,
           ageGroup: newMemberAgeGroup,
+          dob: check.dob,
+          dietaryOverride: newMemberDietary.trim() || undefined,
+          mobilityNotes: newMemberMobility.trim() || undefined,
+          passportNumber: check.passportNumber,
+          passportExpiryDate: newMemberPassportExpiry || null,
         }),
       });
-      if (res.ok) {
-        setNewMemberName("");
-        await loadWorkspaceData();
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.ok) {
+        setFamilyError(data.message || "Unable to add family member.");
+        return;
       }
+      if (Array.isArray(data.warnings) && data.warnings.length > 0) {
+        setFamilyWarning(data.warnings.join(" "));
+      }
+      setNewMemberName("");
+      setNewMemberDob("");
+      setNewMemberDietary("");
+      setNewMemberMobility("");
+      setNewMemberPassport("");
+      setNewMemberPassportExpiry("");
+      await loadWorkspaceData();
     } finally {
       setAddingMember(false);
     }
@@ -474,46 +523,108 @@ export default function MyJourneysPage() {
                       ))}
                     </div>
 
-                    <form onSubmit={handleAddFamilyMember} className="grid grid-cols-1 gap-3 sm:grid-cols-4">
-                      <input
-                        type="text"
-                        required
-                        value={newMemberName}
-                        onChange={(e) => setNewMemberName(e.target.value)}
-                        placeholder="Member Name (e.g. Karthik)"
-                        className="rounded-lg border border-[#2A211C]/20 bg-white px-3.5 py-2 text-sm dark:border-white/15 dark:bg-white/5"
-                      />
-                      <select
-                        value={newMemberRelation}
-                        onChange={(e) => setNewMemberRelation(e.target.value)}
-                        className="rounded-lg border border-[#2A211C]/20 bg-white px-3 py-2 text-sm dark:border-white/15 dark:bg-[#161412]"
-                      >
-                        <option value="Spouse">Spouse / Partner</option>
-                        <option value="Child">Child</option>
-                        <option value="Parent">Parent</option>
-                        <option value="Sibling">Sibling</option>
-                        <option value="Friend">Friend</option>
-                        <option value="Family">Other Family</option>
-                      </select>
-                      <select
-                        value={newMemberAgeGroup}
-                        onChange={(e) => setNewMemberAgeGroup(e.target.value as FamilyAgeGroup)}
-                        className="rounded-lg border border-[#2A211C]/20 bg-white px-3 py-2 text-sm dark:border-white/15 dark:bg-[#161412]"
-                      >
-                        <option value="Adult">Adult (12–59 yrs)</option>
-                        <option value="Child">Child (Under 12 yrs)</option>
-                        <option value="Senior">Senior (60+ yrs)</option>
-                      </select>
-                      <button
-                        type="submit"
-                        disabled={addingMember}
-                        className="rounded-full bg-[#280336] px-4 py-2 text-xs font-bold uppercase tracking-wider text-white hover:bg-[#4A2062] disabled:opacity-50 dark:bg-[#F5951C] dark:text-[#0E0D0C]"
-                      >
-                        {addingMember ? "Adding..." : "+ Add Member"}
-                      </button>
-                    </form>
+                    {familyError && (
+                      <div className="mb-3 rounded-xl border border-rose-500/30 bg-rose-500/10 px-3.5 py-2 text-xs text-rose-700 dark:text-rose-300">
+                        ⚠️ {familyError}
+                      </div>
+                    )}
+                    {familyWarning && (
+                      <div className="mb-3 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3.5 py-2 text-xs text-amber-800 dark:text-amber-300">
+                        ℹ️ {familyWarning}
+                      </div>
+                    )}
+                    {(() => {
+                      const hasActiveSpouse = familyMembers.some(
+                        (m) => !m.isPrimarySelf && normalizeRelationshipKey(m.relation) === "spouse"
+                      );
+                      const effectiveRel =
+                        hasActiveSpouse && normalizeRelationshipKey(newMemberRelation) === "spouse"
+                          ? "child"
+                          : newMemberRelation;
+                      return (
+                        <form onSubmit={handleAddFamilyMember} className="space-y-3">
+                          <div className="grid grid-cols-1 gap-3 sm:grid-cols-4">
+                            <input
+                              type="text"
+                              required
+                              value={newMemberName}
+                              onChange={(e) => setNewMemberName(e.target.value)}
+                              placeholder="Full Name (as on Passport)"
+                              className="rounded-lg border border-[#2A211C]/20 bg-white px-3.5 py-2 text-sm dark:border-white/15 dark:bg-white/5"
+                            />
+                            <select
+                              value={effectiveRel}
+                              onChange={(e) => setNewMemberRelation(e.target.value)}
+                              className="rounded-lg border border-[#2A211C]/20 bg-white px-3 py-2 text-sm dark:border-white/15 dark:bg-[#161412]"
+                            >
+                              {RELATIONSHIP_OPTIONS.map((opt) => (
+                                <option
+                                  key={opt.value}
+                                  value={opt.value}
+                                  disabled={opt.value === "spouse" && hasActiveSpouse}
+                                >
+                                  {opt.label}
+                                  {opt.value === "spouse" && hasActiveSpouse ? " (Already added)" : ""}
+                                </option>
+                              ))}
+                            </select>
+                            <select
+                              value={newMemberAgeGroup}
+                              onChange={(e) => setNewMemberAgeGroup(e.target.value as FamilyAgeGroup)}
+                              className="rounded-lg border border-[#2A211C]/20 bg-white px-3 py-2 text-sm dark:border-white/15 dark:bg-[#161412]"
+                            >
+                              <option value="Adult">Adult (12–59 yrs)</option>
+                              <option value="Child">Child (Under 12 yrs)</option>
+                              <option value="Senior">Senior (60+ yrs)</option>
+                            </select>
+                            <button
+                              type="submit"
+                              disabled={addingMember}
+                              className="rounded-full bg-[#280336] px-4 py-2 text-xs font-bold uppercase tracking-wider text-white hover:bg-[#4A2062] disabled:opacity-50 dark:bg-[#F5951C] dark:text-[#0E0D0C]"
+                            >
+                              {addingMember ? "Adding..." : "+ Add Member"}
+                            </button>
+                          </div>
+                          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-4">
+                            <input
+                              type="date"
+                              value={newMemberDob}
+                              onChange={(e) => setNewMemberDob(e.target.value)}
+                              title="Date of Birth (optional)"
+                              className="rounded-lg border border-[#2A211C]/20 bg-white px-3 py-1.5 text-xs dark:border-white/15 dark:bg-white/5"
+                            />
+                            <input
+                              type="text"
+                              value={newMemberPassport}
+                              onChange={(e) => setNewMemberPassport(e.target.value.toUpperCase())}
+                              placeholder="Passport # (optional)"
+                              className="rounded-lg border border-[#2A211C]/20 bg-white px-3 py-1.5 text-xs uppercase dark:border-white/15 dark:bg-white/5"
+                            />
+                            <input
+                              type="text"
+                              value={newMemberDietary}
+                              onChange={(e) => setNewMemberDietary(e.target.value)}
+                              placeholder="Dietary override (e.g. Jain)"
+                              className="rounded-lg border border-[#2A211C]/20 bg-white px-3 py-1.5 text-xs dark:border-white/15 dark:bg-white/5"
+                            />
+                            <input
+                              type="text"
+                              value={newMemberMobility}
+                              onChange={(e) => setNewMemberMobility(e.target.value)}
+                              placeholder="Mobility notes (optional)"
+                              className="rounded-lg border border-[#2A211C]/20 bg-white px-3 py-1.5 text-xs dark:border-white/15 dark:bg-white/5"
+                            />
+                          </div>
+                          {hasActiveSpouse && (
+                            <p className="text-[11px] text-[#5B3712]/80 dark:text-white/60">
+                              Spouse / Partner already added — remove or edit existing entry to update.
+                            </p>
+                          )}
+                        </form>
+                      );
+                    })()}
                     <p className="mt-2.5 text-[11px] leading-relaxed text-[#5B3712]/85 dark:text-white/65">
-                      Age guide: Under 5 yrs usually stays complimentary at hotels; 6–11 yrs is treated as Child (with or without extra bed, based on hotel policy &amp; your preference); 12+ yrs is Adult for flights &amp; domestic hotels (select international hotels treat 10+ yrs as Adult).
+                      Enter full name exactly as printed on the Passport (Given Name + Surname) to avoid airline name-change penalties. Age guide: Under 5 yrs usually stays complimentary at hotels; 6–11 yrs is treated as Child (with or without extra bed, based on hotel policy &amp; your preference); 12+ yrs is Adult for flights &amp; domestic hotels (select international hotels treat 10+ yrs as Adult).
                     </p>
                   </div>
                 </div>

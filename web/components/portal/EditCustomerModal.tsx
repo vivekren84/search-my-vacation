@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { MultiContactEditor, StructuredContact } from "./MultiContactEditor";
+import { validateEmailWithTypoHint } from "@/lib/validations/household";
 
 export interface EditableCustomer {
   id: string;
@@ -154,6 +155,14 @@ export function EditCustomerModal({ customer, onClose, onSaved }: EditCustomerMo
               placeholder="client@example.com"
               className={inputClass}
             />
+            {(() => {
+              const check = validateEmailWithTypoHint(primaryEmail);
+              return check.ok && check.typoHint ? (
+                <p className="mt-1 text-[11px] text-amber-700 dark:text-amber-300">
+                  💡 {check.typoHint}
+                </p>
+              ) : null;
+            })()}
           </div>
 
           <MultiContactEditor

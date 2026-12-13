@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { StaffOption } from "./EditTripModal";
 import { StageGateModal } from "./StageGateModal";
 import { useDestinationClock } from "@/lib/portal/useDestinationClock";
+import { RELATIONSHIP_OPTIONS, normalizeRelationshipKey } from "@/lib/validations/household";
 
 interface JourneyDetailDrawerProps {
   tripId: string;
@@ -1477,12 +1478,21 @@ export function JourneyDetailDrawer({
                         onChange={(e) => setCompRel(e.target.value)}
                         className="rounded-xl border border-[#CBD5E1] dark:border-white/15 bg-white dark:bg-[#121215] px-2.5 py-1.5 text-[#0F172A] dark:text-white"
                       >
-                        <option value="spouse">Spouse</option>
-                        <option value="child">Child</option>
-                        <option value="parent">Parent</option>
-                        <option value="friend">Friend</option>
-                        <option value="colleague">Colleague</option>
-                        <option value="other">Other</option>
+                        {RELATIONSHIP_OPTIONS.map((opt) => {
+                          const hasSpouse = clientCompanions.some(
+                            (cc: any) => normalizeRelationshipKey(cc.relationship) === "spouse"
+                          );
+                          return (
+                            <option
+                              key={opt.value}
+                              value={opt.value}
+                              disabled={opt.value === "spouse" && hasSpouse}
+                            >
+                              {opt.label}
+                              {opt.value === "spouse" && hasSpouse ? " (Already added)" : ""}
+                            </option>
+                          );
+                        })}
                       </select>
                       <input
                         type="text"

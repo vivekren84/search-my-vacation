@@ -1,5 +1,12 @@
 import { NextResponse } from "next/server";
 import { getSupabaseAdminConfig } from "@/lib/supabase/admin";
+import {
+  validateDobBounds,
+  validateEmailWithTypoHint,
+  validateMobileE164,
+  validatePassportNumber,
+  validatePersonName,
+} from "@/lib/validations/household";
 
 export const runtime = "nodejs";
 
@@ -27,12 +34,17 @@ export async function GET(request: Request) {
       "Content-Type": "application/json",
     };
 
+    const includeArchived = searchParams.get("includeArchived") === "true";
+
     // 1. Fetch Customers & sync any unsynced customer_accounts (e.g. Google Sign-In portal users)
     const [custRes, portalAccRes] = await Promise.all([
-      fetch(`${projectUrl}/rest/v1/workspace_customers?select=*&order=created_at.desc`, {
-        headers,
-        signal: AbortSignal.timeout(6000),
-      }),
+      fetch(
+        `${projectUrl}/rest/v1/workspace_customers?${includeArchived ? "" : "is_archived=eq.false&"}select=*&order=created_at.desc`,
+        {
+          headers,
+          signal: AbortSignal.timeout(6000),
+        }
+      ),
       fetch(
         `${projectUrl}/rest/v1/customer_accounts?select=id,full_name,email,mobile_e164,auth_provider,created_at&limit=500`,
         { headers, signal: AbortSignal.timeout(5000) }
@@ -189,13 +201,26 @@ export async function PATCH(request: Request) {
     const body = await request.json();
     const {
       id,
+      customerCode,
+      customer_code,
       primaryName,
       primaryMobile,
       secondaryMobile,
       primaryEmail,
       contacts,
       needsContactEnrichment,
+      dob,
+      passportNumber,
+      passportExpiryDate,
+      isArchived,
     } = body;
+
+    if (customerCode !== undefined || customer_code !== undefined) {
+      return NextResponse.json(
+        { ok: false, message: "System Integrity Guardrail: customer_code (CUST-XXXXX) is immutable." },
+        { status: 400 }
+      );
+    }
 
     if (!id || typeof id !== "string") {
       return NextResponse.json(
@@ -204,11 +229,9 @@ export async function PATCH(request: Request) {
       );
     }
 
-    if (!primaryName || typeof primaryName !== "string" || !primaryName.trim()) {
-      return NextResponse.json(
-        { ok: false, message: "Customer primary name is required." },
-        { status: 400 }
-      );
+    const nameCheck = validatePersonName(primaryName || "");
+    if (!nameCheck.ok) {
+      return NextResponse.json({ ok: false, message: nameCheck.message }, { status: 400 });
     }
 
     const payloadStr = JSON.stringify(body).toLowerCase();
@@ -239,16 +262,58 @@ export async function PATCH(request: Request) {
       Prefer: "return=representation",
     };
 
-    const cleanedPrimaryMobile = primaryMobile?.trim() || null;
-    const cleanedSecondaryMobile = secondaryMobile?.trim() || null;
-    const cleanedEmail = primaryEmail?.trim() || null;
+    let cleanedPrimaryMobile: string | null = null;
+    if (primaryMobile && String(primaryMobile).trim()) {
+      const m1 = validateMobileE164(primaryMobile);
+      if (!m1.ok) return NextResponse.json({ ok: false, message: m1.message }, { status: 400 });
+      cleanedPrimaryMobile = m1.e164;
+    }
+
+    let cleanedSecondaryMobile: string | null = null;
+    if (secondaryMobile && String(secondaryMobile).trim()) {
+      const m2 = validateMobileE164(secondaryMobile);
+      if (!m2.ok) return NextResponse.json({ ok: false, message: `Secondary mobile: ${m2.message}` }, { status: 400 });
+      cleanedSecondaryMobile = m2.e164;
+    }
+
+    if (
+      cleanedPrimaryMobile &&
+      cleanedSecondaryMobile &&
+      cleanedPrimaryMobile.replace(/\D/g, "") === cleanedSecondaryMobile.replace(/\D/g, "")
+    ) {
+      return NextResponse.json(
+        { ok: false, message: "Secondary mobile must be different from primary mobile." },
+        { status: 400 }
+      );
+    }
+
+    const emailCheck = validateEmailWithTypoHint(primaryEmail);
+    if (!emailCheck.ok) {
+      return NextResponse.json({ ok: false, message: emailCheck.message }, { status: 400 });
+    }
+    const cleanedEmail = emailCheck.email || null;
+
+    const dobCheck = validateDobBounds(dob);
+    if (!dobCheck.ok) {
+      return NextResponse.json({ ok: false, message: dobCheck.message }, { status: 400 });
+    }
+
+    const passCheck = validatePassportNumber(passportNumber);
+    if (!passCheck.ok) {
+      return NextResponse.json({ ok: false, message: passCheck.message }, { status: 400 });
+    }
+
     const cleanedContacts = Array.isArray(contacts) ? contacts.slice(0, 2) : undefined;
 
     const patchPayload: Record<string, any> = {
-      primary_name: primaryName.trim(),
+      primary_name: nameCheck.sanitized,
       primary_mobile: cleanedPrimaryMobile,
       secondary_mobile: cleanedSecondaryMobile,
       primary_email: cleanedEmail,
+      ...(dob !== undefined ? { dob: dobCheck.dob } : {}),
+      ...(passportNumber !== undefined ? { passport_number: passCheck.passportNumber || null } : {}),
+      ...(passportExpiryDate !== undefined ? { passport_expiry_date: passportExpiryDate?.trim() || null } : {}),
+      ...(typeof isArchived === "boolean" ? { is_archived: isArchived } : {}),
       ...(cleanedContacts !== undefined ? { contacts: cleanedContacts } : {}),
       updated_at: new Date().toISOString(),
     };
@@ -290,6 +355,7 @@ export async function PATCH(request: Request) {
     return NextResponse.json({
       ok: true,
       customer: updated[0] || null,
+      emailTypoHint: emailCheck.typoHint || null,
       message: "Customer master dossier updated successfully.",
     });
   } catch (err: any) {
@@ -298,5 +364,55 @@ export async function PATCH(request: Request) {
       { ok: false, message: err.message || "Failed to update customer." },
       { status: 500 }
     );
+  }
+}
+
+/**
+ * DELETE /api/portal/crm/customers?id=...
+ * R162-05: Soft-Archive Protection — blocks hard deletion if customer has linked trips.
+ */
+export async function DELETE(request: Request) {
+  try {
+    const { searchParams } = new URL(request.url);
+    const id = searchParams.get("id")?.trim();
+    if (!id) {
+      return NextResponse.json({ ok: false, message: "Customer ID is required." }, { status: 400 });
+    }
+    const config = getSupabaseAdminConfig();
+    if (!config) {
+      return NextResponse.json({ ok: false, message: "Database configuration missing." }, { status: 500 });
+    }
+    const headers = {
+      apikey: config.secretKey,
+      Authorization: `Bearer ${config.secretKey}`,
+      "Content-Type": "application/json",
+    };
+
+    const tripsRes = await fetch(
+      `${config.projectUrl}/rest/v1/workspace_trips?customer_id=eq.${encodeURIComponent(id)}&select=id&limit=1`,
+      { headers, signal: AbortSignal.timeout(4000) }
+    );
+    const linkedTrips = tripsRes.ok ? ((await tripsRes.json()) as Array<{ id: string }>) : [];
+    if (linkedTrips.length > 0) {
+      return NextResponse.json(
+        {
+          ok: false,
+          message:
+            "Cannot hard-delete a customer with linked journeys or financial records. Use Archive Customer instead.",
+        },
+        { status: 409 }
+      );
+    }
+
+    await fetch(`${config.projectUrl}/rest/v1/workspace_customers?id=eq.${encodeURIComponent(id)}`, {
+      method: "PATCH",
+      headers,
+      body: JSON.stringify({ is_archived: true, updated_at: new Date().toISOString() }),
+      signal: AbortSignal.timeout(5000),
+    });
+
+    return NextResponse.json({ ok: true, message: "Customer archived." });
+  } catch (err: any) {
+    return NextResponse.json({ ok: false, message: err.message || "Failed to archive customer." }, { status: 500 });
   }
 }
