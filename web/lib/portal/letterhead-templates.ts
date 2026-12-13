@@ -7,9 +7,10 @@ let cachedLogoDataUri: string | null = null;
 function getSmvLogoDataUri(): string {
   if (cachedLogoDataUri !== null) return cachedLogoDataUri;
   const candidates = [
-    join(process.cwd(), "public/brand/icons/smv-icon-master.svg"),
-    join(process.cwd(), "web/public/brand/icons/smv-icon-master.svg"),
+    join(process.cwd(), "public/brand/official/logo_wbg.png"),
+    join(process.cwd(), "web/public/brand/official/logo_wbg.png"),
     join(process.cwd(), "public/logos/smv-logo.png"),
+    join(process.cwd(), "public/brand/icons/smv-icon-master.svg"),
   ];
   for (const p of candidates) {
     try {
@@ -21,7 +22,7 @@ function getSmvLogoDataUri(): string {
       // try next candidate
     }
   }
-  cachedLogoDataUri = "https://www.searchmyvacation.com/brand/icons/smv-icon-master.svg";
+  cachedLogoDataUri = "https://www.searchmyvacation.com/brand/official/logo_wbg.png";
   return cachedLogoDataUri;
 }
 
@@ -220,7 +221,7 @@ export function renderOfficialLetterheadHtml(input: LetterheadRenderInput): {
     <!-- Official Letterhead Header (Matches Official SMV Letter Pad PDF) -->
     <div style="padding:36px 40px 18px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:16px;">
       <div style="text-align:center;min-width:174px;">
-        <img src="${logoUri}" alt="Search My Vacation" style="width:74px;height:74px;object-fit:contain;display:block;margin:0 auto 6px;" />
+        <img src="${logoUri}" alt="Search My Vacation" style="width:94px;height:auto;object-fit:contain;display:block;margin:0 auto 6px;" />
         <div style="font-size:20px;font-weight:800;letter-spacing:0.06em;color:#1E3A5F;line-height:1.15;">SEARCH MY</div>
         <div style="font-size:15px;font-weight:500;letter-spacing:0.16em;color:#1E3A5F;margin-top:2px;">VACATION</div>
       </div>
