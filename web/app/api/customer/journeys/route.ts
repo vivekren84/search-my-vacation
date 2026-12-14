@@ -93,7 +93,7 @@ export async function GET() {
           fetch(
             `${config.projectUrl}/rest/v1/workspace_trips?customer_id=in.(${custIds.join(
               ","
-            )})&select=id,deal_reference_id,destination,trip_scope,deal_stage,travel_year,travel_month,start_date,end_date,nights,travel_party_type,pax_adults,pax_children,quote_price,amount_received,balance_due,created_at&order=created_at.desc&limit=25`,
+            )})&select=id,deal_reference_id,destination,trip_scope,deal_stage,travel_year,travel_month,start_date,end_date,nights,travel_party_type,pax_adults,pax_children,quote_price,land_journey_total,flights_train_total,amount_received,balance_due,created_at&order=created_at.desc&limit=25`,
             { method: "GET", headers, signal: AbortSignal.timeout(6000) }
           ),
           fetch(
@@ -255,8 +255,16 @@ export async function GET() {
               interactiveItinerary = {
                 summary: typeof pj.summary === "string" ? pj.summary : `Curated ${String(t.destination || "")} Journey`,
                 twoBucketCost: {
-                  allInLandTotal: totalQuote > 0 ? totalQuote : null,
-                  indicativeFlightsLabel: "Booked at actuals (indicative fare band shared on quotation)",
+                  allInLandTotal:
+                    Number(t.land_journey_total ?? 0) > 0
+                      ? Number(t.land_journey_total)
+                      : totalQuote > 0
+                        ? totalQuote
+                        : null,
+                  indicativeFlightsLabel:
+                    Number(t.flights_train_total ?? 0) > 0
+                      ? `₹${Number(t.flights_train_total).toLocaleString("en-IN")} (booked at actuals)`
+                      : "Booked at actuals (indicative fare band shared on quotation)",
                   inclusions: Array.isArray(pj.inclusions) ? pj.exclusions ? pj.inclusions.map(String) : pj.inclusions.map(String) : ["Curated stays & meal plan", "Dedicated private vehicle & transfers", "24×7 ground concierge"],
                   exclusions: Array.isArray(pj.exclusions) ? pj.exclusions.map(String) : ["Flights / Rail (at actuals)", "Personal expenses & tips"],
                   outOfPocketBuffer: typeof pj.outOfPocketBuffer === "string" ? pj.outOfPocketBuffer : undefined,

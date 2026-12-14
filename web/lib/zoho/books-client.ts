@@ -95,28 +95,71 @@ export async function zohoBooksRequest<T = Record<string, unknown>>(
   const sep = path.includes("?") ? "&" : "?";
   const url = `${cfg.apiDomain}/books/v3${path}${sep}organization_id=${encodeURIComponent(cfg.organizationId)}`;
 
-  const res = await fetch(url, {
-    method,
-    headers: {
-      Authorization: `Zoho-oauthtoken ${token}`,
-      "Content-Type": "application/json",
-    },
-    body: body ? JSON.stringify(body) : undefined,
-    signal: AbortSignal.timeout(10000),
-  });
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const res = await fetch(url, {
+      method,
+      headers: {
+        Authorization: `Zoho-oauthtoken ${token}`,
+        "Content-Type": "application/json",
+      },
+      body: body ? JSON.stringify(body) : undefined,
+      signal: AbortSignal.timeout(12000),
+    });
 
-  const json = (await res.json().catch(() => ({}))) as {
-    code?: number;
-    message?: string;
-  } & T;
-  if (!res.ok || (typeof json.code === "number" && json.code !== 0)) {
-    return {
-      ok: false,
-      error: json.message || `Zoho API error (${res.status})`,
-      data: json,
-    };
+    if (res.status === 429 && attempt < 2) {
+      await new Promise((r) => setTimeout(r, 800 * (attempt + 1)));
+      continue;
+    }
+
+    const json = (await res.json().catch(() => ({}))) as {
+      code?: number;
+      message?: string;
+    } & T;
+    if (!res.ok || (typeof json.code === "number" && json.code !== 0)) {
+      return {
+        ok: false,
+        error: json.message || `Zoho API error (${res.status})`,
+        data: json,
+      };
+    }
+    return { ok: true, data: json };
   }
-  return { ok: true, data: json };
+  return { ok: false, error: "Zoho API rate-limit retry exhausted." };
+}
+
+export async function fetchZohoList<T = Record<string, unknown>>(
+  endpointPath: string,
+  listKey: string,
+  queryParams: Record<string, string> = {},
+  maxPages = 5
+): Promise<{ ok: boolean; dryRun?: boolean; items: T[]; error?: string }> {
+  const cfg = getZohoConfig();
+  if (!cfg.configured) {
+    return { ok: true, dryRun: true, items: [] };
+  }
+
+  const allItems: T[] = [];
+  for (let page = 1; page <= maxPages; page++) {
+    const qs = new URLSearchParams({ ...queryParams, page: String(page), per_page: "100" });
+    const res = await zohoBooksRequest<Record<string, unknown>>("GET", `${endpointPath}?${qs.toString()}`);
+    if (!res.ok) {
+      return { ok: false, dryRun: res.dryRun, items: allItems, error: res.error };
+    }
+    const pageItems = Array.isArray(res.data?.[listKey]) ? (res.data[listKey] as T[]) : [];
+    allItems.push(...pageItems);
+    const pageContext = res.data?.page_context as { has_more_page?: boolean } | undefined;
+    if (!pageContext?.has_more_page || pageItems.length === 0) break;
+  }
+  return { ok: true, items: allItems };
+}
+
+export async function fetchZohoDetail<T = Record<string, unknown>>(
+  endpointPath: string,
+  detailKey: string
+): Promise<T | null> {
+  const res = await zohoBooksRequest<Record<string, unknown>>("GET", endpointPath);
+  if (!res.ok || !res.data) return null;
+  return (res.data[detailKey] as T) ?? null;
 }
 
 export async function enqueueZohoSyncJob(params: {

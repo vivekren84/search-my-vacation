@@ -35,6 +35,7 @@
     "verify:r1.6-milestone-5": "tsc -p tsconfig.r16-m5-verification.json && node node_modules/.cache/smv-r16-m5-verification/lib/raahi/validation/verifyRelease16Milestone5.js",
     "verify:r1.6.1": "tsc -p tsconfig.r161-verification.json && node node_modules/.cache/smv-r161-verification/lib/raahi/validation/verifyRelease161.js",
     "verify:r1.7": "node scripts/verify-r17.mjs",
+    "verify:crm-17-13": "node scripts/verify-crm-17-13.mjs",
     "smoke:r1.5": "node scripts/smoke-test-r15.mjs",
     "smoke:r1.5.1": "node scripts/smoke-test-r1.5.1.mjs",
     "test:staff-auth": "node scripts/test-staff-auth-e2e.mjs",

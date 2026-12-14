@@ -46,6 +46,19 @@ export async function POST(
     return NextResponse.json({ ok: false, message: "Trip not found" }, { status: 404 });
   }
 
+  // CRM-17-13 Guardrail: Never fire outbound SO/INV creation for already-reconciled Zoho deals
+  if (
+    trip.sync_source === "reconciliation_import" &&
+    (body.action === "convert_sales_order" || body.action === "convert_invoice") &&
+    (trip.zoho_salesorder_id || trip.zoho_invoice_id)
+  ) {
+    return NextResponse.json({
+      ok: true,
+      suppressed: true,
+      message: "Outbound Zoho creation suppressed: deal was imported via CRM-17-13 Reconciliation with existing Zoho records.",
+    });
+  }
+
   const cust = trip.workspace_customers as Record<string, unknown> | null;
   const dealRef = String(trip.deal_reference_id || "");
   const quotePrice = Number(trip.quote_price ?? 0);
