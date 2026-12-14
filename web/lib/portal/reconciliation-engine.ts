@@ -863,9 +863,15 @@ export async function runReconciliationPreview(params: {
         suggestedTargetKey: anchor.tripKey,
         rawPayload: { anchor },
       });
-    } else if (anchor.zohoInvoiceId || anchor.zohoSalesOrderId || anchor.sourceType === "crm_trip") {
+    } else if (
+      anchor.zohoInvoiceId ||
+      anchor.zohoSalesOrderId ||
+      anchor.zohoEstimateId ||
+      anchor.vendorLines.length > 0 ||
+      anchor.payments.length > 0
+    ) {
       readyToSync.push(anchor);
-    } else {
+    } else if (anchor.sourceType === "website_lead") {
       siteTripsWithoutZoho.push(anchor);
     }
   }
@@ -888,7 +894,7 @@ export async function runReconciliationPreview(params: {
       run_by: params.adminUserId ?? null,
       status: "preview",
       summary_json: {
-        confirmedSiteTripsFound: activeAnchors.length,
+        confirmedSiteTripsFound: activeAnchors.filter((a) => a.sourceType === "website_lead").length,
         autoMatchedCount: readyToSync.length,
         needsConfirmationCount: needsConfirmation.length,
         excludedVerificationCount: excludedVerificationTrips.length,

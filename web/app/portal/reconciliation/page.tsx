@@ -27,6 +27,7 @@ export default function ReconciliationWizardPage() {
   const [confirmedMappings, setConfirmedMappings] = useState<Record<string, { targetTripKey: string }>>({});
   const [skippedUids, setSkippedUids] = useState<Set<string>>(new Set());
   const [includedSiteOnly, setIncludedSiteOnly] = useState<Set<string>>(new Set());
+  const [selectedReadyKeys, setSelectedReadyKeys] = useState<Set<string>>(new Set());
   const [createDealsForUnpaired, setCreateDealsForUnpaired] = useState<Set<string>>(new Set());
   const [webhookTargets, setWebhookTargets] = useState<Record<string, string>>({});
   const [notice, setNotice] = useState<{ type: "ok" | "err"; text: string } | null>(null);
@@ -80,6 +81,9 @@ export default function ReconciliationWizardPage() {
       setConfirmedMappings({});
       setSkippedUids(new Set());
       setIncludedSiteOnly(new Set());
+      setSelectedReadyKeys(
+        new Set(((d as ReconciliationPreviewResponse).readyToSync || []).map((t) => t.tripKey))
+      );
       setCreateDealsForUnpaired(new Set());
       setWebhookTargets({});
       if ((d.needsConfirmation?.length ?? 0) > 0) {
@@ -130,7 +134,7 @@ export default function ReconciliationWizardPage() {
         method: "POST",
         headers: { "Content-Type": "application/json", "x-staff-email": session.email },
         body: JSON.stringify({
-          readyToSync: preview.readyToSync,
+          readyToSync: (preview.readyToSync || []).filter((t) => selectedReadyKeys.has(t.tripKey)),
           needsConfirmation: preview.needsConfirmation,
           siteTripsWithoutZoho: preview.siteTripsWithoutZoho,
           unpairedZohoDocs: preview.unpairedZohoDocs,
@@ -343,37 +347,97 @@ export default function ReconciliationWizardPage() {
                 No 100% auto-matched trips found in this preview.
               </div>
             ) : (
-              preview.readyToSync.map((trip) => (
-                <div key={trip.tripKey} className="rounded-2xl border border-[#E8DFD1] bg-white p-4 shadow-sm space-y-2 text-xs">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div>
-                      <span className="font-bold text-sm text-[#1F1A17]">{trip.travellerName}</span>
-                      {trip.customerCode && (
-                        <span className="ml-2 rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-bold text-emerald-800">
-                          {trip.customerCode}
-                        </span>
-                      )}
-                      {trip.existingDealRef && (
-                        <span className="ml-1.5 font-mono text-[11px] font-bold text-[#F36523]">
-                          {trip.existingDealRef}
-                        </span>
-                      )}
-                    </div>
-                    <div className="font-mono text-[11px] text-[#6B5F57]">
-                      QT: {trip.zohoEstimateNumber || "—"} → SO: {trip.zohoSalesOrderNumber || "—"} → INV:{" "}
-                      {trip.zohoInvoiceNumber || "—"}
-                    </div>
-                  </div>
-                  <div className="flex flex-wrap gap-x-5 gap-y-1 text-[#4A413B]">
-                    <span><strong>Destination:</strong> {trip.destination}</span>
-                    <span><strong>Dates:</strong> {trip.travelStartDate || trip.travelMonth || "TBD"}</span>
-                    <span><strong>Land Journey:</strong> ₹{trip.buckets.landJourneyTotal.toLocaleString("en-IN")}</span>
-                    <span><strong>Flights/Train:</strong> ₹{trip.buckets.flightsTrainTotal.toLocaleString("en-IN")}</span>
-                    <span><strong>Paid:</strong> ₹{trip.amountPaid.toLocaleString("en-IN")}</span>
-                    <span><strong>Balance Due:</strong> ₹{trip.balanceDue.toLocaleString("en-IN")}</span>
+              <>
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#E8DFD1] bg-white px-4 py-2.5 text-xs text-[#4A413B]">
+                  <span>
+                    <strong>{selectedReadyKeys.size}</strong> of{" "}
+                    <strong>{preview.readyToSync.length}</strong> matched trip(s) selected to sync into CRM.
+                  </span>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (selectedReadyKeys.size === preview.readyToSync.length) {
+                          setSelectedReadyKeys(new Set());
+                        } else {
+                          setSelectedReadyKeys(new Set(preview.readyToSync.map((t) => t.tripKey)));
+                        }
+                      }}
+                      className="rounded-full border border-[#D8CEBE] bg-white px-3.5 py-1.5 font-bold text-[#1F1A17] hover:border-[#F5951C]"
+                    >
+                      {selectedReadyKeys.size === preview.readyToSync.length ? "Deselect All" : "Select All"}
+                    </button>
+                    {selectedReadyKeys.size > 0 && (
+                      <button
+                        type="button"
+                        disabled={committing || unresolvedNeedsConf.length > 0}
+                        onClick={() => handleCommit(false)}
+                        title={
+                          unresolvedNeedsConf.length > 0
+                            ? "Confirm or skip all items in Tab 2 first"
+                            : "Commit selected matched trips"
+                        }
+                        className="rounded-full bg-[#F36523] px-4 py-1.5 font-bold text-white shadow hover:bg-[#d95317] transition disabled:opacity-40"
+                      >
+                        {committing ? "Committing..." : `Commit ${selectedReadyKeys.size} Selected Trip(s)`}
+                      </button>
+                    )}
                   </div>
                 </div>
-              ))
+                {preview.readyToSync.map((trip) => {
+                  const isChecked = selectedReadyKeys.has(trip.tripKey);
+                  return (
+                    <label
+                      key={trip.tripKey}
+                      className={`block cursor-pointer rounded-2xl border p-4 shadow-sm space-y-2 text-xs transition ${
+                        isChecked
+                          ? "border-emerald-300 bg-white"
+                          : "border-[#E8DFD1] bg-white/60 opacity-60"
+                      }`}
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex items-center gap-2.5">
+                          <input
+                            type="checkbox"
+                            checked={isChecked}
+                            onChange={() => {
+                              setSelectedReadyKeys((prev) => {
+                                const next = new Set(prev);
+                                if (next.has(trip.tripKey)) next.delete(trip.tripKey);
+                                else next.add(trip.tripKey);
+                                return next;
+                              });
+                            }}
+                          />
+                          <span className="font-bold text-sm text-[#1F1A17]">{trip.travellerName}</span>
+                          {trip.customerCode && (
+                            <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-bold text-emerald-800">
+                              {trip.customerCode}
+                            </span>
+                          )}
+                          {trip.existingDealRef && (
+                            <span className="font-mono text-[11px] font-bold text-[#F36523]">
+                              {trip.existingDealRef}
+                            </span>
+                          )}
+                        </div>
+                        <div className="font-mono text-[11px] text-[#6B5F57]">
+                          QT: {trip.zohoEstimateNumber || "—"} → SO: {trip.zohoSalesOrderNumber || "—"} → INV:{" "}
+                          {trip.zohoInvoiceNumber || "—"}
+                        </div>
+                      </div>
+                      <div className="flex flex-wrap gap-x-5 gap-y-1 pl-6 text-[#4A413B]">
+                        <span><strong>Destination:</strong> {trip.destination}</span>
+                        <span><strong>Dates:</strong> {trip.travelStartDate || trip.travelMonth || "TBD"}</span>
+                        <span><strong>Land Journey:</strong> ₹{trip.buckets.landJourneyTotal.toLocaleString("en-IN")}</span>
+                        <span><strong>Flights/Train:</strong> ₹{trip.buckets.flightsTrainTotal.toLocaleString("en-IN")}</span>
+                        <span><strong>Paid:</strong> ₹{trip.amountPaid.toLocaleString("en-IN")}</span>
+                        <span><strong>Balance Due:</strong> ₹{trip.balanceDue.toLocaleString("en-IN")}</span>
+                      </div>
+                    </label>
+                  );
+                })}
+              </>
             )}
           </div>
         )}
