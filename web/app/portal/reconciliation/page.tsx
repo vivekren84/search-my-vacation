@@ -27,6 +27,8 @@ export default function ReconciliationWizardPage() {
   const [confirmedMappings, setConfirmedMappings] = useState<Record<string, { targetTripKey: string }>>({});
   const [skippedUids, setSkippedUids] = useState<Set<string>>(new Set());
   const [includedSiteOnly, setIncludedSiteOnly] = useState<Set<string>>(new Set());
+  const [createDealsForUnpaired, setCreateDealsForUnpaired] = useState<Set<string>>(new Set());
+  const [webhookTargets, setWebhookTargets] = useState<Record<string, string>>({});
   const [notice, setNotice] = useState<{ type: "ok" | "err"; text: string } | null>(null);
 
   useEffect(() => {
@@ -78,6 +80,8 @@ export default function ReconciliationWizardPage() {
       setConfirmedMappings({});
       setSkippedUids(new Set());
       setIncludedSiteOnly(new Set());
+      setCreateDealsForUnpaired(new Set());
+      setWebhookTargets({});
       if ((d.needsConfirmation?.length ?? 0) > 0) {
         setActiveTab("needs_confirmation");
       }
@@ -92,9 +96,28 @@ export default function ReconciliationWizardPage() {
   const unresolvedNeedsConf = (preview?.needsConfirmation || []).filter(
     (item) => !skippedUids.has(item.uid) && !confirmedMappings[item.uid]?.targetTripKey
   );
+  const mappedNeedsConfCount = (preview?.needsConfirmation || []).filter(
+    (item) => !skippedUids.has(item.uid) && Boolean(confirmedMappings[item.uid]?.targetTripKey)
+  ).length;
+  const tab4ActionCount = (preview?.unpairedZohoDocs || []).filter(
+    (doc) =>
+      !skippedUids.has(doc.uid) &&
+      (Boolean(confirmedMappings[doc.uid]?.targetTripKey) || createDealsForUnpaired.has(doc.uid))
+  ).length;
 
-  async function handleCommit() {
-    if (!session || !preview || unresolvedNeedsConf.length > 0) return;
+  async function handleCommit(autoSkipUnmappedTab2 = false) {
+    if (!session || !preview) return;
+    if (!autoSkipUnmappedTab2 && unresolvedNeedsConf.length > 0) return;
+
+    const effectiveSkipped = new Set(skippedUids);
+    if (autoSkipUnmappedTab2) {
+      for (const item of preview.needsConfirmation || []) {
+        if (!confirmedMappings[item.uid]?.targetTripKey) {
+          effectiveSkipped.add(item.uid);
+        }
+      }
+    }
+
     setCommitting(true);
     setNotice(null);
     try {
@@ -105,8 +128,10 @@ export default function ReconciliationWizardPage() {
           readyToSync: preview.readyToSync,
           needsConfirmation: preview.needsConfirmation,
           siteTripsWithoutZoho: preview.siteTripsWithoutZoho,
+          unpairedZohoDocs: preview.unpairedZohoDocs,
           confirmedMappings,
-          skippedUids: Array.from(skippedUids),
+          skippedUids: Array.from(effectiveSkipped),
+          createDealsForUnpaired: Array.from(createDealsForUnpaired),
           includeSiteTripsWithoutZoho: Array.from(includedSiteOnly),
         }),
       });
@@ -194,7 +219,7 @@ export default function ReconciliationWizardPage() {
             <button
               type="button"
               disabled={!preview || committing || unresolvedNeedsConf.length > 0}
-              onClick={handleCommit}
+              onClick={() => handleCommit(false)}
               title={
                 unresolvedNeedsConf.length > 0
                   ? "Confirm or skip all items in 'Needs Line-Item Confirmation' before committing"
@@ -353,25 +378,42 @@ export default function ReconciliationWizardPage() {
             {(preview?.needsConfirmation || []).length > 0 && (
               <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-300 bg-amber-50 px-4 py-2.5 text-xs text-amber-900">
                 <span>
-                  <strong>{unresolvedNeedsConf.length}</strong> item(s) pending confirmation or skip before commit.
+                  <strong>{mappedNeedsConfCount}</strong> mapped • <strong>{unresolvedNeedsConf.length}</strong>{" "}
+                  item(s) pending confirmation or skip before commit.
                 </span>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setSkippedUids((prev) => {
-                      const next = new Set(prev);
-                      for (const item of preview!.needsConfirmation) {
-                        if (!confirmedMappings[item.uid]?.targetTripKey) {
-                          next.add(item.uid);
+                <div className="flex flex-wrap items-center gap-2">
+                  {mappedNeedsConfCount > 0 && (
+                    <button
+                      type="button"
+                      disabled={committing}
+                      onClick={() => handleCommit(true)}
+                      className="rounded-full bg-[#F36523] px-4 py-1.5 font-bold text-white shadow hover:bg-[#d95317] transition disabled:opacity-50"
+                    >
+                      {committing
+                        ? "Saving..."
+                        : unresolvedNeedsConf.length > 0
+                          ? `Save ${mappedNeedsConfCount} Mapped (Skip ${unresolvedNeedsConf.length} Unmapped)`
+                          : `Save & Commit ${mappedNeedsConfCount} Mapped`}
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSkippedUids((prev) => {
+                        const next = new Set(prev);
+                        for (const item of preview!.needsConfirmation) {
+                          if (!confirmedMappings[item.uid]?.targetTripKey) {
+                            next.add(item.uid);
+                          }
                         }
-                      }
-                      return next;
-                    });
-                  }}
-                  className="rounded-full border border-amber-400 bg-white px-3.5 py-1 font-bold text-[#1F1A17] hover:border-[#F36523]"
-                >
-                  Skip All Unmapped
-                </button>
+                        return next;
+                      });
+                    }}
+                    className="rounded-full border border-amber-400 bg-white px-3.5 py-1.5 font-bold text-[#1F1A17] hover:border-[#F36523]"
+                  >
+                    Skip All Unmapped
+                  </button>
+                </div>
               </div>
             )}
             {(preview?.needsConfirmation || []).length === 0 ? (
@@ -503,42 +545,179 @@ export default function ReconciliationWizardPage() {
         {/* Tab 4: Unpaired Zoho Docs & Live Unlinked Webhooks */}
         {activeTab === "unpaired_zoho" && (
           <div className="space-y-3">
-            {(preview?.unpairedZohoDocs || []).map((doc) => (
-              <div key={doc.uid} className="rounded-2xl border border-[#E8DFD1] bg-white p-4 text-xs space-y-1">
-                <div className="flex items-center justify-between">
-                  <span className="font-bold text-[#1F1A17]">
-                    {doc.sourceDocType}: {doc.sourceDocNumber} — {doc.vendorOrContactName}
-                  </span>
-                  <span className="font-bold">₹{doc.taxInclusiveAmount.toLocaleString("en-IN")}</span>
-                </div>
-                <p className="text-[#6B5F57]">{doc.conflictReason}</p>
+            {(preview?.unpairedZohoDocs || []).length > 0 && (
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#E8DFD1] bg-white px-4 py-2.5 text-xs text-[#4A413B]">
+                <span>
+                  Link unpaired Zoho invoices/orders to an active booking, create a new CRM deal, or skip.{" "}
+                  <strong>{tab4ActionCount}</strong> selected for save.
+                </span>
+                {tab4ActionCount > 0 && (
+                  <button
+                    type="button"
+                    disabled={committing}
+                    onClick={() => handleCommit(true)}
+                    className="rounded-full bg-[#F36523] px-4 py-1.5 font-bold text-white shadow hover:bg-[#d95317] transition disabled:opacity-50"
+                  >
+                    {committing
+                      ? "Saving..."
+                      : unresolvedNeedsConf.length > 0
+                        ? `Save ${tab4ActionCount} Tab 4 Action(s) (Skip Pending Tab 2)`
+                        : `Save ${tab4ActionCount} Tab 4 Action(s)`}
+                  </button>
+                )}
               </div>
-            ))}
+            )}
 
-            {unlinkedWebhooks.map((wh) => (
-              <div key={String(wh.id)} className="rounded-2xl border border-amber-300 bg-amber-50 p-4 text-xs flex items-center justify-between gap-3">
-                <div>
-                  <p className="font-bold text-[#1F1A17]">
-                    Webhook: {String(wh.event_type)} ({String(wh.zoho_entity_number || wh.zoho_entity_id || "—")})
-                  </p>
-                  <p className="text-[#6B5F57]">{String(wh.conflict_reason)}</p>
-                </div>
-                <button
-                  type="button"
-                  onClick={async () => {
-                    await fetch("/api/portal/reconciliation/unlinked", {
-                      method: "PATCH",
-                      headers: { "Content-Type": "application/json", "x-staff-email": session.email },
-                      body: JSON.stringify({ id: wh.id, action: "ignore" }),
-                    });
-                    loadUnlinkedWebhooks(session.email);
-                  }}
-                  className="rounded-full border border-[#D8CEBE] bg-white px-3 py-1 font-bold text-[#6B5F57]"
+            {(preview?.unpairedZohoDocs || []).map((doc) => {
+              const isSkipped = skippedUids.has(doc.uid);
+              const mappedKey = confirmedMappings[doc.uid]?.targetTripKey || "";
+              const willCreateDeal = createDealsForUnpaired.has(doc.uid);
+              return (
+                <div
+                  key={doc.uid}
+                  className={`rounded-2xl border p-4 text-xs space-y-3 ${
+                    isSkipped
+                      ? "border-[#E8DFD1] bg-white/60 opacity-60"
+                      : mappedKey || willCreateDeal
+                        ? "border-emerald-300 bg-emerald-50/40"
+                        : "border-[#E8DFD1] bg-white"
+                  }`}
                 >
-                  Dismiss
-                </button>
-              </div>
-            ))}
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <span className="font-bold text-[#1F1A17]">
+                        {doc.sourceDocType}: {doc.sourceDocNumber} — {doc.vendorOrContactName}
+                      </span>
+                      <p className="text-[#6B5F57] mt-0.5">{doc.conflictReason}</p>
+                    </div>
+                    <span className="font-bold text-[#1F1A17]">
+                      ₹{doc.taxInclusiveAmount.toLocaleString("en-IN")}
+                    </span>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2 pt-1">
+                    <select
+                      disabled={isSkipped || willCreateDeal}
+                      value={mappedKey}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setConfirmedMappings((prev) => ({
+                          ...prev,
+                          [doc.uid]: { targetTripKey: val },
+                        }));
+                      }}
+                      className="flex-1 min-w-[240px] rounded-xl border border-[#D8CEBE] bg-white px-3 py-1.5 text-xs text-[#1F1A17] disabled:opacity-50"
+                    >
+                      <option value="">Link to Active Booking (DDSMV-YY-XXX)...</option>
+                      {(preview?.availableTargetDeals || []).map((t) => (
+                        <option key={t.key} value={t.key}>
+                          {t.label}
+                        </option>
+                      ))}
+                    </select>
+
+                    <button
+                      type="button"
+                      disabled={isSkipped || Boolean(mappedKey)}
+                      onClick={() => {
+                        setCreateDealsForUnpaired((prev) => {
+                          const next = new Set(prev);
+                          if (next.has(doc.uid)) next.delete(doc.uid);
+                          else next.add(doc.uid);
+                          return next;
+                        });
+                      }}
+                      className={`rounded-full px-3.5 py-1.5 text-xs font-bold border transition disabled:opacity-40 ${
+                        willCreateDeal
+                          ? "border-emerald-600 bg-emerald-600 text-white"
+                          : "border-[#F5951C] bg-white text-[#B45309] hover:bg-[#F5951C]/10"
+                      }`}
+                    >
+                      {willCreateDeal ? "✓ New CRM Deal Queued" : "+ Create New CRM Deal"}
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSkippedUids((prev) => {
+                          const next = new Set(prev);
+                          if (next.has(doc.uid)) next.delete(doc.uid);
+                          else next.add(doc.uid);
+                          return next;
+                        });
+                      }}
+                      className={`rounded-full px-3.5 py-1.5 text-xs font-bold border transition ${
+                        isSkipped
+                          ? "border-[#F36523] bg-[#F36523] text-white"
+                          : "border-[#D8CEBE] bg-white text-[#6B5F57] hover:border-[#F5951C]"
+                      }`}
+                    >
+                      {isSkipped ? "Skipped (Click to Undo)" : "Skip / Ignore"}
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+
+            {unlinkedWebhooks.map((wh) => {
+              const whId = String(wh.id);
+              const selectedTarget = webhookTargets[whId] || "";
+              const targetTripId = selectedTarget.startsWith("trip:") ? selectedTarget.slice(5) : "";
+              return (
+                <div key={whId} className="rounded-2xl border border-amber-300 bg-amber-50 p-4 text-xs space-y-2">
+                  <div>
+                    <p className="font-bold text-[#1F1A17]">
+                      Webhook: {String(wh.event_type)} ({String(wh.zoho_entity_number || wh.zoho_entity_id || "—")})
+                    </p>
+                    <p className="text-[#6B5F57]">{String(wh.conflict_reason)}</p>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <select
+                      value={selectedTarget}
+                      onChange={(e) => setWebhookTargets((prev) => ({ ...prev, [whId]: e.target.value }))}
+                      className="flex-1 min-w-[220px] rounded-xl border border-[#D8CEBE] bg-white px-3 py-1.5 text-xs text-[#1F1A17]"
+                    >
+                      <option value="">Link webhook to Active Booking...</option>
+                      {(preview?.availableTargetDeals || []).map((t) => (
+                        <option key={t.key} value={t.key}>
+                          {t.label}
+                        </option>
+                      ))}
+                    </select>
+                    {targetTripId && (
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          await fetch("/api/portal/reconciliation/unlinked", {
+                            method: "PATCH",
+                            headers: { "Content-Type": "application/json", "x-staff-email": session.email },
+                            body: JSON.stringify({ id: wh.id, action: "link", linkedTripId: targetTripId }),
+                          });
+                          loadUnlinkedWebhooks(session.email);
+                        }}
+                        className="rounded-full bg-[#F36523] px-3.5 py-1.5 font-bold text-white"
+                      >
+                        Link Webhook
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        await fetch("/api/portal/reconciliation/unlinked", {
+                          method: "PATCH",
+                          headers: { "Content-Type": "application/json", "x-staff-email": session.email },
+                          body: JSON.stringify({ id: wh.id, action: "ignore" }),
+                        });
+                        loadUnlinkedWebhooks(session.email);
+                      }}
+                      className="rounded-full border border-[#D8CEBE] bg-white px-3.5 py-1.5 font-bold text-[#6B5F57]"
+                    >
+                      Dismiss
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
 
             {(preview?.unpairedZohoDocs || []).length === 0 && unlinkedWebhooks.length === 0 && (
               <div className="rounded-2xl border border-[#E8DFD1] bg-white p-8 text-center text-sm text-[#6B5F57]">

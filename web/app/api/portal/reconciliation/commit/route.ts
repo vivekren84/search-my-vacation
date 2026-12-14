@@ -13,8 +13,10 @@ interface CommitPayload {
   readyToSync?: ReadyTripPreview[];
   needsConfirmation?: ConfirmationGateItem[];
   siteTripsWithoutZoho?: ReadyTripPreview[];
+  unpairedZohoDocs?: ConfirmationGateItem[];
   confirmedMappings?: Record<string, { targetTripKey: string }>;
   skippedUids?: string[];
+  createDealsForUnpaired?: string[];
   advisorAssignments?: Record<string, string>;
   includeSiteTripsWithoutZoho?: string[];
 }
@@ -71,6 +73,7 @@ export async function POST(request: Request) {
   const tripIdByKey = new Map<string, string>();
   let paymentsInserted = 0;
   let payablesInserted = 0;
+  let manuallyLinkedCount = 0;
 
   for (const item of tripsToProcess) {
     // Hard Guardrail: Never ingest aanandhkumar@gmail.com
@@ -367,6 +370,7 @@ export async function POST(request: Request) {
         actorName: caller.displayName || caller.email,
         comment: `Manually confirmed ${item.sourceDocType} ${item.sourceDocNumber} (${item.vendorOrContactName}, ₹${item.taxInclusiveAmount}).`,
       });
+      manuallyLinkedCount++;
     } else if (item.sourceDocType === "INV") {
       await fetch(`${config.projectUrl}/rest/v1/workspace_trips?id=eq.${encodeURIComponent(targetTripId)}`, {
         method: "PATCH",
@@ -379,6 +383,117 @@ export async function POST(request: Request) {
         }),
         signal: AbortSignal.timeout(4000),
       }).catch(() => {});
+      manuallyLinkedCount++;
+    }
+  }
+
+  // Process Tab 4 Unpaired Zoho Docs (Link to Existing Deal or Create New CRM Deal)
+  const unpairedDocs = Array.isArray(body.unpairedZohoDocs) ? body.unpairedZohoDocs : [];
+  const createUnpairedSet = new Set(Array.isArray(body.createDealsForUnpaired) ? body.createDealsForUnpaired : []);
+  for (const doc of unpairedDocs) {
+    if (skippedSet.has(doc.uid)) continue;
+    const mapping = confirmedMappings[doc.uid];
+    if (mapping?.targetTripKey) {
+      const targetTripId = mapping.targetTripKey.startsWith("trip:")
+        ? mapping.targetTripKey.slice(5)
+        : tripIdByKey.get(mapping.targetTripKey) || mapping.targetTripKey;
+      if (!targetTripId) continue;
+
+      const patchFields: Record<string, unknown> = {
+        sync_source: "reconciliation_import",
+        updated_at: new Date().toISOString(),
+      };
+      if (doc.sourceDocType === "SO") {
+        patchFields.zoho_salesorder_id = doc.sourceDocId;
+        patchFields.zoho_salesorder_number = doc.sourceDocNumber;
+      } else {
+        patchFields.zoho_invoice_id = doc.sourceDocId;
+        patchFields.zoho_invoice_number = doc.sourceDocNumber;
+      }
+      const patchRes = await fetch(
+        `${config.projectUrl}/rest/v1/workspace_trips?id=eq.${encodeURIComponent(targetTripId)}`,
+        {
+          method: "PATCH",
+          headers,
+          body: JSON.stringify(patchFields),
+          signal: AbortSignal.timeout(4000),
+        }
+      ).catch(() => null);
+      if (patchRes?.ok) {
+        manuallyLinkedCount++;
+        await logTripEvent({
+          projectUrl: config.projectUrl,
+          secretKey: config.secretKey,
+          tripId: targetTripId,
+          eventType: "reconciliation_line_confirmed",
+          actorId: caller.userId,
+          actorName: caller.displayName || caller.email,
+          comment: `Linked unpaired Zoho ${doc.sourceDocType} ${doc.sourceDocNumber} (${doc.vendorOrContactName}, ₹${doc.taxInclusiveAmount}).`,
+        });
+      }
+    } else if (createUnpairedSet.has(doc.uid)) {
+      const custRes = await fetch(`${config.projectUrl}/rest/v1/workspace_customers`, {
+        method: "POST",
+        headers: { ...headers, Prefer: "return=representation" },
+        body: JSON.stringify({
+          primary_name: doc.vendorOrContactName || "Zoho Client",
+          zoho_synced: true,
+          needs_contact_enrichment: true,
+          metadata: { source: "reconciliation_import" },
+        }),
+        signal: AbortSignal.timeout(5000),
+      }).catch(() => null);
+      const createdCust = custRes?.ok ? ((await custRes.json().catch(() => [])) as Array<{ id: string }>) : [];
+      const customerId = createdCust[0]?.id;
+      if (!customerId) continue;
+
+      const insTrip = await fetch(`${config.projectUrl}/rest/v1/workspace_trips`, {
+        method: "POST",
+        headers: { ...headers, Prefer: "return=representation" },
+        body: JSON.stringify({
+          customer_id: customerId,
+          deal_channel: "DIRECT",
+          lead_owner_id: caller.userId || null,
+          destination: "Custom Curated Journey",
+          travel_year: new Date().getFullYear(),
+          travel_party_type: "Family",
+          pax_adults: 2,
+          pax_children: 0,
+          deal_stage: "Booked/Won",
+          payment_status: "In Progress",
+          trip_status: "To Start",
+          sync_source: "reconciliation_import",
+          zoho_invoice_id: doc.sourceDocType === "INV" ? doc.sourceDocId : null,
+          zoho_invoice_number: doc.sourceDocType === "INV" ? doc.sourceDocNumber : null,
+          zoho_salesorder_id: doc.sourceDocType === "SO" ? doc.sourceDocId : null,
+          zoho_salesorder_number: doc.sourceDocType === "SO" ? doc.sourceDocNumber : null,
+          quote_price: doc.taxInclusiveAmount || 0,
+          land_journey_total: doc.taxInclusiveAmount || 0,
+        }),
+        signal: AbortSignal.timeout(5000),
+      }).catch(() => null);
+      if (insTrip?.ok) {
+        const created = (await insTrip.json().catch(() => [])) as Array<{
+          id: string;
+          deal_reference_id: string;
+        }>;
+        if (created[0]?.id) {
+          committedDeals.push({
+            tripId: created[0].id,
+            dealReferenceId: created[0].deal_reference_id || "",
+            stage: "Booked/Won",
+          });
+          await logTripEvent({
+            projectUrl: config.projectUrl,
+            secretKey: config.secretKey,
+            tripId: created[0].id,
+            eventType: "reconciliation_imported",
+            actorId: caller.userId,
+            actorName: caller.displayName || caller.email,
+            comment: `Created CRM deal from unpaired Zoho ${doc.sourceDocType} ${doc.sourceDocNumber} (₹${doc.taxInclusiveAmount}).`,
+          });
+        }
+      }
     }
   }
 
@@ -402,8 +517,9 @@ export async function POST(request: Request) {
   return NextResponse.json({
     ok: true,
     committedDeals,
+    manuallyLinkedCount,
     paymentsInserted,
     payablesInserted,
-    message: `Successfully reconciled ${committedDeals.length} active journey(s).`,
+    message: `Reconciled ${committedDeals.length} journey(s), ${manuallyLinkedCount} manual Zoho mapping(s), and ${payablesInserted} vendor payable(s).`,
   });
 }
