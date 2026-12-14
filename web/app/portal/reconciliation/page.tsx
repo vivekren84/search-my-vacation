@@ -101,8 +101,9 @@ export default function ReconciliationWizardPage() {
   ).length;
   const tab4ActionCount = (preview?.unpairedZohoDocs || []).filter(
     (doc) =>
-      !skippedUids.has(doc.uid) &&
-      (Boolean(confirmedMappings[doc.uid]?.targetTripKey) || createDealsForUnpaired.has(doc.uid))
+      skippedUids.has(doc.uid) ||
+      Boolean(confirmedMappings[doc.uid]?.targetTripKey) ||
+      createDealsForUnpaired.has(doc.uid)
   ).length;
 
   async function handleCommit(autoSkipUnmappedTab2 = false) {
@@ -121,6 +122,10 @@ export default function ReconciliationWizardPage() {
     setCommitting(true);
     setNotice(null);
     try {
+      const ignoredTab4Uids = (preview.unpairedZohoDocs || [])
+        .filter((d) => skippedUids.has(d.uid))
+        .map((d) => d.uid);
+
       const res = await fetch("/api/portal/reconciliation/commit", {
         method: "POST",
         headers: { "Content-Type": "application/json", "x-staff-email": session.email },
@@ -131,6 +136,7 @@ export default function ReconciliationWizardPage() {
           unpairedZohoDocs: preview.unpairedZohoDocs,
           confirmedMappings,
           skippedUids: Array.from(effectiveSkipped),
+          ignoredUids: ignoredTab4Uids,
           createDealsForUnpaired: Array.from(createDealsForUnpaired),
           includeSiteTripsWithoutZoho: Array.from(includedSiteOnly),
         }),

@@ -291,8 +291,8 @@ export async function runReconciliationPreview(params: {
     "Content-Type": "application/json",
   };
 
-  // Phase A: Load Website Leads, Active Unlinked CRM Trips, All Active Target Trips, Completed Trips, Customers & Accounts
-  const [leadsRes, tripsRes, allActiveRes, completedRes, custRes, acctRes] = await Promise.all([
+  // Phase A: Load Website Leads, Active Unlinked CRM Trips, All Active Target Trips, Completed Trips, Customers, Accounts & Existing Reconciled Links
+  const [leadsRes, tripsRes, allActiveRes, completedRes, custRes, acctRes, linkedBkRes, linkedTripsRes, runsRes] = await Promise.all([
     fetch(
       `${params.projectUrl}/rest/v1/journey_passport_leads?crm_deal_id=is.null&select=*&order=created_at.desc&limit=500`,
       { method: "GET", headers, signal: AbortSignal.timeout(6000) }
@@ -317,6 +317,18 @@ export async function runReconciliationPreview(params: {
       `${params.projectUrl}/rest/v1/customer_accounts?select=id,full_name,email,mobile_e164`,
       { method: "GET", headers, signal: AbortSignal.timeout(5000) }
     ),
+    fetch(
+      `${params.projectUrl}/rest/v1/workspace_trip_bookings?or=(zoho_bill_line_item_id.not.is.null,zoho_po_line_item_id.not.is.null,zoho_bill_id.not.is.null,zoho_po_id.not.is.null)&select=zoho_bill_id,zoho_bill_line_item_id,zoho_po_id,zoho_po_line_item_id&limit=2000`,
+      { method: "GET", headers, signal: AbortSignal.timeout(5000) }
+    ),
+    fetch(
+      `${params.projectUrl}/rest/v1/workspace_trips?or=(zoho_invoice_id.not.is.null,zoho_salesorder_id.not.is.null)&select=zoho_invoice_id,zoho_salesorder_id&limit=2000`,
+      { method: "GET", headers, signal: AbortSignal.timeout(5000) }
+    ),
+    fetch(
+      `${params.projectUrl}/rest/v1/workspace_reconciliation_runs?status=eq.committed&select=summary_json&order=created_at.desc&limit=50`,
+      { method: "GET", headers, signal: AbortSignal.timeout(5000) }
+    ),
   ]);
 
   const rawLeads = leadsRes.ok ? ((await leadsRes.json()) as Array<Record<string, unknown>>) : [];
@@ -325,6 +337,45 @@ export async function runReconciliationPreview(params: {
   const completedTrips = completedRes.ok ? ((await completedRes.json()) as Array<Record<string, unknown>>) : [];
   const customers = custRes.ok ? ((await custRes.json()) as ExistingCrmCustomer[]) : [];
   const accounts = acctRes.ok ? ((await acctRes.json()) as Array<{ id: string; full_name: string; email: string; mobile_e164?: string | null }>) : [];
+  const existingLinkedBookings = linkedBkRes.ok ? ((await linkedBkRes.json()) as Array<Record<string, unknown>>) : [];
+  const existingLinkedTrips = linkedTripsRes.ok ? ((await linkedTripsRes.json()) as Array<Record<string, unknown>>) : [];
+  const pastCommittedRuns = runsRes.ok ? ((await runsRes.json()) as Array<{ summary_json?: { ignoredUids?: string[] } }>) : [];
+
+  const alreadyLinkedBillLineIds = new Set<string>();
+  const alreadyLinkedPoIds = new Set<string>();
+  const alreadyLinkedPoLineIds = new Set<string>();
+  for (const bk of existingLinkedBookings) {
+    if (typeof bk.zoho_bill_line_item_id === "string" && bk.zoho_bill_line_item_id) {
+      alreadyLinkedBillLineIds.add(bk.zoho_bill_line_item_id);
+    }
+    if (typeof bk.zoho_po_id === "string" && bk.zoho_po_id) {
+      alreadyLinkedPoIds.add(bk.zoho_po_id);
+    }
+    if (typeof bk.zoho_po_line_item_id === "string" && bk.zoho_po_line_item_id) {
+      alreadyLinkedPoLineIds.add(bk.zoho_po_line_item_id);
+    }
+  }
+
+  const alreadyLinkedInvoiceIds = new Set<string>();
+  const alreadyLinkedSalesOrderIds = new Set<string>();
+  for (const lt of existingLinkedTrips) {
+    if (typeof lt.zoho_invoice_id === "string" && lt.zoho_invoice_id) {
+      alreadyLinkedInvoiceIds.add(lt.zoho_invoice_id);
+    }
+    if (typeof lt.zoho_salesorder_id === "string" && lt.zoho_salesorder_id) {
+      alreadyLinkedSalesOrderIds.add(lt.zoho_salesorder_id);
+    }
+  }
+
+  const persistedIgnoredUids = new Set<string>();
+  for (const run of pastCommittedRuns) {
+    const ignored = run.summary_json?.ignoredUids;
+    if (Array.isArray(ignored)) {
+      for (const uid of ignored) {
+        if (typeof uid === "string" && uid) persistedIgnoredUids.add(uid);
+      }
+    }
+  }
 
   const completedDealRefs = new Set<string>();
   const completedClientNames = new Set<string>();
@@ -543,6 +594,9 @@ export async function runReconciliationPreview(params: {
     const matchedAnchorKeys = new Set<string>();
     for (const inv of invoices) {
       const invId = String(inv.invoice_id || "");
+      if (alreadyLinkedInvoiceIds.has(invId) || persistedIgnoredUids.has(`inv:${invId}`)) {
+        continue;
+      }
       const invNum = String(inv.invoice_number || "");
       const refNum = String(inv.reference_number || "").trim();
       const contactName = String(inv.customer_name || "");
@@ -673,6 +727,14 @@ export async function runReconciliationPreview(params: {
       for (let idx = 0; idx < billLines.length; idx++) {
         const bl = billLines[idx];
         const lineId = String(bl.line_item_id || `${billId}-L${idx + 1}`);
+        const billUid = `bi:${billId}:${lineId}`;
+        if (
+          alreadyLinkedBillLineIds.has(lineId) ||
+          alreadyLinkedBillLineIds.has(billUid) ||
+          persistedIgnoredUids.has(billUid)
+        ) {
+          continue;
+        }
         const amt = Number(bl.item_total ?? Number(bl.rate ?? 0) * Number(bl.quantity ?? 1));
         const parsedClient = extractClientNameFromBillLine(bl, String(billDetail?.notes || ""));
 
@@ -752,7 +814,15 @@ export async function runReconciliationPreview(params: {
     // Open unbilled POs ALWAYS require human confirmation (POs don't carry client names)
     for (const po of purchaseOrders) {
       const poId = String(po.purchaseorder_id || "");
-      if (billedPoIds.has(poId)) continue;
+      const poUid = `po:${poId}`;
+      if (
+        billedPoIds.has(poId) ||
+        alreadyLinkedPoIds.has(poId) ||
+        alreadyLinkedPoLineIds.has(poUid) ||
+        persistedIgnoredUids.has(poUid)
+      ) {
+        continue;
+      }
       const poStatus = String(po.status || "").toLowerCase();
       if (!["open", "issued"].includes(poStatus)) continue;
       needsConfirmation.push({

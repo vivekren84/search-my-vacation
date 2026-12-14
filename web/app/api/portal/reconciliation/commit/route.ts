@@ -16,6 +16,7 @@ interface CommitPayload {
   unpairedZohoDocs?: ConfirmationGateItem[];
   confirmedMappings?: Record<string, { targetTripKey: string }>;
   skippedUids?: string[];
+  ignoredUids?: string[];
   createDealsForUnpaired?: string[];
   advisorAssignments?: Record<string, string>;
   includeSiteTripsWithoutZoho?: string[];
@@ -74,6 +75,7 @@ export async function POST(request: Request) {
   let paymentsInserted = 0;
   let payablesInserted = 0;
   let manuallyLinkedCount = 0;
+  const dbErrors: string[] = [];
 
   for (const item of tripsToProcess) {
     // Hard Guardrail: Never ingest aanandhkumar@gmail.com
@@ -315,9 +317,24 @@ export async function POST(request: Request) {
       const isBill = item.sourceDocType === "BI";
       const rawLine = (item.rawPayload?.line as { line_item_id?: string } | undefined)?.line_item_id || item.uid;
       const poNumber = typeof item.rawPayload?.poNumber === "string" ? item.rawPayload.poNumber : !isBill ? item.sourceDocNumber : null;
+
+      // Check idempotently if this Zoho Bill/PO line item is already linked to this trip
+      const dupFilter = isBill
+        ? `zoho_bill_line_item_id=eq.${encodeURIComponent(rawLine)}`
+        : `zoho_po_line_item_id=eq.${encodeURIComponent(rawLine)}`;
+      const existingBkRes = await fetch(
+        `${config.projectUrl}/rest/v1/workspace_trip_bookings?trip_id=eq.${encodeURIComponent(targetTripId)}&${dupFilter}&select=id&limit=1`,
+        { method: "GET", headers, signal: AbortSignal.timeout(4000) }
+      ).catch(() => null);
+      const existingBk = existingBkRes?.ok ? ((await existingBkRes.json().catch(() => [])) as Array<{ id: string }>) : [];
+      if (existingBk[0]?.id) {
+        manuallyLinkedCount++;
+        continue;
+      }
+
       const bkRes = await fetch(`${config.projectUrl}/rest/v1/workspace_trip_bookings`, {
         method: "POST",
-        headers: { ...headers, Prefer: "return=representation,resolution=ignore-duplicates" },
+        headers: { ...headers, Prefer: "return=representation" },
         body: JSON.stringify({
           trip_id: targetTripId,
           booking_type: "Stay",
@@ -338,11 +355,16 @@ export async function POST(request: Request) {
         }),
         signal: AbortSignal.timeout(4000),
       }).catch(() => null);
-      const bkRows = bkRes?.ok ? ((await bkRes.json().catch(() => [])) as Array<{ id: string }>) : [];
+      if (!bkRes || !bkRes.ok) {
+        const errTxt = bkRes ? await bkRes.text().catch(() => "") : "Network error";
+        dbErrors.push(`Booking save failed for ${item.sourceDocNumber}: ${errTxt || bkRes?.status}`);
+        continue;
+      }
+      const bkRows = (await bkRes.json().catch(() => [])) as Array<{ id: string }>;
       if (bkRows[0]?.id) {
         await fetch(`${config.projectUrl}/rest/v1/workspace_vendor_payouts`, {
           method: "POST",
-          headers: { ...headers, Prefer: "resolution=ignore-duplicates" },
+          headers,
           body: JSON.stringify({
             booking_id: bkRows[0].id,
             trip_id: targetTripId,
@@ -430,6 +452,9 @@ export async function POST(request: Request) {
           actorName: caller.displayName || caller.email,
           comment: `Linked unpaired Zoho ${doc.sourceDocType} ${doc.sourceDocNumber} (${doc.vendorOrContactName}, ₹${doc.taxInclusiveAmount}).`,
         });
+      } else {
+        const errTxt = patchRes ? await patchRes.text().catch(() => "") : "Network error";
+        dbErrors.push(`Failed linking ${doc.sourceDocNumber}: ${errTxt || patchRes?.status}`);
       }
     } else if (createUnpairedSet.has(doc.uid)) {
       const custRes = await fetch(`${config.projectUrl}/rest/v1/workspace_customers`, {
@@ -497,6 +522,21 @@ export async function POST(request: Request) {
     }
   }
 
+  const ignoredUids = Array.isArray(body.ignoredUids) ? body.ignoredUids : [];
+
+  if (
+    dbErrors.length > 0 &&
+    committedDeals.length === 0 &&
+    manuallyLinkedCount === 0 &&
+    payablesInserted === 0 &&
+    ignoredUids.length === 0
+  ) {
+    return NextResponse.json(
+      { ok: false, message: dbErrors[0] },
+      { status: 500 }
+    );
+  }
+
   // Record committed audit run
   await fetch(`${config.projectUrl}/rest/v1/workspace_reconciliation_runs`, {
     method: "POST",
@@ -506,9 +546,11 @@ export async function POST(request: Request) {
       status: "committed",
       summary_json: {
         committedDealsCount: committedDeals.length,
+        manuallyLinkedCount,
         paymentsInserted,
         payablesInserted,
         skippedCount: skippedSet.size,
+        ignoredUids,
       },
     }),
     signal: AbortSignal.timeout(4000),
@@ -520,6 +562,6 @@ export async function POST(request: Request) {
     manuallyLinkedCount,
     paymentsInserted,
     payablesInserted,
-    message: `Reconciled ${committedDeals.length} journey(s), ${manuallyLinkedCount} manual Zoho mapping(s), and ${payablesInserted} vendor payable(s).`,
+    message: `Reconciled ${committedDeals.length} journey(s), ${manuallyLinkedCount} manual Zoho mapping(s), and ${payablesInserted} vendor payable(s).${dbErrors.length > 0 ? ` (${dbErrors.length} warning(s): ${dbErrors[0]})` : ""}`,
   });
 }
