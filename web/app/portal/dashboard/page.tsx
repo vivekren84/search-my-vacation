@@ -474,12 +474,19 @@ export default function PortalDashboardPage() {
                 Boolean(t.startDate) &&
                 (t.startDate || "") <= todayIst
             );
-            if (hasDueBookedTrip) {
+            const hasEndedActiveTrip = data.trips.some(
+              (t: CrmTripItem) =>
+                (t.dealStage === "In Travel" || t.dealStage === "Booked/Won") &&
+                t.tripStatus !== "Complete" &&
+                Boolean(t.endDate) &&
+                (t.endDate || "") < todayIst
+            );
+            if (hasDueBookedTrip || hasEndedActiveTrip) {
               didHydrationSyncRef.current = true;
               fetch("/api/portal/crm/trips/sync-in-travel", { method: "POST" })
                 .then((r) => r.json())
                 .then((syncData) => {
-                  if (syncData?.ok && syncData.promotedCount > 0) {
+                  if (syncData?.ok && (syncData.promotedCount > 0 || syncData.completedCount > 0)) {
                     fetch(`/api/portal/crm/trips?role=${encodeURIComponent(activeRole)}`)
                       .then((r2) => r2.json())
                       .then((d2) => {

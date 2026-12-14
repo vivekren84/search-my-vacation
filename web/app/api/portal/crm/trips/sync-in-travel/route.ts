@@ -32,6 +32,8 @@ export async function POST() {
       ok: true,
       promotedCount: Number(result?.promoted_count ?? 0),
       promotedRefs: Array.isArray(result?.promoted_refs) ? result.promoted_refs : [],
+      completedCount: Number(result?.completed_count ?? 0),
+      completedRefs: Array.isArray(result?.completed_refs) ? result.completed_refs : [],
     });
   } catch (err: any) {
     return NextResponse.json({ ok: false, message: err?.message || "Sync failed." }, { status: 500 });
