@@ -110,37 +110,45 @@ export async function POST(request: Request) {
       item.travelStartDate! <= todayIso &&
       todayIso <= item.travelEndDate!;
     const targetStage = isInTravel ? "In Travel" : "Booked/Won";
-    const tripStatus = isInTravel ? "In Travel" : "To Start";
+    const tripStatus = isInTravel ? "In Progress" : "To Start";
     const leadOwnerId = body.advisorAssignments?.[item.tripKey] || caller.userId || null;
 
     let tripId = item.existingTripId;
     let dealRef = item.existingDealRef || "";
 
     if (tripId) {
-      await fetch(`${config.projectUrl}/rest/v1/workspace_trips?id=eq.${encodeURIComponent(tripId)}`, {
-        method: "PATCH",
-        headers,
-        body: JSON.stringify({
-          sync_source: "reconciliation_import",
-          deal_stage: targetStage,
-          trip_status: tripStatus,
-          zoho_estimate_id: item.zohoEstimateId,
-          zoho_estimate_number: item.zohoEstimateNumber,
-          zoho_salesorder_id: item.zohoSalesOrderId,
-          zoho_salesorder_number: item.zohoSalesOrderNumber,
-          zoho_invoice_id: item.zohoInvoiceId,
-          zoho_invoice_number: item.zohoInvoiceNumber,
-          land_journey_total: item.buckets.landJourneyTotal,
-          flights_train_total: item.buckets.flightsTrainTotal,
-          gross_margin_amount: item.buckets.grossMarginAmount,
-          gst_amount: item.buckets.gstAmount,
-          quote_price: item.buckets.totalQuoteAmount || undefined,
-          amount_received: item.amountPaid,
-          balance_due: item.balanceDue,
-          updated_at: new Date().toISOString(),
-        }),
-        signal: AbortSignal.timeout(5000),
-      });
+      const patchRes = await fetch(
+        `${config.projectUrl}/rest/v1/workspace_trips?id=eq.${encodeURIComponent(tripId)}`,
+        {
+          method: "PATCH",
+          headers,
+          body: JSON.stringify({
+            sync_source: "reconciliation_import",
+            deal_stage: targetStage,
+            trip_status: tripStatus,
+            payment_status: item.balanceDue <= 0 && item.amountPaid > 0 ? "Won" : "In Progress",
+            zoho_estimate_id: item.zohoEstimateId,
+            zoho_estimate_number: item.zohoEstimateNumber,
+            zoho_salesorder_id: item.zohoSalesOrderId,
+            zoho_salesorder_number: item.zohoSalesOrderNumber,
+            zoho_invoice_id: item.zohoInvoiceId,
+            zoho_invoice_number: item.zohoInvoiceNumber,
+            land_journey_total: item.buckets.landJourneyTotal,
+            flights_train_total: item.buckets.flightsTrainTotal,
+            gross_margin_amount: item.buckets.grossMarginAmount,
+            gst_amount: item.buckets.gstAmount,
+            quote_price: item.buckets.totalQuoteAmount || undefined,
+            profit: item.buckets.grossMarginAmount,
+            updated_at: new Date().toISOString(),
+          }),
+          signal: AbortSignal.timeout(5000),
+        }
+      ).catch(() => null);
+      if (!patchRes || !patchRes.ok) {
+        const errTxt = patchRes ? await patchRes.text().catch(() => "") : "Network error";
+        dbErrors.push(`Trip update failed for ${dealRef || tripId}: ${errTxt || patchRes?.status}`);
+        continue;
+      }
     } else {
       const insTrip = await fetch(`${config.projectUrl}/rest/v1/workspace_trips`, {
         method: "POST",
@@ -175,16 +183,17 @@ export async function POST(request: Request) {
           gst_amount: item.buckets.gstAmount,
           quote_price: item.buckets.totalQuoteAmount,
           profit: item.buckets.grossMarginAmount,
-          amount_received: item.amountPaid,
-          balance_due: item.balanceDue,
           follow_up_date: item.balanceDue > 0 ? todayIso : null,
         }),
         signal: AbortSignal.timeout(5000),
-      });
-      if (insTrip.ok) {
+      }).catch(() => null);
+      if (insTrip?.ok) {
         const created = (await insTrip.json()) as Array<{ id: string; deal_reference_id: string }>;
         tripId = created[0]?.id ?? null;
         dealRef = created[0]?.deal_reference_id ?? "";
+      } else {
+        const errTxt = insTrip ? await insTrip.text().catch(() => "") : "Network error";
+        dbErrors.push(`Trip insert failed for ${item.travellerName}: ${errTxt || insTrip?.status}`);
       }
     }
 

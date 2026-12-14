@@ -63,10 +63,10 @@ export default function ReconciliationWizardPage() {
     }
   }, [session, loadUnlinkedWebhooks]);
 
-  async function handleRunPreview() {
+  async function handleRunPreview(preserveNotice = false) {
     if (!session) return;
     setLoading(true);
-    setNotice(null);
+    if (!preserveNotice) setNotice(null);
     try {
       const res = await fetch("/api/portal/reconciliation/preview", {
         method: "POST",
@@ -154,7 +154,7 @@ export default function ReconciliationWizardPage() {
         type: "ok",
         text: d.message || `Reconciled ${d.committedDeals?.length ?? 0} trips cleanly.`,
       });
-      await handleRunPreview();
+      await handleRunPreview(true);
     } catch {
       setNotice({ type: "err", text: "Network error committing reconciliation." });
     } finally {
@@ -221,7 +221,7 @@ export default function ReconciliationWizardPage() {
             <button
               type="button"
               disabled={loading}
-              onClick={handleRunPreview}
+              onClick={() => handleRunPreview(false)}
               className="rounded-full bg-[#F36523] px-5 py-2 text-xs font-bold uppercase tracking-wider text-white shadow hover:bg-[#d95317] transition disabled:opacity-50"
             >
               {loading ? "Scanning Zoho & Site..." : "Run Live Preview"}
