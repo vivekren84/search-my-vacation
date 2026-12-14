@@ -660,10 +660,12 @@ export async function PATCH(request: Request) {
       stageChanged &&
       (existingTrip.deal_stage === "Lost" || existingTrip.deal_stage === "On Hold") &&
       nextStage === "In Progress";
+    const isCompletingTrip = tripStatus === "Complete";
     const isRollbackFromInTravel =
       stageChanged &&
       existingTrip.deal_stage === "In Travel" &&
-      nextStage === "Booked/Won";
+      nextStage === "Booked/Won" &&
+      !isCompletingTrip;
 
     if (stageChanged) {
       if (isRollbackFromInTravel) {

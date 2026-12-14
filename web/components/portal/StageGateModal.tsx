@@ -67,7 +67,12 @@ export function StageGateModal({
     try {
       const payload: Record<string, any> = {
         id: trip.id,
-        dealStage: targetStage === "Complete" ? "Booked/Won" : targetStage,
+        dealStage:
+          targetStage === "Complete"
+            ? trip.dealStage === "In Travel"
+              ? "In Travel"
+              : "Booked/Won"
+            : targetStage,
         callerEmail,
         callerName,
         callerRole,
