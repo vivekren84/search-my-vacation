@@ -298,6 +298,90 @@ export async function POST(request: Request) {
     });
   }
 
+  // Process explicitly confirmed Tab 2 items (BI, PO, INV)
+  for (const item of needsConf) {
+    if (skippedSet.has(item.uid)) continue;
+    const targetKey = confirmedMappings[item.uid]?.targetTripKey;
+    if (!targetKey) continue;
+    const targetTripId =
+      tripIdByKey.get(targetKey) ||
+      (targetKey.startsWith("trip:") ? targetKey.slice(5) : null);
+    if (!targetTripId) continue;
+
+    if (item.sourceDocType === "BI" || item.sourceDocType === "PO") {
+      const isBill = item.sourceDocType === "BI";
+      const rawLine = (item.rawPayload?.line as { line_item_id?: string } | undefined)?.line_item_id || item.uid;
+      const poNumber = typeof item.rawPayload?.poNumber === "string" ? item.rawPayload.poNumber : !isBill ? item.sourceDocNumber : null;
+      const bkRes = await fetch(`${config.projectUrl}/rest/v1/workspace_trip_bookings`, {
+        method: "POST",
+        headers: { ...headers, Prefer: "return=representation,resolution=ignore-duplicates" },
+        body: JSON.stringify({
+          trip_id: targetTripId,
+          booking_type: "Stay",
+          client_facing_title: item.lineDescription || "Curated Arrangement",
+          internal_vendor_dmc: item.vendorOrContactName,
+          booking_status: "Confirmed",
+          contracted_net_cost: item.taxInclusiveAmount,
+          inr_equivalent: item.taxInclusiveAmount,
+          balance_payable_inr: item.taxInclusiveAmount,
+          settlement_status: "Unpaid",
+          zoho_po_id: !isBill ? item.sourceDocId : null,
+          zoho_po_number: poNumber,
+          zoho_po_line_item_id: !isBill ? rawLine : null,
+          zoho_bill_id: isBill ? item.sourceDocId : null,
+          zoho_bill_number: isBill ? item.sourceDocNumber : null,
+          zoho_bill_line_item_id: isBill ? rawLine : null,
+          allocation_scope: "line_item_split",
+        }),
+        signal: AbortSignal.timeout(4000),
+      }).catch(() => null);
+      const bkRows = bkRes?.ok ? ((await bkRes.json().catch(() => [])) as Array<{ id: string }>) : [];
+      if (bkRows[0]?.id) {
+        await fetch(`${config.projectUrl}/rest/v1/workspace_vendor_payouts`, {
+          method: "POST",
+          headers: { ...headers, Prefer: "resolution=ignore-duplicates" },
+          body: JSON.stringify({
+            booking_id: bkRows[0].id,
+            trip_id: targetTripId,
+            tranche_label: `${item.sourceDocNumber} — ${item.vendorOrContactName}`,
+            amount_inr: item.taxInclusiveAmount,
+            due_date: todayIso,
+            payout_status: "Scheduled",
+            zoho_po_id: !isBill ? item.sourceDocId : null,
+            zoho_po_number: poNumber,
+            zoho_bill_id: isBill ? item.sourceDocId : null,
+            zoho_bill_number: isBill ? item.sourceDocNumber : null,
+            zoho_bill_line_item_id: isBill ? rawLine : null,
+            allocation_scope: "line_item_split",
+          }),
+          signal: AbortSignal.timeout(4000),
+        }).catch(() => {});
+        payablesInserted++;
+      }
+      await logTripEvent({
+        projectUrl: config.projectUrl,
+        secretKey: config.secretKey,
+        tripId: targetTripId,
+        eventType: "reconciliation_line_confirmed",
+        actorId: caller.userId,
+        actorName: caller.displayName || caller.email,
+        comment: `Manually confirmed ${item.sourceDocType} ${item.sourceDocNumber} (${item.vendorOrContactName}, ₹${item.taxInclusiveAmount}).`,
+      });
+    } else if (item.sourceDocType === "INV") {
+      await fetch(`${config.projectUrl}/rest/v1/workspace_trips?id=eq.${encodeURIComponent(targetTripId)}`, {
+        method: "PATCH",
+        headers,
+        body: JSON.stringify({
+          sync_source: "reconciliation_import",
+          zoho_invoice_id: item.sourceDocId,
+          zoho_invoice_number: item.sourceDocNumber,
+          updated_at: new Date().toISOString(),
+        }),
+        signal: AbortSignal.timeout(4000),
+      }).catch(() => {});
+    }
+  }
+
   // Record committed audit run
   await fetch(`${config.projectUrl}/rest/v1/workspace_reconciliation_runs`, {
     method: "POST",

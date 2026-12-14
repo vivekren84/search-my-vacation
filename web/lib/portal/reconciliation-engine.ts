@@ -291,14 +291,22 @@ export async function runReconciliationPreview(params: {
     "Content-Type": "application/json",
   };
 
-  // Phase A: Load Website Leads, Active Unlinked CRM Trips, Customers & Accounts
-  const [leadsRes, tripsRes, custRes, acctRes] = await Promise.all([
+  // Phase A: Load Website Leads, Active Unlinked CRM Trips, All Active Target Trips, Completed Trips, Customers & Accounts
+  const [leadsRes, tripsRes, allActiveRes, completedRes, custRes, acctRes] = await Promise.all([
     fetch(
       `${params.projectUrl}/rest/v1/journey_passport_leads?crm_deal_id=is.null&select=*&order=created_at.desc&limit=500`,
       { method: "GET", headers, signal: AbortSignal.timeout(6000) }
     ),
     fetch(
       `${params.projectUrl}/rest/v1/workspace_trips?deal_stage=in.(Booked/Won,In%20Travel)&zoho_salesorder_id=is.null&zoho_invoice_id=is.null&sync_source=neq.reconciliation_import&select=*,workspace_customers(*)&order=created_at.desc&limit=300`,
+      { method: "GET", headers, signal: AbortSignal.timeout(6000) }
+    ),
+    fetch(
+      `${params.projectUrl}/rest/v1/workspace_trips?deal_stage=in.(Booked/Won,In%20Travel,Proposal%20Sent,In%20Progress,Enquiry)&trip_status=neq.Complete&select=id,deal_reference_id,destination,start_date,travel_month,deal_stage,workspace_customers(primary_name,primary_email)&order=created_at.desc&limit=500`,
+      { method: "GET", headers, signal: AbortSignal.timeout(6000) }
+    ),
+    fetch(
+      `${params.projectUrl}/rest/v1/workspace_trips?or=(deal_stage.in.(Complete,Lost,Cancelled),trip_status.eq.Complete)&select=deal_reference_id,workspace_customers(primary_name)&limit=1000`,
       { method: "GET", headers, signal: AbortSignal.timeout(6000) }
     ),
     fetch(
@@ -313,8 +321,34 @@ export async function runReconciliationPreview(params: {
 
   const rawLeads = leadsRes.ok ? ((await leadsRes.json()) as Array<Record<string, unknown>>) : [];
   const rawCrmTrips = tripsRes.ok ? ((await tripsRes.json()) as Array<Record<string, unknown>>) : [];
+  const allActiveTrips = allActiveRes.ok ? ((await allActiveRes.json()) as Array<Record<string, unknown>>) : [];
+  const completedTrips = completedRes.ok ? ((await completedRes.json()) as Array<Record<string, unknown>>) : [];
   const customers = custRes.ok ? ((await custRes.json()) as ExistingCrmCustomer[]) : [];
   const accounts = acctRes.ok ? ((await acctRes.json()) as Array<{ id: string; full_name: string; email: string; mobile_e164?: string | null }>) : [];
+
+  const completedDealRefs = new Set<string>();
+  const completedClientNames = new Set<string>();
+  for (const ct of completedTrips) {
+    if (typeof ct.deal_reference_id === "string" && ct.deal_reference_id) {
+      completedDealRefs.add(ct.deal_reference_id.trim());
+    }
+    const cc = ct.workspace_customers as { primary_name?: string } | null;
+    if (cc?.primary_name) completedClientNames.add(normalizeName(cc.primary_name));
+  }
+
+  const activeClientNames = new Set<string>();
+  const availableTargetDealsMap = new Map<string, { key: string; label: string }>();
+  for (const at of allActiveTrips) {
+    const ac = at.workspace_customers as { primary_name?: string; primary_email?: string | null } | null;
+    if (isVerificationAccountEmail(ac?.primary_email)) continue;
+    const name = ac?.primary_name || "Traveller";
+    activeClientNames.add(normalizeName(name));
+    const key = `trip:${String(at.id)}`;
+    availableTargetDealsMap.set(key, {
+      key,
+      label: `${String(at.deal_reference_id || "DDSMV")} — ${name} — ${String(at.destination || "")} (${String(at.start_date || at.travel_month || "TBD")})`,
+    });
+  }
 
   const acctByMobile = new Map<string, (typeof accounts)[0]>();
   for (const a of accounts) {
@@ -465,15 +499,37 @@ export async function runReconciliationPreview(params: {
       fetchZohoList<Record<string, unknown>>("/purchaseorders", "purchaseorders"),
     ]);
 
+    const cutoff45Iso = new Date(Date.now() - 45 * 86_400_000).toISOString().slice(0, 10);
+    const cutoff30Iso = new Date(Date.now() - 30 * 86_400_000).toISOString().slice(0, 10);
+
     const estimates = estRes.items;
     const salesOrders = soRes.items;
-    const invoices = invRes.items.filter((inv) =>
-      ["draft", "sent", "overdue", "partially_paid", "paid"].includes(String(inv.status || "").toLowerCase())
-    );
+    const invoices = invRes.items.filter((inv) => {
+      const st = String(inv.status || "").toLowerCase();
+      if (!["draft", "sent", "overdue", "partially_paid", "paid"].includes(st)) return false;
+      const refNum = String(inv.reference_number || "").trim();
+      const custNorm = normalizeName(String(inv.customer_name || ""));
+      if (refNum && completedDealRefs.has(refNum)) return false;
+      if (st === "paid") {
+        // Include paid invoices only if recent (<= 45d) or tied to an active client (not completed-only)
+        const invDate = String(inv.date || "");
+        const isCompletedOnly = completedClientNames.has(custNorm) && !activeClientNames.has(custNorm);
+        if (isCompletedOnly) return false;
+        if (invDate && invDate < cutoff45Iso && !activeClientNames.has(custNorm)) return false;
+      }
+      return true;
+    });
     const payments = payRes.items;
-    const bills = billRes.items.filter((b) =>
-      ["open", "overdue", "partially_paid", "paid"].includes(String(b.status || "").toLowerCase())
-    );
+    const bills = billRes.items.filter((b) => {
+      const st = String(b.status || "").toLowerCase();
+      if (["open", "overdue", "partially_paid"].includes(st)) return true;
+      if (st === "paid") {
+        // Only include paid bills within the active 30-day window (skip historical completed trip bills)
+        const billDate = String(b.date || "");
+        return Boolean(billDate && billDate >= cutoff30Iso);
+      }
+      return false;
+    });
     const purchaseOrders = poRes.items;
 
     // Count active trips per normalized customer name for multi-trip conflict check
@@ -640,6 +696,10 @@ export async function runReconciliationPreview(params: {
         }
 
         const normClient = normalizeName(parsedClient);
+        // Skip Bill lines belonging solely to already-completed historical trips
+        if (completedClientNames.has(normClient) && !activeClientNames.has(normClient)) {
+          continue;
+        }
         const exactTrips = activeAnchors.filter((a) => normalizeName(a.travellerName) === normClient);
         if (exactTrips.length === 1) {
           const trip = exactTrips[0];
@@ -767,6 +827,15 @@ export async function runReconciliationPreview(params: {
     signal: AbortSignal.timeout(4000),
   }).catch(() => {});
 
+  for (const a of activeAnchors) {
+    if (!availableTargetDealsMap.has(a.tripKey)) {
+      availableTargetDealsMap.set(a.tripKey, {
+        key: a.tripKey,
+        label: `${a.existingDealRef || "NEW-DDSMV"} — ${a.travellerName} — ${a.destination} (${a.travelStartDate || a.travelMonth || "TBD"})`,
+      });
+    }
+  }
+
   return {
     ok: true,
     dryRunZoho,
@@ -782,9 +851,6 @@ export async function runReconciliationPreview(params: {
     needsConfirmation,
     siteTripsWithoutZoho,
     unpairedZohoDocs,
-    availableTargetDeals: activeAnchors.map((a) => ({
-      key: a.tripKey,
-      label: `${a.existingDealRef || "NEW-DDSMV"} — ${a.travellerName} — ${a.destination} (${a.travelStartDate || a.travelMonth || "TBD"})`,
-    })),
+    availableTargetDeals: Array.from(availableTargetDealsMap.values()),
   };
 }

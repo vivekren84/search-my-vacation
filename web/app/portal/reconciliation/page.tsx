@@ -350,6 +350,30 @@ export default function ReconciliationWizardPage() {
         {/* Tab 2: Needs Line-Item Confirmation (Mandatory Gate) */}
         {activeTab === "needs_confirmation" && (
           <div className="space-y-3">
+            {(preview?.needsConfirmation || []).length > 0 && (
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-300 bg-amber-50 px-4 py-2.5 text-xs text-amber-900">
+                <span>
+                  <strong>{unresolvedNeedsConf.length}</strong> item(s) pending confirmation or skip before commit.
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSkippedUids((prev) => {
+                      const next = new Set(prev);
+                      for (const item of preview!.needsConfirmation) {
+                        if (!confirmedMappings[item.uid]?.targetTripKey) {
+                          next.add(item.uid);
+                        }
+                      }
+                      return next;
+                    });
+                  }}
+                  className="rounded-full border border-amber-400 bg-white px-3.5 py-1 font-bold text-[#1F1A17] hover:border-[#F36523]"
+                >
+                  Skip All Unmapped
+                </button>
+              </div>
+            )}
             {(preview?.needsConfirmation || []).length === 0 ? (
               <div className="rounded-2xl border border-[#E8DFD1] bg-white p-8 text-center text-sm text-[#6B5F57]">
                 Zero items require manual confirmation.
