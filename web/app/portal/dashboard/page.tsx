@@ -1964,6 +1964,16 @@ COMMERCIAL & PRICING GOVERNANCE:
             </button>
           )}
           {(session.role === "super_admin" || session.role === "administrator") && (
+            <Link
+              href="/portal/reconciliation"
+              className="flex items-center gap-1.5 rounded-full bg-[#F5951C] px-2.5 sm:px-3.5 py-1.5 text-[11px] sm:text-xs font-bold uppercase tracking-wider text-[#1F1A17] transition shadow-md hover:bg-[#F36523] hover:text-white whitespace-nowrap"
+              title="Zoho & Site Trip Sync Wizard (CRM-17-13)"
+            >
+              <span className="hidden sm:inline">Zoho &amp; Site Trip Sync</span>
+              <span className="sm:hidden">Sync</span>
+            </Link>
+          )}
+          {(session.role === "super_admin" || session.role === "administrator") && (
             <button
               onClick={() => setShowMembershipConfigsModal(true)}
               className="flex items-center gap-1.5 rounded-full border border-white/20 bg-white/10 px-2.5 sm:px-3.5 py-1.5 text-[11px] sm:text-xs font-bold uppercase tracking-wider text-white transition shadow-md hover:border-[#F5951C] whitespace-nowrap"

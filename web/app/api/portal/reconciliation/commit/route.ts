@@ -1,0 +1,325 @@
+import { NextResponse } from "next/server";
+import { getSupabaseAdminConfig } from "@/lib/supabase/admin";
+import { ADMIN_ONLY_ROLES, getAdminHeaders, logTripEvent, resolveStaffCaller } from "@/lib/portal/trip-helpers";
+import {
+  isVerificationAccountEmail,
+  type ConfirmationGateItem,
+  type ReadyTripPreview,
+} from "@/lib/portal/reconciliation-engine";
+
+export const runtime = "nodejs";
+
+interface CommitPayload {
+  readyToSync?: ReadyTripPreview[];
+  needsConfirmation?: ConfirmationGateItem[];
+  siteTripsWithoutZoho?: ReadyTripPreview[];
+  confirmedMappings?: Record<string, { targetTripKey: string }>;
+  skippedUids?: string[];
+  advisorAssignments?: Record<string, string>;
+  includeSiteTripsWithoutZoho?: string[];
+}
+
+export async function POST(request: Request) {
+  const caller = await resolveStaffCaller(request);
+  if (!caller.email) {
+    return NextResponse.json({ ok: false, message: "Unauthorized" }, { status: 401 });
+  }
+  if (!ADMIN_ONLY_ROLES.has(caller.role)) {
+    return NextResponse.json(
+      { ok: false, message: "Reconciliation commit restricted to Super Admin & Administrator." },
+      { status: 403 }
+    );
+  }
+
+  const config = getSupabaseAdminConfig();
+  if (!config) {
+    return NextResponse.json({ ok: false, message: "Database not configured" }, { status: 500 });
+  }
+
+  const body = (await request.json().catch(() => ({}))) as CommitPayload;
+  const needsConf = Array.isArray(body.needsConfirmation) ? body.needsConfirmation : [];
+  const confirmedMappings = body.confirmedMappings || {};
+  const skippedSet = new Set(Array.isArray(body.skippedUids) ? body.skippedUids : []);
+
+  // Mandatory Server-Side Confirmation Gate Enforcement
+  for (const item of needsConf) {
+    const isSkipped = skippedSet.has(item.uid);
+    const mapping = confirmedMappings[item.uid];
+    if (!isSkipped && (!mapping || !mapping.targetTripKey)) {
+      return NextResponse.json(
+        {
+          ok: false,
+          message: `Unresolved confirmation gate item: ${item.sourceDocNumber} (${item.conflictReason}). Confirm or skip all items before committing.`,
+        },
+        { status: 400 }
+      );
+    }
+  }
+
+  const headers = getAdminHeaders(config.secretKey);
+  const todayIso = new Date().toISOString().slice(0, 10);
+  const tripsToProcess: ReadyTripPreview[] = [
+    ...(Array.isArray(body.readyToSync) ? body.readyToSync : []),
+    ...(Array.isArray(body.siteTripsWithoutZoho)
+      ? body.siteTripsWithoutZoho.filter((s) =>
+          (body.includeSiteTripsWithoutZoho || []).includes(s.tripKey)
+        )
+      : []),
+  ];
+
+  const committedDeals: Array<{ tripId: string; dealReferenceId: string; stage: string }> = [];
+  const tripIdByKey = new Map<string, string>();
+  let paymentsInserted = 0;
+  let payablesInserted = 0;
+
+  for (const item of tripsToProcess) {
+    // Hard Guardrail: Never ingest aanandhkumar@gmail.com
+    if (isVerificationAccountEmail(item.email)) continue;
+
+    // 1. Resolve or Upsert workspace_customers
+    let customerId = item.existingCustomerId;
+    if (!customerId) {
+      const custRes = await fetch(`${config.projectUrl}/rest/v1/workspace_customers`, {
+        method: "POST",
+        headers: { ...headers, Prefer: "return=representation" },
+        body: JSON.stringify({
+          primary_name: item.travellerName,
+          primary_mobile: item.mobileE164 || null,
+          primary_email: item.email || null,
+          zoho_synced: Boolean(item.zohoInvoiceId || item.zohoSalesOrderId),
+          needs_contact_enrichment: !item.mobileE164,
+          metadata: { source: "reconciliation_import" },
+        }),
+        signal: AbortSignal.timeout(5000),
+      });
+      if (custRes.ok) {
+        const createdCust = (await custRes.json()) as Array<{ id: string }>;
+        customerId = createdCust[0]?.id ?? null;
+      }
+    }
+    if (!customerId) continue;
+
+    // Determine stage: In Travel if active today, else Booked/Won
+    const isInTravel =
+      Boolean(item.travelStartDate && item.travelEndDate) &&
+      item.travelStartDate! <= todayIso &&
+      todayIso <= item.travelEndDate!;
+    const targetStage = isInTravel ? "In Travel" : "Booked/Won";
+    const tripStatus = isInTravel ? "In Travel" : "To Start";
+    const leadOwnerId = body.advisorAssignments?.[item.tripKey] || caller.userId || null;
+
+    let tripId = item.existingTripId;
+    let dealRef = item.existingDealRef || "";
+
+    if (tripId) {
+      await fetch(`${config.projectUrl}/rest/v1/workspace_trips?id=eq.${encodeURIComponent(tripId)}`, {
+        method: "PATCH",
+        headers,
+        body: JSON.stringify({
+          sync_source: "reconciliation_import",
+          deal_stage: targetStage,
+          trip_status: tripStatus,
+          zoho_estimate_id: item.zohoEstimateId,
+          zoho_estimate_number: item.zohoEstimateNumber,
+          zoho_salesorder_id: item.zohoSalesOrderId,
+          zoho_salesorder_number: item.zohoSalesOrderNumber,
+          zoho_invoice_id: item.zohoInvoiceId,
+          zoho_invoice_number: item.zohoInvoiceNumber,
+          land_journey_total: item.buckets.landJourneyTotal,
+          flights_train_total: item.buckets.flightsTrainTotal,
+          gross_margin_amount: item.buckets.grossMarginAmount,
+          gst_amount: item.buckets.gstAmount,
+          quote_price: item.buckets.totalQuoteAmount || undefined,
+          amount_received: item.amountPaid,
+          balance_due: item.balanceDue,
+          updated_at: new Date().toISOString(),
+        }),
+        signal: AbortSignal.timeout(5000),
+      });
+    } else {
+      const insTrip = await fetch(`${config.projectUrl}/rest/v1/workspace_trips`, {
+        method: "POST",
+        headers: { ...headers, Prefer: "return=representation" },
+        body: JSON.stringify({
+          customer_id: customerId,
+          deal_channel: "DIRECT",
+          lead_owner_id: leadOwnerId,
+          destination: item.destination,
+          travel_year: item.travelStartDate
+            ? Number(item.travelStartDate.slice(0, 4))
+            : new Date().getFullYear(),
+          travel_month: item.travelMonth || null,
+          start_date: item.travelStartDate || null,
+          end_date: item.travelEndDate || null,
+          travel_party_type: "Family",
+          pax_adults: item.paxAdults,
+          pax_children: item.paxChildren,
+          deal_stage: targetStage,
+          payment_status: item.balanceDue <= 0 && item.amountPaid > 0 ? "Won" : "In Progress",
+          trip_status: tripStatus,
+          sync_source: "reconciliation_import",
+          zoho_estimate_id: item.zohoEstimateId,
+          zoho_estimate_number: item.zohoEstimateNumber,
+          zoho_salesorder_id: item.zohoSalesOrderId,
+          zoho_salesorder_number: item.zohoSalesOrderNumber,
+          zoho_invoice_id: item.zohoInvoiceId,
+          zoho_invoice_number: item.zohoInvoiceNumber,
+          land_journey_total: item.buckets.landJourneyTotal,
+          flights_train_total: item.buckets.flightsTrainTotal,
+          gross_margin_amount: item.buckets.grossMarginAmount,
+          gst_amount: item.buckets.gstAmount,
+          quote_price: item.buckets.totalQuoteAmount,
+          profit: item.buckets.grossMarginAmount,
+          amount_received: item.amountPaid,
+          balance_due: item.balanceDue,
+          follow_up_date: item.balanceDue > 0 ? todayIso : null,
+        }),
+        signal: AbortSignal.timeout(5000),
+      });
+      if (insTrip.ok) {
+        const created = (await insTrip.json()) as Array<{ id: string; deal_reference_id: string }>;
+        tripId = created[0]?.id ?? null;
+        dealRef = created[0]?.deal_reference_id ?? "";
+      }
+    }
+
+    if (!tripId) continue;
+    tripIdByKey.set(item.tripKey, tripId);
+    committedDeals.push({ tripId, dealReferenceId: dealRef, stage: targetStage });
+
+    // 2. Link website journey_passport_leads.crm_deal_id
+    if (item.sourceLeadId) {
+      await fetch(
+        `${config.projectUrl}/rest/v1/journey_passport_leads?id=eq.${encodeURIComponent(item.sourceLeadId)}`,
+        {
+          method: "PATCH",
+          headers,
+          body: JSON.stringify({
+            crm_deal_id: tripId,
+            reconciled_at: new Date().toISOString(),
+          }),
+          signal: AbortSignal.timeout(4000),
+        }
+      ).catch(() => {});
+    }
+
+    // 3. Idempotent Client Payments (keyed on zoho_payment_id)
+    for (const p of item.payments || []) {
+      if (!p.zohoPaymentId) continue;
+      const pRes = await fetch(`${config.projectUrl}/rest/v1/workspace_trip_payments`, {
+        method: "POST",
+        headers: { ...headers, Prefer: "resolution=ignore-duplicates" },
+        body: JSON.stringify({
+          trip_id: tripId,
+          tranche_label: p.referenceNumber ? `Zoho Payment (${p.referenceNumber})` : "Zoho Receipt",
+          amount_inr: p.amount,
+          payment_date: p.date,
+          payment_mode: p.paymentMode || "Bank Transfer",
+          utr_reference: p.referenceNumber || null,
+          zoho_payment_id: p.zohoPaymentId,
+        }),
+        signal: AbortSignal.timeout(4000),
+      }).catch(() => null);
+      if (pRes?.ok) paymentsInserted++;
+    }
+
+    // 4. Idempotent Vendor Bookings & Payouts (CRM-17-06)
+    for (const v of item.vendorLines || []) {
+      const bkRes = await fetch(`${config.projectUrl}/rest/v1/workspace_trip_bookings`, {
+        method: "POST",
+        headers: { ...headers, Prefer: "return=representation,resolution=ignore-duplicates" },
+        body: JSON.stringify({
+          trip_id: tripId,
+          booking_type: "Stay",
+          client_facing_title: v.description || "Curated Arrangement",
+          internal_vendor_dmc: v.vendorName,
+          booking_status: "Confirmed",
+          contracted_net_cost: v.taxInclusiveAmount,
+          inr_equivalent: v.taxInclusiveAmount,
+          total_paid_inr: v.payableStatus === "paid" ? v.taxInclusiveAmount : 0,
+          balance_payable_inr: v.payableStatus === "paid" ? 0 : v.taxInclusiveAmount,
+          settlement_status: v.payableStatus === "paid" ? "Settled" : "Unpaid",
+          zoho_po_id: v.linkedPoId,
+          zoho_po_number: v.linkedPoNumber,
+          zoho_po_line_item_id: v.linkedPoLineItemId,
+          zoho_bill_id: v.sourceDocType === "BI" ? v.sourceDocId : null,
+          zoho_bill_number: v.sourceDocType === "BI" ? v.sourceDocNumber : null,
+          zoho_bill_line_item_id: v.sourceDocType === "BI" ? v.lineItemId : null,
+          allocation_scope: v.allocationScope,
+        }),
+        signal: AbortSignal.timeout(4000),
+      }).catch(() => null);
+
+      const bkRows = bkRes?.ok ? ((await bkRes.json().catch(() => [])) as Array<{ id: string }>) : [];
+      if (bkRows[0]?.id) {
+        const payOutRes = await fetch(`${config.projectUrl}/rest/v1/workspace_vendor_payouts`, {
+          method: "POST",
+          headers: { ...headers, Prefer: "resolution=ignore-duplicates" },
+          body: JSON.stringify({
+            booking_id: bkRows[0].id,
+            trip_id: tripId,
+            tranche_label: `${v.sourceDocNumber} — ${v.vendorName}`,
+            amount_inr: v.taxInclusiveAmount,
+            due_date: v.dueDate || todayIso,
+            payout_status:
+              v.payableStatus === "paid"
+                ? "Paid"
+                : v.payableStatus === "overdue"
+                  ? "Overdue"
+                  : "Scheduled",
+            zoho_po_id: v.linkedPoId,
+            zoho_po_number: v.linkedPoNumber,
+            zoho_bill_id: v.sourceDocType === "BI" ? v.sourceDocId : null,
+            zoho_bill_number: v.sourceDocType === "BI" ? v.sourceDocNumber : null,
+            zoho_bill_line_item_id: v.sourceDocType === "BI" ? v.lineItemId : null,
+            allocation_scope: v.allocationScope,
+          }),
+          signal: AbortSignal.timeout(4000),
+        }).catch(() => null);
+        if (payOutRes?.ok) payablesInserted++;
+      }
+    }
+
+    // 5. Log immutable reconciliation_imported audit event
+    await logTripEvent({
+      projectUrl: config.projectUrl,
+      secretKey: config.secretKey,
+      tripId,
+      eventType: "reconciliation_imported",
+      actorId: caller.userId,
+      actorName: caller.displayName || caller.email,
+      comment: `Imported via CRM-17-13 Reconciliation Wizard (${item.zohoInvoiceNumber || item.zohoSalesOrderNumber || "Site Booking"}). Pre-departure checklist & open balance/bill tasks queued in CRM-17-09.`,
+      newState: {
+        sync_source: "reconciliation_import",
+        land_journey_total: item.buckets.landJourneyTotal,
+        flights_train_total: item.buckets.flightsTrainTotal,
+        balance_due: item.balanceDue,
+      },
+    });
+  }
+
+  // Record committed audit run
+  await fetch(`${config.projectUrl}/rest/v1/workspace_reconciliation_runs`, {
+    method: "POST",
+    headers,
+    body: JSON.stringify({
+      run_by: caller.userId ?? null,
+      status: "committed",
+      summary_json: {
+        committedDealsCount: committedDeals.length,
+        paymentsInserted,
+        payablesInserted,
+        skippedCount: skippedSet.size,
+      },
+    }),
+    signal: AbortSignal.timeout(4000),
+  }).catch(() => {});
+
+  return NextResponse.json({
+    ok: true,
+    committedDeals,
+    paymentsInserted,
+    payablesInserted,
+    message: `Successfully reconciled ${committedDeals.length} active journey(s).`,
+  });
+}
