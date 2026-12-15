@@ -1,12 +1,16 @@
-import { journeyMoments, journeyProgressForMoment } from "@/config/journey-passport.config";
+import { journeyMoments } from "@/config/journey-passport.config";
 import type { JourneyMomentId } from "@/types/journey-passport.types";
 
-type Props = { currentIndex: number; completed: JourneyMomentId[]; onGoTo: (id: JourneyMomentId) => void };
+type Props = { currentIndex: number; completed: JourneyMomentId[]; isComplete?: boolean; onGoTo: (id: JourneyMomentId) => void };
 
-export function JourneyChapterProgress({ currentIndex, completed, onGoTo }: Props) {
+export function JourneyChapterProgress({ currentIndex, completed, isComplete = false, onGoTo }: Props) {
   const visibleMoments = journeyMoments.slice(1);
-  const currentMoment = journeyMoments[currentIndex];
-  const progress = journeyProgressForMoment(currentMoment.id);
+  const completedChapters = completed.filter((id) => id !== "welcome");
+  const progress = isComplete
+    ? 100
+    : visibleMoments.length > 0
+      ? Math.round((completedChapters.length / visibleMoments.length) * 100)
+      : 0;
   return <nav aria-label="Your Passport Journey" className="pt-5 sm:pt-7">
     <div className="flex items-center justify-between gap-4"><p className="text-xs font-bold uppercase tracking-[0.18em] text-[#80633f]">Your Passport Journey</p><p className="text-sm font-bold tabular-nums text-[#6d471c]">{progress}% complete</p></div>
     <div className="mt-3 h-2 overflow-hidden rounded-full bg-[#eadfce]" role="progressbar" aria-label="Journey Passport completion" aria-valuemin={0} aria-valuemax={100} aria-valuenow={progress}><span className="block h-full rounded-full bg-[linear-gradient(90deg,#F5951C,#c9791a)] transition-[width] duration-500 motion-reduce:transition-none" style={{ width: `${progress}%` }} /></div>
