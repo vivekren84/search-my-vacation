@@ -50,7 +50,9 @@ export async function GET(request: Request) {
   const plus2Iso = new Date(now.getTime() + 2 * 86_400_000).toISOString().slice(0, 10);
   const plus30Iso = new Date(now.getTime() + 30 * 86_400_000).toISOString().slice(0, 10);
 
-  const [tripsRes, payoutsRes, annualRes] = await Promise.all([
+  const isSuperAdmin = caller.role === "super_admin";
+
+  const [tripsRes, payoutsRes, annualRes, callbacksRes, deletionsRes] = await Promise.all([
     fetch(
       `${config.projectUrl}/rest/v1/workspace_trips?deal_stage=in.(Enquiry,In%20Progress,Proposal%20Sent,Booked/Won,In%20Travel,On%20Hold)&select=id,deal_reference_id,destination,deal_stage,lead_owner_id,start_date,quote_expiry_date,quote_status,balance_due,updated_at,workspace_customers(primary_name)&order=updated_at.asc&limit=300`,
       { method: "GET", headers, signal: AbortSignal.timeout(6000) }
@@ -65,11 +67,23 @@ export async function GET(request: Request) {
       `${config.projectUrl}/rest/v1/raahi_annual_plans?select=id,customer_id,breaks,customer_accounts(full_name)&limit=150`,
       { method: "GET", headers, signal: AbortSignal.timeout(5000) }
     ),
+    fetch(
+      `${config.projectUrl}/rest/v1/inbound_enquiries?source=eq.callback_request&status=eq.Unassigned&select=id,traveller_name,mobile_e164,destination_summary,created_at,payload&order=created_at.desc&limit=50`,
+      { method: "GET", headers, signal: AbortSignal.timeout(5000) }
+    ),
+    isSuperAdmin
+      ? fetch(
+          `${config.projectUrl}/rest/v1/customer_accounts?account_deletion_status=eq.pending&select=id,full_name,email,account_deletion_requested_at&order=account_deletion_requested_at.desc&limit=50`,
+          { method: "GET", headers, signal: AbortSignal.timeout(5000) }
+        )
+      : Promise.resolve(null),
   ]);
 
   const trips = tripsRes.ok ? ((await tripsRes.json()) as Array<Record<string, unknown>>) : [];
   const payouts = payoutsRes && payoutsRes.ok ? ((await payoutsRes.json()) as Array<Record<string, unknown>>) : [];
   const annuals = annualRes.ok ? ((await annualRes.json()) as Array<Record<string, unknown>>) : [];
+  const callbacks = callbacksRes.ok ? ((await callbacksRes.json()) as Array<Record<string, unknown>>) : [];
+  const deletions = deletionsRes && deletionsRes.ok ? ((await deletionsRes.json()) as Array<Record<string, unknown>>) : [];
 
   const tasks: UnifiedTaskItem[] = [];
 
@@ -193,6 +207,45 @@ export async function GET(request: Request) {
         });
       }
     }
+  }
+
+  for (const cb of callbacks) {
+    const cbDate = typeof cb.created_at === "string" ? cb.created_at.slice(0, 10) : todayIso;
+    const cbName = String(cb.traveller_name || "Visitor");
+    const cbPhone = String(cb.mobile_e164 || "—");
+    const cbPayload = (cb.payload as { preferredDate?: string; preferredTime?: string; message?: string } | null) || null;
+    tasks.push({
+      id: `cb-${String(cb.id)}`,
+      category: "follow_up",
+      title: `Callback Request: ${cbName} (${cbPhone})`,
+      subtitle: `${cbPayload?.preferredDate ? `Preferred ${cbPayload.preferredDate}` : "Immediate callback"}${cbPayload?.preferredTime ? ` • ${cbPayload.preferredTime}` : ""}${cbPayload?.message ? ` — ${cbPayload.message}` : ""}`,
+      tripId: null,
+      dealReferenceId: null,
+      customerName: cbName,
+      dueDate: cbDate,
+      bucket: cbDate < todayIso ? "overdue" : "today",
+      ownerUserId: null,
+    });
+  }
+
+  for (const del of deletions) {
+    const reqDate =
+      typeof del.account_deletion_requested_at === "string"
+        ? del.account_deletion_requested_at.slice(0, 10)
+        : todayIso;
+    const delName = String(del.full_name || "Client");
+    tasks.push({
+      id: `del-${String(del.id)}`,
+      category: "follow_up",
+      title: `Account Closure Review (Super Admin): ${delName}`,
+      subtitle: `${String(del.email || "")} • Requested ${reqDate} (7-business-day SLA)`,
+      tripId: null,
+      dealReferenceId: null,
+      customerName: delName,
+      dueDate: reqDate,
+      bucket: reqDate < todayIso ? "overdue" : "today",
+      ownerUserId: null,
+    });
   }
 
   const order: Record<TaskBucket, number> = { overdue: 0, today: 1, next_7_days: 2, upcoming: 3 };
