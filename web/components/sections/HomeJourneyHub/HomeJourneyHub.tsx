@@ -4,32 +4,16 @@ import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import Container from "@/components/layout/Container";
 import { useCustomerAuth } from "@/context/CustomerAuthContext";
-import { JOURNEY_PASSPORT_LOCAL_KEY, JOURNEY_PASSPORT_SESSION_KEY } from "@/hooks/useJourneyPassport";
-
-const MAX_DRAFT_AGE_MS = 24 * 60 * 60 * 1000;
+import { hasValidScopedJourneyDraft } from "@/hooks/useJourneyPassport";
 
 export function HomeJourneyHub() {
   const { customer, preferences, wishlist, isLoading } = useCustomerAuth();
   const [hasPassportDraft, setHasPassportDraft] = useState(false);
 
   useEffect(() => {
-    try {
-      const raw = localStorage.getItem(JOURNEY_PASSPORT_LOCAL_KEY) ?? sessionStorage.getItem(JOURNEY_PASSPORT_SESSION_KEY);
-      if (!raw) return;
-      const parsed = JSON.parse(raw) as { savedAt?: number; state?: { currentMoment?: string; completion?: string } };
-      if (
-        parsed?.state?.completion === "idle" &&
-        parsed.state.currentMoment &&
-        parsed.state.currentMoment !== "welcome" &&
-        typeof parsed.savedAt === "number" &&
-        Date.now() - parsed.savedAt <= MAX_DRAFT_AGE_MS
-      ) {
-        setHasPassportDraft(true);
-      }
-    } catch {
-      /* ignore malformed storage */
-    }
-  }, []);
+    if (isLoading) return;
+    setHasPassportDraft(hasValidScopedJourneyDraft(customer?.id ?? null));
+  }, [customer?.id, isLoading]);
 
   if (isLoading) return null;
 

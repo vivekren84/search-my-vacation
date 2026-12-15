@@ -12,7 +12,7 @@ export async function GET(request: Request) {
   const url = new URL(request.url);
   const origin = `${url.protocol}//${url.host}`;
   const redirectTo = `${origin}/auth/callback`;
-  const authorizeUrl = `${config.projectUrl}/auth/v1/authorize?provider=google&redirect_to=${encodeURIComponent(
+  const authorizeUrl = `${config.projectUrl}/auth/v1/authorize?provider=google&prompt=select_account&redirect_to=${encodeURIComponent(
     redirectTo
   )}`;
 

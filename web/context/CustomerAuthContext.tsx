@@ -2,6 +2,7 @@
 
 import React, { createContext, useCallback, useContext, useEffect, useState } from "react";
 import { SessionIdleGuard } from "@/components/portal/SessionIdleGuard";
+import { purgeAllJourneyPassportDrafts } from "@/hooks/useJourneyPassport";
 import type { CustomerAccountRecord, CustomerFamilyPreferences } from "@/lib/customer-auth/types";
 import type { WishlistItem } from "@/lib/customer-journeys/types";
 
@@ -183,6 +184,7 @@ export function CustomerAuthProvider({ children }: { children: React.ReactNode }
 
   const signOut = useCallback(async () => {
     await fetch("/api/customer/auth/session", { method: "DELETE" }).catch(() => {});
+    purgeAllJourneyPassportDrafts();
     setCustomer(null);
     setPreferences(null);
     setWishlist(readGuestWishlist());
