@@ -138,9 +138,11 @@ export default function Header() {
             )}
           </div>
 
-          <div className="hidden md:flex items-center gap-2">
+          <div className="flex items-center gap-1.5 md:gap-2">
             <HeaderSoundToggle />
-            <ThemeToggle variant="compact" />
+            <div className="hidden md:flex items-center">
+              <ThemeToggle variant="compact" />
+            </div>
           </div>
 
           <Link
