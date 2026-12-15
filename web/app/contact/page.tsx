@@ -7,7 +7,7 @@ import PublicPage from "@/components/layout/PublicPage";
 import { siteContact } from "@/config/contact.config";
 
 export const metadata: Metadata = {
-  title: "Contact Us",
+  title: "Contact",
   description: "Tell us where you are in your travel planning, and we will help you take the next step.",
 };
 

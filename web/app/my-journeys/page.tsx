@@ -67,6 +67,12 @@ export default function MyJourneysPage() {
   });
   const [saving, setSaving] = useState(false);
   const [saveMessage, setSaveMessage] = useState<string | null>(null);
+  const [deletionStatus, setDeletionStatus] = useState<string>("none");
+  const [deletionRequestedAt, setDeletionRequestedAt] = useState<string | null>(null);
+  const [showDeletionModal, setShowDeletionModal] = useState(false);
+  const [deletionReason, setDeletionReason] = useState("");
+  const [deletionLoading, setDeletionLoading] = useState(false);
+  const [deletionNotice, setDeletionNotice] = useState<string | null>(null);
 
   // Saved Raahi TripFit plans
   const [raahiPlans, setRaahiPlans] = useState<
@@ -124,11 +130,12 @@ export default function MyJourneysPage() {
 
   const loadWorkspaceData = useCallback(async () => {
     if (!customer) return;
-    const [membersRes, journeysRes, boardsRes, raahiRes] = await Promise.all([
+    const [membersRes, journeysRes, boardsRes, raahiRes, delRes] = await Promise.all([
       fetch("/api/customer/family-members", { cache: "no-store" }),
       fetch("/api/customer/journeys", { cache: "no-store" }),
       fetch("/api/customer/boards", { cache: "no-store" }),
       fetch("/api/customer/raahi-plans", { cache: "no-store" }),
+      fetch("/api/customer/account-deletion", { cache: "no-store" }),
     ]);
     if (membersRes.ok) {
       const mData = await membersRes.json();
@@ -148,6 +155,11 @@ export default function MyJourneysPage() {
     if (raahiRes.ok) {
       const rData = await raahiRes.json();
       setRaahiPlans(Array.isArray(rData.plans) ? rData.plans : []);
+    }
+    if (delRes.ok) {
+      const dData = await delRes.json();
+      setDeletionStatus(dData.accountDeletionStatus || "none");
+      setDeletionRequestedAt(dData.accountDeletionRequestedAt || null);
     }
   }, [customer]);
 
@@ -674,6 +686,144 @@ export default function MyJourneysPage() {
                     </p>
                   </div>
                   <DocumentVaultSection />
+
+                  {/* R171-01: Client Account Closure & Data Deletion Request Flow */}
+                  <div className="rounded-2xl border border-[#e4d2b5] bg-white p-6 shadow-sm dark:border-white/10 dark:bg-[#161412]">
+                    <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+                      <div>
+                        <h2 className="font-[family-name:var(--font-editorial)] text-lg font-bold text-[#2A211C] dark:text-white">
+                          Account Closure &amp; Data Privacy
+                        </h2>
+                        <p className="mt-1 text-xs text-[#6B5F57] dark:text-white/70">
+                          Need to close your Search My Vacation account? Submit a formal closure request for administrator review, or delete uploaded ID documents directly in your Document Vault above.
+                        </p>
+                      </div>
+                      {deletionStatus === "pending" ? (
+                        <button
+                          type="button"
+                          disabled={deletionLoading}
+                          onClick={async () => {
+                            setDeletionLoading(true);
+                            setDeletionNotice(null);
+                            try {
+                              const res = await fetch("/api/customer/account-deletion", {
+                                method: "POST",
+                                headers: { "Content-Type": "application/json" },
+                                body: JSON.stringify({ action: "revoke" }),
+                              });
+                              const data = await res.json();
+                              if (res.ok && data.ok) {
+                                setDeletionStatus(data.accountDeletionStatus || "revoked");
+                                setDeletionRequestedAt(null);
+                                setDeletionNotice(data.message);
+                              }
+                            } finally {
+                              setDeletionLoading(false);
+                            }
+                          }}
+                          className="shrink-0 rounded-full border border-[#F36523] bg-white px-5 py-2 text-xs font-bold uppercase tracking-wider text-[#F36523] transition hover:bg-[#F36523] hover:text-white disabled:opacity-50"
+                        >
+                          {deletionLoading ? "Revoking..." : "Revoke Deletion Request"}
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setDeletionNotice(null);
+                            setShowDeletionModal(true);
+                          }}
+                          className="shrink-0 rounded-full border border-red-300 bg-red-50 px-5 py-2 text-xs font-bold uppercase tracking-wider text-red-800 transition hover:bg-red-100"
+                        >
+                          Request Account Closure &amp; Data Deletion
+                        </button>
+                      )}
+                    </div>
+
+                    {deletionStatus === "pending" && (
+                      <div className="mt-4 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-xs text-amber-900">
+                        <strong>Account Closure Pending Review:</strong> Requested
+                        {deletionRequestedAt ? ` on ${deletionRequestedAt.slice(0, 10)}` : ""}. An SMV administrator will review your active trips and statutory financial records and action your request within <strong>7 business days</strong>. You cannot submit a duplicate request while this is pending, or you may click <strong>Revoke Deletion Request</strong> above.
+                      </div>
+                    )}
+
+                    {deletionNotice && (
+                      <div role="status" className="mt-4 rounded-xl border border-emerald-300 bg-emerald-50 px-4 py-3 text-xs font-semibold text-emerald-800">
+                        {deletionNotice}
+                      </div>
+                    )}
+                  </div>
+
+                  {showDeletionModal && (
+                    <div
+                      role="dialog"
+                      aria-modal="true"
+                      aria-labelledby="account-deletion-modal-title"
+                      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+                    >
+                      <div className="w-full max-w-lg rounded-2xl border border-[#e4d2b5] bg-[#FAF7F1] p-6 shadow-xl text-[#2A211C]">
+                        <h3 id="account-deletion-modal-title" className="font-[family-name:var(--font-editorial)] text-xl font-bold">
+                          Confirm Account Closure &amp; Data Deletion Request
+                        </h3>
+                        <ul className="mt-3 list-disc space-y-2 pl-5 text-xs leading-5 text-[#4A413B]">
+                          <li>
+                            An SMV administrator will review active trips and financial records (such as Sales Orders, Invoices, and Indian GST statutory retention) and process account closure within <strong>7 business days</strong>.
+                          </li>
+                          <li>
+                            Any uploaded identity documents (Passports, Aadhaar, etc.) can be deleted immediately by you inside your <strong>Document Vault</strong> above.
+                          </li>
+                          <li>
+                            While your request is pending, you may revoke it at any time from your Profile page.
+                          </li>
+                        </ul>
+                        <label className="mt-4 block text-xs font-semibold">
+                          Optional reason
+                          <textarea
+                            maxLength={300}
+                            value={deletionReason}
+                            onChange={(e) => setDeletionReason(e.target.value)}
+                            placeholder="Let us know why you are closing your account (optional)..."
+                            className="mt-1.5 w-full rounded-xl border border-[#d8c4a7] bg-white px-3 py-2 text-xs font-normal"
+                          />
+                        </label>
+                        <div className="mt-5 flex flex-wrap justify-end gap-3">
+                          <button
+                            type="button"
+                            onClick={() => setShowDeletionModal(false)}
+                            className="rounded-full border border-[#d8c4a7] bg-white px-4 py-2 text-xs font-bold text-[#2A211C]"
+                          >
+                            Cancel
+                          </button>
+                          <button
+                            type="button"
+                            disabled={deletionLoading}
+                            onClick={async () => {
+                              setDeletionLoading(true);
+                              try {
+                                const res = await fetch("/api/customer/account-deletion", {
+                                  method: "POST",
+                                  headers: { "Content-Type": "application/json" },
+                                  body: JSON.stringify({ action: "request", reason: deletionReason }),
+                                });
+                                const data = await res.json();
+                                if (res.ok && data.ok) {
+                                  setDeletionStatus("pending");
+                                  setDeletionRequestedAt(data.accountDeletionRequestedAt || new Date().toISOString());
+                                  setDeletionNotice(data.message);
+                                  setShowDeletionModal(false);
+                                  setDeletionReason("");
+                                }
+                              } finally {
+                                setDeletionLoading(false);
+                              }
+                            }}
+                            className="rounded-full bg-[#F36523] px-5 py-2 text-xs font-bold uppercase tracking-wider text-white hover:bg-[#d95317] disabled:opacity-50"
+                          >
+                            {deletionLoading ? "Submitting..." : "Submit Closure Request"}
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  )}
                 </div>
               )}
 

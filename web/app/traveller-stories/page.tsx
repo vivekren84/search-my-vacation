@@ -35,7 +35,7 @@ export default async function TravellerStoriesPage() {
       title="Every journey leaves a story worth telling."
       intro="These are not reviews. They are moments shared by the people who lived them, lightly edited only for clarity."
     >
-      <section className="layout-section pt-0" aria-labelledby="traveller-stories-listing-heading">
+      <section className="pt-6 sm:pt-8 pb-12" aria-labelledby="traveller-stories-listing-heading">
         <div className="layout-container">
           <h2 id="traveller-stories-listing-heading" className="sr-only">
             All traveller stories

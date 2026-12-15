@@ -104,6 +104,7 @@ export default function JourneyPassport() {
 
   const entryContext = useMemo<JourneyPassportEntryContext>(() => {
     if (isJourneyEntryExperience(experienceParam)) return { experience: experienceParam, source: "experience" };
+    if (isJourneyFeeling(experienceParam)) return { feeling: experienceParam, source: "mood" };
     const destinationContext = resolvePublicDestinationPassportContext(destinationParam);
     if (destinationContext) return destinationContext;
     if (isJourneyEntryInspiration(inspirationParam)) return { inspiration: inspirationParam, source: "inspiration" };
@@ -112,8 +113,25 @@ export default function JourneyPassport() {
   }, [destinationParam, experienceParam, inspirationParam, moodParam]);
 
   const resumeParam = params.get("resume");
-  const passport = useJourneyPassport(entryContext, { autoResume: resumeParam === "1" });
+  const passport = useJourneyPassport(entryContext, {
+    autoResume: resumeParam === "1",
+    userId: customer?.id ?? null,
+  });
   const entryPreselection = resolveJourneyEntryPreselection(passport.state.entryContext);
+
+  const selectedExperienceLabel = useMemo(() => {
+    const raw =
+      passport.state.entryContext.experience ||
+      passport.state.entryContext.feeling ||
+      experienceParam ||
+      moodParam;
+    if (!raw) return null;
+    return raw
+      .split(/[-_\s]+/)
+      .filter(Boolean)
+      .map((w) => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase())
+      .join(" ");
+  }, [passport.state.entryContext.experience, passport.state.entryContext.feeling, experienceParam, moodParam]);
 
   // Modular OTP state machine (Release 1.4 — TD-01)
   const otp = useJourneyPassportOtp();
@@ -168,7 +186,7 @@ export default function JourneyPassport() {
       if (digits.length === 10) updates.mobile = digits;
     }
     if (Object.keys(updates).length > 0) {
-      passport.dispatch({ type: "update", value: updates });
+      passport.dispatch({ type: "prefill", value: updates });
     }
     if (
       resumeParam !== "1" &&
@@ -214,7 +232,7 @@ export default function JourneyPassport() {
       }
     }
     if (Object.keys(updates).length > 0) {
-      passport.dispatch({ type: "update", value: updates });
+      passport.dispatch({ type: "prefill", value: updates });
     }
     if (passport.moment.id === "welcome") {
       passport.dispatch({
@@ -581,6 +599,7 @@ export default function JourneyPassport() {
             <JourneyChapterProgress
               currentIndex={passport.currentIndex}
               completed={passport.completedMoments}
+              isComplete={showAcknowledgement}
               onGoTo={passport.goTo}
             />
           ) : null}
@@ -606,7 +625,7 @@ export default function JourneyPassport() {
                         if (digits.length === 10) updates.mobile = digits;
                       }
                       if (Object.keys(updates).length > 0) {
-                        passport.dispatch({ type: "update", value: updates });
+                        passport.dispatch({ type: "prefill", value: updates });
                       }
                       passport.skipTo("companions");
                       return;
@@ -652,6 +671,7 @@ export default function JourneyPassport() {
                 headingRef={headingRef}
                 moment={passport.moment}
                 name={passport.state.name}
+                selectedExperience={selectedExperienceLabel}
                 onChange={(name) => update({ name })}
               />
             ) : null}
