@@ -4,6 +4,7 @@ import Link from "next/link";
 import { lazy, Suspense, useCallback, useEffect, useRef } from "react";
 
 import type { PublicDestinationCard } from "@/config/public-destinations.config";
+import { getTripAnchorForDestination } from "@/config/trip-anchors.config";
 
 import styles from "./DestinationItineraryModal.module.css";
 
@@ -118,7 +119,7 @@ export default function DestinationItineraryModal({ destination, triggerElement,
         <footer className={styles.footer}>
           <span className={styles.scrollCue}>Scroll to explore itinerary, season &amp; pairings</span>
           <Link
-            href={`/journey-passport?destination=${encodeURIComponent(destination.title)}`}
+            href={`/journey-passport?destination=${encodeURIComponent(destination.title)}&suggested_journey_title=${encodeURIComponent(`${destination.title} Signature Journey`)}&duration_nights=${encodeURIComponent(getTripAnchorForDestination(destination.destinationId).duration)}`}
             onClick={onClose}
             className={styles.stickyCta}
           >

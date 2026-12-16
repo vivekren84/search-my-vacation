@@ -91,6 +91,7 @@ export type JourneyPassportState = {
   // Owner). Both independently optional — no gating mode survives.
   preferredDestinations: SelectedDestination[];
   getawayDescription: string;
+  departureCity?: string;
   mobile: string;
   journeyReference: string;
   entryContext: JourneyPassportEntryContext;

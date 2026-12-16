@@ -144,10 +144,14 @@ export async function POST(request: Request) {
   const inserted = (await enqRes.json().catch(() => [])) as Array<{ id: string }>;
   const enquiryId = inserted[0]?.id || null;
 
-  // Best-effort email alert to bookings@searchmyvacation.com
+  // Best-effort email alert to bookings@searchmyvacation.com (+ optional CALLBACK_ALERT_CC_EMAILS)
   const resendApiKey = process.env.RESEND_API_KEY?.trim();
   if (resendApiKey) {
     const fromEmail = process.env.JOURNEY_LEAD_FROM_EMAIL?.trim() || "bookings@searchmyvacation.com";
+    const ccEmails = (process.env.CALLBACK_ALERT_CC_EMAILS || "")
+      .split(",")
+      .map((s) => s.trim())
+      .filter((s) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s) && s.toLowerCase() !== "bookings@searchmyvacation.com");
     await fetch("https://api.resend.com/emails", {
       method: "POST",
       headers: {
@@ -157,6 +161,7 @@ export async function POST(request: Request) {
       body: JSON.stringify({
         from: fromEmail,
         to: ["bookings@searchmyvacation.com"],
+        ...(ccEmails.length > 0 ? { cc: ccEmails } : {}),
         subject: `[SMV Callback Request] ${name} (${rawPhone})`,
         html: `
           <div style="font-family: sans-serif; color: #1F1A17;">

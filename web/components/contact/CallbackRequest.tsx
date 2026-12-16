@@ -1,6 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { useCustomerAuth } from "@/context/CustomerAuthContext";
 
 import {
   callbackDateValidationMessage,
@@ -9,6 +10,7 @@ import {
 } from "@/lib/callback-preferences";
 
 export default function CallbackRequest() {
+  const { customer } = useCustomerAuth();
   const [form, setForm] = useState({
     name: "",
     phone: "",
@@ -17,6 +19,15 @@ export default function CallbackRequest() {
     message: "",
     consent: false,
   });
+
+  useEffect(() => {
+    if (!customer) return;
+    setForm((current) => ({
+      ...current,
+      name: current.name || customer.fullName || "",
+      phone: current.phone || customer.mobileE164 || "",
+    }));
+  }, [customer]);
   const [submitting, setSubmitting] = useState(false);
   const [submittedMessage, setSubmittedMessage] = useState<string | null>(null);
   const [submitError, setSubmitError] = useState<string | null>(null);
