@@ -61,16 +61,32 @@ export function TaskInboxModal({
 
   async function handleTaskAction(task: UnifiedTaskItem, action: "done" | "snooze") {
     setDismissedIds((prev) => new Set(prev).add(task.id));
-    await fetch("/api/portal/crm/task-inbox", {
-      method: "POST",
-      headers: { "Content-Type": "application/json", "x-staff-email": callerEmail },
-      body: JSON.stringify({
-        action,
-        tripId: task.tripId,
-        taskTitle: task.title,
-        snoozeDays: action === "snooze" ? 3 : undefined,
-      }),
-    }).catch(() => {});
+    try {
+      const res = await fetch("/api/portal/crm/task-inbox", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "x-staff-email": callerEmail },
+        body: JSON.stringify({
+          action,
+          taskId: task.id,
+          tripId: task.tripId,
+          taskTitle: task.title,
+          snoozeDays: action === "snooze" ? 3 : undefined,
+        }),
+      });
+      if (!res.ok) {
+        setDismissedIds((prev) => {
+          const next = new Set(prev);
+          next.delete(task.id);
+          return next;
+        });
+      }
+    } catch {
+      setDismissedIds((prev) => {
+        const next = new Set(prev);
+        next.delete(task.id);
+        return next;
+      });
+    }
   }
 
   if (!isOpen) return null;
@@ -84,7 +100,7 @@ export function TaskInboxModal({
       <div className="flex max-h-[88vh] w-full max-w-4xl flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl dark:border-slate-700 dark:bg-slate-900">
         <div className="flex items-center justify-between border-b border-slate-200 bg-[#0F263A] px-6 py-4 text-white dark:border-slate-700">
           <div>
-            <h2 className="text-lg font-bold">Unified Advisor Follow-Up &amp; Task Inbox (CRM-17-09)</h2>
+            <h2 className="text-lg font-bold">Unified Advisor Follow-Up &amp; Task Inbox</h2>
             <p className="text-xs text-slate-300">
               Prioritized daily queue: enquiry follow-ups, 48h expiring quotes, client collections, vendor payouts &amp; retargeting.
             </p>

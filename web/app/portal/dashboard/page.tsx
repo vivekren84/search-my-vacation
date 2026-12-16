@@ -1929,7 +1929,7 @@ COMMERCIAL & PRICING GOVERNANCE:
                 ? "bg-rose-500 text-white hover:bg-rose-600"
                 : "border border-white/20 bg-white/10 text-white hover:border-[#F5951C]"
             }`}
-            title="Unified Advisor Follow-Up & Task Inbox (CRM-17-09)"
+            title="Unified Advisor Follow-Up & Task Inbox"
           >
             <span className="hidden sm:inline">My Tasks ({urgentTasksCount})</span>
             <span className="sm:hidden">Tasks ({urgentTasksCount})</span>

@@ -8,8 +8,8 @@ import { siteContact } from "@/config/contact.config";
 
 function LegalContact() {
   return (
-  <div className="mt-5 rounded-2xl border border-[#e1ceb0] bg-white p-6 text-[#2A211C]">
-    <p className="font-semibold text-[#2A211C]">
+  <div className="mt-5 rounded-2xl border border-[#e1ceb0] bg-white p-6 text-[#2A211C] dark:border-white/10 dark:bg-[#161412] dark:text-[#F5EFEA]">
+    <p className="font-semibold text-[#2A211C] dark:text-white">
       {siteBrand.name}
     </p>
 
@@ -64,16 +64,16 @@ function renderBlock(block: string, index: number) {
       .map((line) => line.split("|").slice(1, -1).map((cell) => cell.trim()));
 
     return (
-      <div key={index} className="mt-5 overflow-x-auto rounded-xl border border-[#e1ceb0] bg-white">
+      <div key={index} className="mt-5 overflow-x-auto rounded-xl border border-[#e1ceb0] bg-white dark:border-white/10 dark:bg-[#161412]">
         <table className="w-full table-fixed text-left text-sm">
           <tbody>
             {rows.map((row, rowIndex) => (
-              <tr key={rowIndex} className={rowIndex === 0 ? "bg-[#FFFDFC] font-semibold" : "border-t border-[#eadfce]"}>
+              <tr key={rowIndex} className={rowIndex === 0 ? "bg-[#FFFDFC] font-semibold dark:bg-white/5 dark:text-white" : "border-t border-[#eadfce] dark:border-white/10"}>
                 {row.map((cell, cellIndex) =>
                   rowIndex === 0 ? (
                     <th key={cellIndex} className="break-words px-4 py-3">{cell}</th>
                   ) : (
-                    <td key={cellIndex} className="break-words px-4 py-3 text-[#2A211C]">{cell}</td>
+                    <td key={cellIndex} className="break-words px-4 py-3 text-[#2A211C] dark:text-white/85">{cell}</td>
                   ),
                 )}
               </tr>
@@ -86,7 +86,7 @@ function renderBlock(block: string, index: number) {
 
   if (block.startsWith("- ")) {
     return (
-      <ul key={index} className="mt-5 list-disc space-y-2 pl-6 leading-7 text-[#2A211C]">
+      <ul key={index} className="mt-5 list-disc space-y-2 pl-6 leading-7 text-[#2A211C] dark:text-white/85">
         {block.split("\n").map((line) => <li key={line}>{line.slice(2)}</li>)}
       </ul>
     );
@@ -99,7 +99,7 @@ if (emailRegex.test(block)) {
   const match = block.match(emailRegex)!;
 
   return (
-    <p key={index} className="mt-5 leading-8 text-[#2A211C]">
+    <p key={index} className="mt-5 leading-8 text-[#2A211C] dark:text-white/85">
       {block.split(match[0])[0]}
       <a
         href={match[2]}
@@ -113,7 +113,7 @@ if (emailRegex.test(block)) {
   }
 
   return (
-    <p key={index} className="mt-5 leading-8 text-[#2A211C]">
+    <p key={index} className="mt-5 leading-8 text-[#2A211C] dark:text-white/85">
       {block.replace(/\*\*/g, "")}
     </p>
   );

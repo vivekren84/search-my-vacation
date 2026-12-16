@@ -48,7 +48,8 @@ export default function ClientProfilePage() {
   const [changeReason, setChangeReason] = useState("");
   const [changeSubmitting, setChangeSubmitting] = useState(false);
   const [pendingChanges, setPendingChanges] = useState<Array<{ id: string; field_type: string; requested_value: string }>>([]);
-  const [changeNotice, setChangeNotice] = useState<string | null>(null);
+  const [changeNotice, setChangeNotice] = useState<{ type: "ok" | "err"; text: string } | null>(null);
+  const [changeModalError, setChangeModalError] = useState<string | null>(null);
 
   // Household & Co-Travellers (R1.6.2 / R1.6.3)
   const [familyMembers, setFamilyMembers] = useState<FamilyMemberRecord[]>([]);
@@ -211,7 +212,21 @@ export default function ClientProfilePage() {
 
   async function handleSubmitChangeRequest(e: React.FormEvent) {
     e.preventDefault();
-    if (!changeModalField || !requestedValue.trim()) return;
+    if (!changeModalField || !requestedValue.trim() || !customer) return;
+    setChangeModalError(null);
+    const trimmedVal = requestedValue.trim();
+    if (changeModalField === "email" && trimmedVal.toLowerCase() === (customer.email || "").trim().toLowerCase()) {
+      setChangeModalError("The new email matches your current registered email. Please enter a different email address.");
+      return;
+    }
+    if (
+      changeModalField === "mobile" &&
+      trimmedVal.replace(/\D/g, "").slice(-10) === (customer.mobileE164 || "").replace(/\D/g, "").slice(-10)
+    ) {
+      setChangeModalError("The new mobile number matches your current verified mobile. Please enter a different number.");
+      return;
+    }
+
     setChangeSubmitting(true);
     setChangeNotice(null);
     try {
@@ -220,17 +235,19 @@ export default function ClientProfilePage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           fieldType: changeModalField,
-          requestedValue: requestedValue.trim(),
+          requestedValue: trimmedVal,
           reason: changeReason.trim(),
         }),
       });
       const data = await res.json();
-      setChangeNotice(data.message || "Change request submitted.");
       if (res.ok && data.ok) {
+        setChangeNotice({ type: "ok", text: data.message || "Change request submitted." });
         setChangeModalField(null);
         setRequestedValue("");
         setChangeReason("");
         await loadProfileAux();
+      } else {
+        setChangeModalError(data.message || "Unable to submit change request.");
       }
     } finally {
       setChangeSubmitting(false);
@@ -259,7 +276,7 @@ export default function ClientProfilePage() {
           </div>
           <Link
             href="/my-journeys"
-            className="rounded-full border border-[#d8c4a7] bg-white px-5 py-2 text-xs font-bold uppercase tracking-wider text-[#2A211C] transition hover:border-[#F36523] hover:text-[#F36523]"
+            className="rounded-full border border-[#d8c4a7] bg-white px-5 py-2 text-xs font-bold uppercase tracking-wider text-[#2A211C] transition hover:border-[#F36523] hover:text-[#F36523] dark:border-white/20 dark:bg-[#161412] dark:text-[#F5EFEA]"
           >
             ← Back to My Journeys
           </Link>
@@ -284,27 +301,27 @@ export default function ClientProfilePage() {
         ) : (
           <>
             {/* 1. Read-Only Primary Identifiers with Request Change */}
-            <section className="rounded-2xl border border-[#e4d2b5] bg-white p-6 shadow-sm space-y-4">
+            <section className="rounded-2xl border border-[#e4d2b5] bg-white p-6 text-[#2A211C] shadow-sm space-y-4 dark:border-white/10 dark:bg-[#161412] dark:text-[#F5EFEA]">
               <div>
-                <h2 className="font-[family-name:var(--font-editorial)] text-xl font-bold">
+                <h2 className="font-[family-name:var(--font-editorial)] text-xl font-bold text-[#2A211C] dark:text-white">
                   Verified Account Identifiers
                 </h2>
-                <p className="text-xs text-[#6B5F57]">
+                <p className="text-xs text-[#6B5F57] dark:text-white/75">
                   Your email and verified mobile link your bookings and Zoho Books invoices. Request an administrator update if either changes.
                 </p>
               </div>
               {changeNotice && (
-                <div role="status" className="rounded-xl border border-emerald-300 bg-emerald-50 px-4 py-2.5 text-xs font-semibold text-emerald-800">
-                  {changeNotice}
+                <div role="status" className="rounded-xl border border-emerald-300 bg-emerald-50 px-4 py-2.5 text-xs font-semibold text-emerald-800 dark:border-emerald-700/50 dark:bg-emerald-950/50 dark:text-emerald-200">
+                  {changeNotice.text}
                 </div>
               )}
               <div className="grid gap-4 sm:grid-cols-2">
-                <div className="rounded-xl border border-[#e4d2b5] bg-[#FAF7F1] p-4 flex items-center justify-between gap-3">
+                <div className="rounded-xl border border-[#e4d2b5] bg-[#FAF7F1] p-4 flex items-center justify-between gap-3 dark:border-white/10 dark:bg-white/5">
                   <div>
-                    <span className="block text-[10px] font-bold uppercase tracking-wider text-[#6B5F57]">
+                    <span className="block text-[10px] font-bold uppercase tracking-wider text-[#6B5F57] dark:text-white/65">
                       Registered Email (Read-Only)
                     </span>
-                    <strong className="mt-0.5 block text-sm">{customer.email || "—"}</strong>
+                    <strong className="mt-0.5 block text-sm text-[#2A211C] dark:text-white">{customer.email || "—"}</strong>
                   </div>
                   {pendingChanges.some((c) => c.field_type === "email") ? (
                     <span className="rounded-full bg-amber-100 px-3 py-1 text-[10px] font-bold text-amber-900">
@@ -315,6 +332,8 @@ export default function ClientProfilePage() {
                       type="button"
                       onClick={() => {
                         setChangeNotice(null);
+                        setChangeModalError(null);
+                        setRequestedValue("");
                         setChangeModalField("email");
                       }}
                       className="rounded-full border border-[#F36523] px-3.5 py-1.5 text-xs font-bold text-[#F36523] hover:bg-[#F36523] hover:text-white transition"
@@ -324,12 +343,12 @@ export default function ClientProfilePage() {
                   )}
                 </div>
 
-                <div className="rounded-xl border border-[#e4d2b5] bg-[#FAF7F1] p-4 flex items-center justify-between gap-3">
+                <div className="rounded-xl border border-[#e4d2b5] bg-[#FAF7F1] p-4 flex items-center justify-between gap-3 dark:border-white/10 dark:bg-white/5">
                   <div>
-                    <span className="block text-[10px] font-bold uppercase tracking-wider text-[#6B5F57]">
+                    <span className="block text-[10px] font-bold uppercase tracking-wider text-[#6B5F57] dark:text-white/65">
                       Verified Mobile (Read-Only)
                     </span>
-                    <strong className="mt-0.5 block text-sm">{customer.mobileE164 || "—"}</strong>
+                    <strong className="mt-0.5 block text-sm text-[#2A211C] dark:text-white">{customer.mobileE164 || "—"}</strong>
                   </div>
                   {pendingChanges.some((c) => c.field_type === "mobile") ? (
                     <span className="rounded-full bg-amber-100 px-3 py-1 text-[10px] font-bold text-amber-900">
@@ -340,6 +359,8 @@ export default function ClientProfilePage() {
                       type="button"
                       onClick={() => {
                         setChangeNotice(null);
+                        setChangeModalError(null);
+                        setRequestedValue("");
                         setChangeModalField("mobile");
                       }}
                       className="rounded-full border border-[#F36523] px-3.5 py-1.5 text-xs font-bold text-[#F36523] hover:bg-[#F36523] hover:text-white transition"
@@ -352,12 +373,12 @@ export default function ClientProfilePage() {
             </section>
 
             {/* 2. Editable Demographics & Travel Preferences */}
-            <form onSubmit={handleSaveProfile} className="rounded-2xl border border-[#e4d2b5] bg-white p-6 shadow-sm space-y-5">
+            <form onSubmit={handleSaveProfile} className="rounded-2xl border border-[#e4d2b5] bg-white p-6 text-[#2A211C] shadow-sm space-y-5 dark:border-white/10 dark:bg-[#161412] dark:text-[#F5EFEA]">
               <div>
-                <h2 className="font-[family-name:var(--font-editorial)] text-xl font-bold">
+                <h2 className="font-[family-name:var(--font-editorial)] text-xl font-bold text-[#2A211C] dark:text-white">
                   Personal Demographics &amp; Travel Preferences
                 </h2>
-                <p className="text-xs text-[#6B5F57]">
+                <p className="text-xs text-[#6B5F57] dark:text-white/75">
                   Saved here so Journey Passport and your Travel Concierge can tailor departures and stays automatically.
                 </p>
               </div>
@@ -420,7 +441,7 @@ export default function ClientProfilePage() {
                     value={stateOfResidence}
                     onChange={(e) => setStateOfResidence(e.target.value)}
                     placeholder="e.g. Tamil Nadu, Karnataka"
-                    className="mt-1.5 w-full rounded-xl border border-[#d8c4a7] bg-white px-3.5 py-2.5 text-sm font-normal"
+                    className="mt-1.5 w-full rounded-xl border border-[#d8c4a7] bg-white px-3.5 py-2.5 text-sm font-normal dark:border-white/15 dark:bg-[#1E1A17] dark:text-[#F5EFEA]"
                   />
                 </label>
                 <label className="text-xs font-semibold">
@@ -429,7 +450,7 @@ export default function ClientProfilePage() {
                     value={preferredDepartureCity}
                     onChange={(e) => setPreferredDepartureCity(e.target.value)}
                     placeholder="e.g. Chennai (MAA)"
-                    className="mt-1.5 w-full rounded-xl border border-[#d8c4a7] bg-white px-3.5 py-2.5 text-sm font-normal"
+                    className="mt-1.5 w-full rounded-xl border border-[#d8c4a7] bg-white px-3.5 py-2.5 text-sm font-normal dark:border-white/15 dark:bg-[#1E1A17] dark:text-[#F5EFEA]"
                   />
                 </label>
                 <label className="text-xs font-semibold">
@@ -437,7 +458,7 @@ export default function ClientProfilePage() {
                   <select
                     value={preferredStayCategory}
                     onChange={(e) => setPreferredStayCategory(e.target.value as StayCategoryOption)}
-                    className="mt-1.5 w-full rounded-xl border border-[#d8c4a7] bg-white px-3.5 py-2.5 text-sm font-normal"
+                    className="mt-1.5 w-full rounded-xl border border-[#d8c4a7] bg-white px-3.5 py-2.5 text-sm font-normal dark:border-white/15 dark:bg-[#1E1A17] dark:text-[#F5EFEA]"
                   >
                     {STAY_OPTIONS.map((opt) => (
                       <option key={opt} value={opt}>{opt}</option>
@@ -449,7 +470,7 @@ export default function ClientProfilePage() {
                   <select
                     value={pacePreference}
                     onChange={(e) => setPacePreference(e.target.value)}
-                    className="mt-1.5 w-full rounded-xl border border-[#d8c4a7] bg-white px-3.5 py-2.5 text-sm font-normal"
+                    className="mt-1.5 w-full rounded-xl border border-[#d8c4a7] bg-white px-3.5 py-2.5 text-sm font-normal dark:border-white/15 dark:bg-[#1E1A17] dark:text-[#F5EFEA]"
                   >
                     <option value="Slow & Immersive">Slow &amp; Immersive</option>
                     <option value="Balanced">Balanced</option>
@@ -464,7 +485,7 @@ export default function ClientProfilePage() {
                     value={dietaryNotes}
                     onChange={(e) => setDietaryNotes(e.target.value)}
                     placeholder="e.g. Vegetarian, Jain, allergies"
-                    className="mt-1.5 w-full rounded-xl border border-[#d8c4a7] bg-white px-3.5 py-2.5 text-sm font-normal"
+                    className="mt-1.5 w-full rounded-xl border border-[#d8c4a7] bg-white px-3.5 py-2.5 text-sm font-normal dark:border-white/15 dark:bg-[#1E1A17] dark:text-[#F5EFEA]"
                   />
                 </label>
                 <label className="text-xs font-semibold">
@@ -473,7 +494,7 @@ export default function ClientProfilePage() {
                     value={mobilityNotes}
                     onChange={(e) => setMobilityNotes(e.target.value)}
                     placeholder="e.g. Ground-floor room, wheelchair assist"
-                    className="mt-1.5 w-full rounded-xl border border-[#d8c4a7] bg-white px-3.5 py-2.5 text-sm font-normal"
+                    className="mt-1.5 w-full rounded-xl border border-[#d8c4a7] bg-white px-3.5 py-2.5 text-sm font-normal dark:border-white/15 dark:bg-[#1E1A17] dark:text-[#F5EFEA]"
                   />
                 </label>
               </div>
@@ -487,12 +508,12 @@ export default function ClientProfilePage() {
             </form>
 
             {/* 3. Household & Co-Travellers (Migrated from /my-journeys, preserving R1.6.2/R1.6.3) */}
-            <section id="household" className="rounded-2xl border border-[#e4d2b5] bg-white p-6 shadow-sm space-y-4">
+            <section id="household" className="rounded-2xl border border-[#e4d2b5] bg-white p-6 shadow-sm space-y-4 dark:border-white/10 dark:bg-[#161412]">
               <div>
                 <h2 className="font-[family-name:var(--font-editorial)] text-xl font-bold">
                   Household &amp; Co-Travellers
                 </h2>
-                <p className="text-xs text-[#6B5F57]">
+                <p className="text-xs text-[#6B5F57] dark:text-[#C8BCB2]">
                   Add family members and regular co-travellers here for quick selection on any journey.
                 </p>
               </div>
@@ -500,7 +521,7 @@ export default function ClientProfilePage() {
                 {familyMembers.map((m) => (
                   <div
                     key={m.id}
-                    className="flex items-center justify-between rounded-xl border border-[#e4d2b5] bg-[#FAF7F1] px-4 py-3"
+                    className="flex items-center justify-between rounded-xl border border-[#e4d2b5] bg-[#FAF7F1] px-4 py-3 dark:border-white/10 dark:bg-[#1E1A17]"
                   >
                     <div>
                       <p className="text-sm font-semibold">
@@ -511,7 +532,7 @@ export default function ClientProfilePage() {
                           </span>
                         )}
                       </p>
-                      <p className="text-xs text-[#6B5F57]">
+                      <p className="text-xs text-[#6B5F57] dark:text-[#C8BCB2]">
                         {m.relation} • {m.ageGroup}
                       </p>
                     </div>
@@ -519,7 +540,7 @@ export default function ClientProfilePage() {
                       <button
                         type="button"
                         onClick={() => handleRemoveMember(m.id)}
-                        className="text-xs font-semibold text-red-700 hover:underline"
+                        className="text-xs font-semibold text-red-700 hover:underline dark:text-red-400"
                       >
                         Remove
                       </button>
@@ -528,7 +549,7 @@ export default function ClientProfilePage() {
                 ))}
               </div>
               {familyError && (
-                <p role="alert" className="text-xs font-semibold text-red-700">
+                <p role="alert" className="text-xs font-semibold text-red-700 dark:text-red-400">
                   {familyError}
                 </p>
               )}
@@ -553,7 +574,7 @@ export default function ClientProfilePage() {
                       value={newMemberName}
                       onChange={(e) => setNewMemberName(e.target.value)}
                       placeholder="Full Name (as on Passport)"
-                      className="rounded-xl border border-[#d8c4a7] bg-white px-3.5 py-2 text-sm"
+                      className="rounded-xl border border-[#d8c4a7] bg-white px-3.5 py-2 text-sm dark:border-white/15 dark:bg-[#1E1A17] dark:text-[#F5EFEA]"
                     />
                     <select
                       value={effectiveRel}
@@ -569,7 +590,7 @@ export default function ClientProfilePage() {
                           setNewMemberAgeGroup("Adult");
                         }
                       }}
-                      className="rounded-xl border border-[#d8c4a7] bg-white px-3 py-2 text-sm"
+                      className="rounded-xl border border-[#d8c4a7] bg-white px-3 py-2 text-sm dark:border-white/15 dark:bg-[#1E1A17] dark:text-[#F5EFEA]"
                     >
                       {RELATIONSHIP_OPTIONS.map((opt) => (
                         <option
@@ -585,7 +606,7 @@ export default function ClientProfilePage() {
                     <select
                       value={effectiveAgeGroup}
                       onChange={(e) => setNewMemberAgeGroup(e.target.value as FamilyAgeGroup)}
-                      className="rounded-xl border border-[#d8c4a7] bg-white px-3 py-2 text-sm"
+                      className="rounded-xl border border-[#d8c4a7] bg-white px-3 py-2 text-sm dark:border-white/15 dark:bg-[#1E1A17] dark:text-[#F5EFEA]"
                     >
                       <option value="Adult">Adult (12–59 yrs)</option>
                       {minorAllowed && <option value="Child">Child (2–11 yrs)</option>}
@@ -608,13 +629,13 @@ export default function ClientProfilePage() {
             <DocumentVaultSection />
 
             {/* 5. Account Closure & Data Deletion (R1711-09) */}
-            <section className="rounded-2xl border border-[#e4d2b5] bg-white p-6 shadow-sm">
+            <section className="rounded-2xl border border-[#e4d2b5] bg-white p-6 shadow-sm dark:border-white/10 dark:bg-[#161412]">
               <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
                 <div>
                   <h2 className="font-[family-name:var(--font-editorial)] text-lg font-bold">
                     Account Closure &amp; Data Privacy
                   </h2>
-                  <p className="mt-1 text-xs text-[#6B5F57]">
+                  <p className="mt-1 text-xs text-[#6B5F57] dark:text-[#C8BCB2]">
                     Need to close your Search My Vacation account? Submit a formal closure request for administrator review, or delete uploaded IDs directly in your Document Vault above.
                   </p>
                 </div>
@@ -641,7 +662,7 @@ export default function ClientProfilePage() {
                         setDeletionLoading(false);
                       }
                     }}
-                    className="shrink-0 rounded-full border border-[#F36523] bg-white px-5 py-2 text-xs font-bold uppercase tracking-wider text-[#F36523] transition hover:bg-[#F36523] hover:text-white disabled:opacity-50"
+                    className="shrink-0 rounded-full border border-[#F36523] bg-white px-5 py-2 text-xs font-bold uppercase tracking-wider text-[#F36523] transition hover:bg-[#F36523] hover:text-white disabled:opacity-50 dark:bg-[#1E1A17]"
                   >
                     {deletionLoading ? "Revoking..." : "Revoke Deletion Request"}
                   </button>
@@ -652,7 +673,7 @@ export default function ClientProfilePage() {
                       setDeletionNotice(null);
                       setShowDeletionModal(true);
                     }}
-                    className="shrink-0 rounded-full border border-red-300 bg-red-50 px-5 py-2 text-xs font-bold uppercase tracking-wider text-red-800 transition hover:bg-red-100"
+                    className="shrink-0 rounded-full border border-red-300 bg-red-50 px-5 py-2 text-xs font-bold uppercase tracking-wider text-red-800 transition hover:bg-red-100 dark:border-red-500/40 dark:bg-red-950/40 dark:text-red-300 dark:hover:bg-red-950/70"
                   >
                     Request Account Closure &amp; Data Deletion
                   </button>
@@ -660,14 +681,14 @@ export default function ClientProfilePage() {
               </div>
 
               {deletionStatus === "pending" && (
-                <div className="mt-4 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-xs text-amber-900">
+                <div className="mt-4 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-xs text-amber-900 dark:border-amber-500/40 dark:bg-amber-950/40 dark:text-amber-200">
                   <strong>Account Closure Pending Review:</strong> Requested
                   {deletionRequestedAt ? ` on ${deletionRequestedAt.slice(0, 10)}` : ""}. An SMV administrator will review active trips and statutory financial records and action your request within <strong>7 business days</strong>.
                 </div>
               )}
 
               {deletionNotice && (
-                <div role="status" className="mt-4 rounded-xl border border-emerald-300 bg-emerald-50 px-4 py-3 text-xs font-semibold text-emerald-800">
+                <div role="status" className="mt-4 rounded-xl border border-emerald-300 bg-emerald-50 px-4 py-3 text-xs font-semibold text-emerald-800 dark:border-emerald-500/40 dark:bg-emerald-950/40 dark:text-emerald-200">
                   {deletionNotice}
                 </div>
               )}
@@ -680,21 +701,29 @@ export default function ClientProfilePage() {
       {/* Change Identifier Modal */}
       {changeModalField && (
         <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-          <form onSubmit={handleSubmitChangeRequest} className="w-full max-w-md rounded-2xl border border-[#e4d2b5] bg-[#FAF7F1] p-6 shadow-xl space-y-4">
+          <form onSubmit={handleSubmitChangeRequest} className="w-full max-w-md rounded-2xl border border-[#e4d2b5] bg-[#FAF7F1] p-6 shadow-xl space-y-4 dark:border-white/15 dark:bg-[#161412] dark:text-[#F5EFEA]">
             <h3 className="font-[family-name:var(--font-editorial)] text-xl font-bold">
               Request {changeModalField === "email" ? "Email" : "Mobile Number"} Change
             </h3>
-            <p className="text-xs text-[#6B5F57]">
+            <p className="text-xs text-[#6B5F57] dark:text-[#C8BCB2]">
               For booking &amp; Zoho Books invoice integrity, an administrator verifies identifier updates before applying them.
             </p>
+            {changeModalError && (
+              <div role="alert" className="rounded-xl border border-red-300 bg-red-50 px-3.5 py-2.5 text-xs font-semibold text-red-800 dark:border-red-500/40 dark:bg-red-950/50 dark:text-red-200">
+                {changeModalError}
+              </div>
+            )}
             <label className="block text-xs font-semibold">
               New {changeModalField === "email" ? "Email Address" : "Mobile Number (with country code)"}
               <input
                 required
                 type={changeModalField === "email" ? "email" : "tel"}
                 value={requestedValue}
-                onChange={(e) => setRequestedValue(e.target.value)}
-                className="mt-1.5 w-full rounded-xl border border-[#d8c4a7] bg-white px-3.5 py-2 text-sm font-normal"
+                onChange={(e) => {
+                  setRequestedValue(e.target.value);
+                  if (changeModalError) setChangeModalError(null);
+                }}
+                className="mt-1.5 w-full rounded-xl border border-[#d8c4a7] bg-white px-3.5 py-2 text-sm font-normal dark:border-white/15 dark:bg-[#1E1A17] dark:text-[#F5EFEA]"
               />
             </label>
             <label className="block text-xs font-semibold">
@@ -703,14 +732,17 @@ export default function ClientProfilePage() {
                 maxLength={300}
                 value={changeReason}
                 onChange={(e) => setChangeReason(e.target.value)}
-                className="mt-1.5 w-full rounded-xl border border-[#d8c4a7] bg-white px-3.5 py-2 text-xs font-normal"
+                className="mt-1.5 w-full rounded-xl border border-[#d8c4a7] bg-white px-3.5 py-2 text-xs font-normal dark:border-white/15 dark:bg-[#1E1A17] dark:text-[#F5EFEA]"
               />
             </label>
             <div className="flex justify-end gap-3">
               <button
                 type="button"
-                onClick={() => setChangeModalField(null)}
-                className="rounded-full border border-[#d8c4a7] bg-white px-4 py-2 text-xs font-bold"
+                onClick={() => {
+                  setChangeModalField(null);
+                  setChangeModalError(null);
+                }}
+                className="rounded-full border border-[#d8c4a7] bg-white px-4 py-2 text-xs font-bold dark:border-white/15 dark:bg-[#1E1A17] dark:text-[#F5EFEA]"
               >
                 Cancel
               </button>
@@ -729,11 +761,11 @@ export default function ClientProfilePage() {
       {/* Account Deletion Modal */}
       {showDeletionModal && (
         <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-          <div className="w-full max-w-lg rounded-2xl border border-[#e4d2b5] bg-[#FAF7F1] p-6 shadow-xl">
+          <div className="w-full max-w-lg rounded-2xl border border-[#e4d2b5] bg-[#FAF7F1] p-6 shadow-xl dark:border-white/15 dark:bg-[#161412] dark:text-[#F5EFEA]">
             <h3 className="font-[family-name:var(--font-editorial)] text-xl font-bold">
               Confirm Account Closure &amp; Data Deletion Request
             </h3>
-            <ul className="mt-3 list-disc space-y-2 pl-5 text-xs leading-5 text-[#4A413B]">
+            <ul className="mt-3 list-disc space-y-2 pl-5 text-xs leading-5 text-[#4A413B] dark:text-[#D5C9C0]">
               <li>
                 An SMV administrator will review active trips and financial records (Sales Orders, Invoices, and Indian GST statutory retention) and process closure within <strong>7 business days</strong>.
               </li>
@@ -749,13 +781,13 @@ export default function ClientProfilePage() {
               value={deletionReason}
               onChange={(e) => setDeletionReason(e.target.value)}
               placeholder="Optional reason..."
-              className="mt-4 w-full rounded-xl border border-[#d8c4a7] bg-white px-3 py-2 text-xs"
+              className="mt-4 w-full rounded-xl border border-[#d8c4a7] bg-white px-3 py-2 text-xs dark:border-white/15 dark:bg-[#1E1A17] dark:text-[#F5EFEA]"
             />
             <div className="mt-5 flex justify-end gap-3">
               <button
                 type="button"
                 onClick={() => setShowDeletionModal(false)}
-                className="rounded-full border border-[#d8c4a7] bg-white px-4 py-2 text-xs font-bold"
+                className="rounded-full border border-[#d8c4a7] bg-white px-4 py-2 text-xs font-bold dark:border-white/15 dark:bg-[#1E1A17] dark:text-[#F5EFEA]"
               >
                 Cancel
               </button>

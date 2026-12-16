@@ -303,6 +303,7 @@ export async function POST(request: Request) {
 
   const body = (await request.json().catch(() => ({}))) as {
     action?: "done" | "snooze" | "note";
+    taskId?: string;
     tripId?: string | null;
     taskTitle?: string;
     note?: string;
@@ -311,6 +312,115 @@ export async function POST(request: Request) {
 
   if (!body.action) {
     return NextResponse.json({ ok: false, message: "action is required" }, { status: 400 });
+  }
+
+  const headers = getAdminHeaders(config.secretKey);
+  const taskId = typeof body.taskId === "string" ? body.taskId.trim() : "";
+
+  if (body.action === "done" && taskId.startsWith("cb-")) {
+    const cbId = taskId.slice(3);
+    const res = await fetch(
+      `${config.projectUrl}/rest/v1/inbound_enquiries?id=eq.${encodeURIComponent(cbId)}`,
+      {
+        method: "PATCH",
+        headers,
+        body: JSON.stringify({ status: "Claimed" }),
+        signal: AbortSignal.timeout(5000),
+      }
+    );
+    if (!res.ok) {
+      return NextResponse.json({ ok: false, message: "Failed to mark callback task completed" }, { status: 500 });
+    }
+  } else if (body.action === "done" && taskId.startsWith("idchg-")) {
+    const chgId = taskId.slice(6);
+    const lookupRes = await fetch(
+      `${config.projectUrl}/rest/v1/customer_identifier_change_requests?id=eq.${encodeURIComponent(chgId)}&select=id,customer_id,field_type,current_value,requested_value,status&limit=1`,
+      { method: "GET", headers, signal: AbortSignal.timeout(5000) }
+    );
+    const rows = lookupRes.ok
+      ? ((await lookupRes.json().catch(() => [])) as Array<{
+          id: string;
+          customer_id: string;
+          field_type: string;
+          current_value: string | null;
+          requested_value: string;
+          status: string;
+        }>)
+      : [];
+    const reqRow = rows[0];
+    if (!reqRow) {
+      return NextResponse.json({ ok: false, message: "Change request not found" }, { status: 404 });
+    }
+    if (reqRow.status === "pending") {
+      const nextVal = String(reqRow.requested_value || "").trim();
+      const currentVal = String(reqRow.current_value || "").trim();
+      const fieldType = reqRow.field_type === "email" ? "email" : "mobile";
+
+      if (nextVal && (!currentVal || nextVal.toLowerCase() !== currentVal.toLowerCase())) {
+        const acctPatch =
+          fieldType === "email" ? { email: nextVal.toLowerCase() } : { mobile_e164: nextVal };
+        const acctRes = await fetch(
+          `${config.projectUrl}/rest/v1/customer_accounts?id=eq.${encodeURIComponent(reqRow.customer_id)}`,
+          {
+            method: "PATCH",
+            headers,
+            body: JSON.stringify(acctPatch),
+            signal: AbortSignal.timeout(5000),
+          }
+        );
+        if (!acctRes.ok) {
+          return NextResponse.json({ ok: false, message: "Failed to update customer account" }, { status: 500 });
+        }
+
+        if (currentVal) {
+          const custFilter =
+            fieldType === "email"
+              ? `email=eq.${encodeURIComponent(currentVal.toLowerCase())}`
+              : `mobile_e164=eq.${encodeURIComponent(currentVal)}`;
+          const custPatch =
+            fieldType === "email" ? { email: nextVal.toLowerCase() } : { mobile_e164: nextVal };
+          await fetch(`${config.projectUrl}/rest/v1/workspace_customers?${custFilter}`, {
+            method: "PATCH",
+            headers,
+            body: JSON.stringify(custPatch),
+            signal: AbortSignal.timeout(5000),
+          }).catch(() => {});
+        }
+      }
+
+      const doneRes = await fetch(
+        `${config.projectUrl}/rest/v1/customer_identifier_change_requests?id=eq.${encodeURIComponent(chgId)}`,
+        {
+          method: "PATCH",
+          headers,
+          body: JSON.stringify({ status: "completed" }),
+          signal: AbortSignal.timeout(5000),
+        }
+      );
+      if (!doneRes.ok) {
+        return NextResponse.json({ ok: false, message: "Failed to complete change request" }, { status: 500 });
+      }
+    }
+  } else if (body.action === "done" && taskId.startsWith("del-")) {
+    if (caller.role !== "super_admin") {
+      return NextResponse.json(
+        { ok: false, message: "Only super_admin can complete account closure requests" },
+        { status: 403 }
+      );
+    }
+    const custId = taskId.slice(4);
+    const delRes = await fetch(
+      `${config.projectUrl}/rest/v1/customer_accounts?id=eq.${encodeURIComponent(custId)}`,
+      {
+        method: "PATCH",
+        headers,
+        body: JSON.stringify({ account_deletion_status: "completed" }),
+        signal: AbortSignal.timeout(5000),
+      }
+    );
+    if (!delRes.ok) {
+      return NextResponse.json({ ok: false, message: "Failed to complete account closure request" }, { status: 500 });
+    }
   }
 
   if (body.tripId) {

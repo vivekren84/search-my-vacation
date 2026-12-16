@@ -64,6 +64,36 @@ export async function POST(request: Request) {
     return NextResponse.json({ ok: false, message: "Customer profile not found" }, { status: 404 });
   }
 
+  const currentValue =
+    fieldType === "email" ? profileData.account.email : profileData.account.mobileE164 || "";
+
+  if (
+    fieldType === "email" &&
+    requestedValue.toLowerCase() === currentValue.trim().toLowerCase()
+  ) {
+    return NextResponse.json(
+      {
+        ok: false,
+        message: "The new email address must be different from your current registered email.",
+      },
+      { status: 400 }
+    );
+  }
+  if (
+    fieldType === "mobile" &&
+    currentValue.trim() &&
+    requestedValue.replace(/\D/g, "").slice(-10) ===
+      currentValue.replace(/\D/g, "").slice(-10)
+  ) {
+    return NextResponse.json(
+      {
+        ok: false,
+        message: "The new mobile number must be different from your current verified mobile number.",
+      },
+      { status: 400 }
+    );
+  }
+
   const headers = getAdminHeaders(config.secretKey);
 
   // Prevent duplicate pending change requests per (customer_id, field_type)
@@ -78,9 +108,6 @@ export async function POST(request: Request) {
       { status: 409 }
     );
   }
-
-  const currentValue =
-    fieldType === "email" ? profileData.account.email : profileData.account.mobileE164 || "";
 
   const insRes = await fetch(`${config.projectUrl}/rest/v1/customer_identifier_change_requests`, {
     method: "POST",
