@@ -31,9 +31,15 @@ type WorkspaceTab = "profile" | "journeys" | "board" | "planner" | "membership";
 
 export default function MyJourneysPage() {
   const router = useRouter();
-  const { customer, preferences, wishlist, toggleWishlist, isLoading, refreshSession, signOut } =
+  const { customer, pendingMobileVerification, preferences, wishlist, toggleWishlist, isLoading, refreshSession, signOut } =
     useCustomerAuth();
   const [activeTab, setActiveTab] = useState<WorkspaceTab>("profile");
+
+  useEffect(() => {
+    if (!isLoading && pendingMobileVerification && !customer) {
+      router.replace("/login?tab=complete_mobile");
+    }
+  }, [isLoading, pendingMobileVerification, customer, router]);
 
   useEffect(() => {
     if (typeof window === "undefined") return;

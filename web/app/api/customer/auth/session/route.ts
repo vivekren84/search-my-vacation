@@ -15,12 +15,30 @@ export async function GET() {
 
   const data = await getCustomerWithPreferencesById(session.customerId);
   if (!data) {
-    return NextResponse.json({ ok: true, authenticated: false, customer: null, preferences: null });
+    return NextResponse.json({
+      ok: true,
+      authenticated: false,
+      pendingMobileVerification: false,
+      customer: null,
+      preferences: null,
+    });
+  }
+
+  const isMobileVerified = Boolean(data.account.mobileVerifiedAt || data.account.mobileE164);
+  if (!isMobileVerified) {
+    return NextResponse.json({
+      ok: true,
+      authenticated: false,
+      pendingMobileVerification: true,
+      customer: null,
+      preferences: null,
+    });
   }
 
   return NextResponse.json({
     ok: true,
     authenticated: true,
+    pendingMobileVerification: false,
     customer: data.account,
     preferences: data.preferences,
   });

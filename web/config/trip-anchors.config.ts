@@ -10,7 +10,7 @@ export interface TripAnchorMetadata {
   duration: string;
   bestMonths: string;
   pace: "Unhurried" | "Balanced" | "Active";
-  comfortTier: "Boutique Stays" | "Curated Luxury" | "Experiential Retreats";
+  comfortTier: "Boutique Stays" | "Curated Signature" | "Experiential Retreats";
 }
 
 export const TRIP_ANCHORS_BY_DESTINATION: Readonly<Record<string, TripAnchorMetadata>> = {
@@ -19,7 +19,7 @@ export const TRIP_ANCHORS_BY_DESTINATION: Readonly<Record<string, TripAnchorMeta
     duration: "2–3 Days",
     bestMonths: "Oct – Mar",
     pace: "Unhurried",
-    comfortTier: "Curated Luxury",
+    comfortTier: "Curated Signature",
   },
   amritsar: {
     duration: "3–4 Days",
@@ -61,7 +61,7 @@ export const TRIP_ANCHORS_BY_DESTINATION: Readonly<Record<string, TripAnchorMeta
     duration: "3–4 Days",
     bestMonths: "Oct – Mar",
     pace: "Unhurried",
-    comfortTier: "Curated Luxury",
+    comfortTier: "Curated Signature",
   },
   karnataka: {
     duration: "6–8 Days",
@@ -73,13 +73,13 @@ export const TRIP_ANCHORS_BY_DESTINATION: Readonly<Record<string, TripAnchorMeta
     duration: "6–8 Days",
     bestMonths: "Apr – Oct",
     pace: "Unhurried",
-    comfortTier: "Curated Luxury",
+    comfortTier: "Curated Signature",
   },
   kerala: {
     duration: "7–9 Days",
     bestMonths: "Sep – Mar",
     pace: "Unhurried",
-    comfortTier: "Curated Luxury",
+    comfortTier: "Curated Signature",
   },
   northeast: {
     duration: "7–10 Days",
@@ -97,13 +97,13 @@ export const TRIP_ANCHORS_BY_DESTINATION: Readonly<Record<string, TripAnchorMeta
     duration: "8–11 Days",
     bestMonths: "Oct – Mar",
     pace: "Balanced",
-    comfortTier: "Curated Luxury",
+    comfortTier: "Curated Signature",
   },
   "tamil-nadu": {
     duration: "7–10 Days",
     bestMonths: "Oct – Mar",
     pace: "Balanced",
-    comfortTier: "Curated Luxury",
+    comfortTier: "Curated Signature",
   },
   vizag: {
     duration: "3–5 Days",
@@ -117,13 +117,13 @@ export const TRIP_ANCHORS_BY_DESTINATION: Readonly<Record<string, TripAnchorMeta
     duration: "7–10 Days",
     bestMonths: "Apr – Oct",
     pace: "Unhurried",
-    comfortTier: "Curated Luxury",
+    comfortTier: "Curated Signature",
   },
   dubai: {
     duration: "4–6 Days",
     bestMonths: "Nov – Mar",
     pace: "Balanced",
-    comfortTier: "Curated Luxury",
+    comfortTier: "Curated Signature",
   },
   malaysia: {
     duration: "6–8 Days",
@@ -135,7 +135,7 @@ export const TRIP_ANCHORS_BY_DESTINATION: Readonly<Record<string, TripAnchorMeta
     duration: "4–5 Days",
     bestMonths: "Year-round",
     pace: "Balanced",
-    comfortTier: "Curated Luxury",
+    comfortTier: "Curated Signature",
   },
   "sri-lanka": {
     duration: "8–11 Days",
@@ -173,7 +173,7 @@ export const TRIP_ANCHORS_BY_DESTINATION: Readonly<Record<string, TripAnchorMeta
     duration: "3–4 Days",
     bestMonths: "Oct – May",
     pace: "Unhurried",
-    comfortTier: "Curated Luxury",
+    comfortTier: "Curated Signature",
   },
   masinagudi: {
     duration: "3–4 Days",
