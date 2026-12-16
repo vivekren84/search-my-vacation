@@ -89,6 +89,20 @@ export function PaceAndTimingMoment({ headingRef, moment, state, showEntryAdviso
         <PreferredDestinationsField value={state.preferredDestinations} onChange={onPreferredDestinationsChange} carriedForwardDestination={known} />
         <p className="mt-6 text-center text-sm font-semibold text-[#6e5a46]">Or, if it’s more of a feeling than a place yet —</p>
         <GetawayDescriptionField value={state.getawayDescription} onChange={onGetawayDescriptionChange} />
+        <div className="mt-6 rounded-2xl border border-[#e6d5bb] bg-[#FFFDFC] p-4 sm:p-5">
+          <label htmlFor="passport-departure-city" className="block text-sm font-semibold text-[#2A211C]">
+            Departure City / Origin <span className="font-normal text-[#6e5a46]">(optional — helps plan flights &amp; transfers)</span>
+          </label>
+          <input
+            id="passport-departure-city"
+            type="text"
+            maxLength={80}
+            value={state.departureCity || ""}
+            onChange={(event) => onUpdate({ departureCity: event.target.value })}
+            placeholder="e.g. Chennai, Bengaluru, Mumbai"
+            className="mt-2 min-h-11 w-full rounded-xl border border-[#d8c4a7] bg-white px-4 text-sm text-[#2A211C] outline-none focus:border-[#F36523]"
+          />
+        </div>
       </div>
     </div>
   </section>;
@@ -117,7 +131,7 @@ export function DiscoverMoment({ headingRef, moment, state }: { headingRef: Head
   const preferredDestinationNames = state.preferredDestinations.length > 0 ? list(state.preferredDestinations.map((destination) => destination.canonicalName)) : "";
   const getawayText = isGetawayDescriptionEmpty(state.getawayDescription) ? "" : state.getawayDescription.trim();
   const destinationSummary = preferredDestinationNames && getawayText ? `Considering ${preferredDestinationNames}, and dreaming of ${getawayText}` : preferredDestinationNames ? `Considering ${preferredDestinationNames}.` : getawayText ? getawayText : "Open to discovering somewhere special.";
-  const items = [`Travelling ${companionSummary(state.companion)}.`, `Dreaming of a ${state.dreamJourney.toLowerCase()}.`, `Drawn to ${list(state.travelStyles.map((value) => value.toLowerCase()))}.`, timing, destinationSummary];
+  const items = [`Travelling ${companionSummary(state.companion)}.`, `Dreaming of a ${state.dreamJourney.toLowerCase()}.`, `Drawn to ${list(state.travelStyles.map((value) => value.toLowerCase()))}.`, timing, destinationSummary, ...((state.departureCity || "").trim() ? [`Departing from ${(state.departureCity || "").trim()}.`] : [])];
   return <section className="pt-8"><MomentHeading headingRef={headingRef} moment={moment} /><div className="mx-auto mt-8 max-w-4xl rounded-[2rem] border border-[#e7d6bd] bg-[linear-gradient(135deg,#FFFDFC,#FFFDFC)] p-6 shadow-[0_20px_44px_rgba(97,61,22,0.1)] sm:p-10"><p className="text-sm leading-7 text-[#745d45]">{state.name.trim()}, here is the beginning of a journey designed around you.</p><ul className="mt-6 grid gap-3 sm:grid-cols-2">{items.map((item) => <li key={item} className="flex gap-3 rounded-xl border border-white/80 bg-white/75 p-4 text-[#2A211C]"><span aria-hidden="true" className="text-[#F5951C]">✦</span><span>{item}</span></li>)}</ul><p className="mt-7 text-lg font-semibold text-[#2A211C]">Your Journey Director will begin with the choices that matter most to you.</p></div></section>;
 }
 

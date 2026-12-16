@@ -136,6 +136,24 @@ Nothing in these terms excludes or limits liability where it cannot lawfully be 
 
 These terms are governed by the laws of India. Courts in Chennai, Tamil Nadu have jurisdiction over disputes arising from or connected with these terms, subject to applicable law.
 
-## 16. Contact us
+## 16. Client Account, Profile and Co-Traveller Records
+
+Your registered email address and verified mobile number serve as your primary account identifiers linking your journeys, quotations, and statutory invoices. To protect billing and identity integrity, changes to your primary email or mobile number are submitted through **My Profile** for administrator verification.
+
+When you add family members or co-travellers to your Household roster, you confirm that you have their consent (or parent/guardian authority for minors) to share their name, age group, dietary/mobility preferences, and travel details with Search My Vacation for itinerary planning and supplier bookings.
+
+## 17. Raahi Planning Membership and Compare Deals
+
+Raahi planning tools, annual trip planners, and **Compare Deals** advisor scorecards are advisory planning services designed to help you evaluate options before booking. Confirmed travel quotations follow Search My Vacation's Two-Bucket presentation: **All-In Curated Land Journey** (covering curated stays, ground transfers, specified meal plans, taxes, and concierge support) and **Indicative Flights / Train** (booked at actuals unless explicitly bundled).
+
+## 18. Self-Service Identity Document Vault
+
+You may optionally upload identity documents (such as Passports, Aadhaar, or visas) inside your **Document Vault** in **My Profile**. Uploaded documents are stored in encrypted form, displayed masked by default, and protected by step-up OTP verification when revealed. Documents remain in your vault until you choose to delete them. You remain responsible for carrying valid original travel documents and ensuring passport validity (typically at least six months beyond your return date).
+
+## 19. Account Closure and Data Retention
+
+You may submit an **Account Closure & Data Deletion** request at any time from **My Profile**. An administrator will review active trips and process closure within seven (7) business days. Financial invoices, Sales Orders, payment receipts, and tax records are retained as required under Indian GST and accounting regulations even after account closure.
+
+## 20. Contact us
 
 {{SMV_PUBLIC_CONTACT}}

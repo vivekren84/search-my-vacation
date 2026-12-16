@@ -1,8 +1,10 @@
 "use client";
 
+import Link from "next/link";
 import { lazy, Suspense, useCallback, useEffect, useRef } from "react";
 
 import type { PublicDestinationCard } from "@/config/public-destinations.config";
+import { getTripAnchorForDestination } from "@/config/trip-anchors.config";
 
 import styles from "./DestinationItineraryModal.module.css";
 
@@ -37,6 +39,9 @@ export default function DestinationItineraryModal({ destination, triggerElement,
     root.style.overflow = "hidden";
     if (scrollbarGap > 0) body.style.paddingRight = `${scrollbarGap}px`;
     dialog.showModal();
+    window.requestAnimationFrame(() => {
+      contentRef.current?.focus({ preventScroll: true });
+    });
 
     const closeOnEscape = (event: KeyboardEvent) => {
       if (event.key !== "Escape") return;
@@ -78,6 +83,23 @@ export default function DestinationItineraryModal({ destination, triggerElement,
       onMouseDown={(event) => {
         if (event.target === event.currentTarget) onClose();
       }}
+      onKeyDown={(event) => {
+        const el = contentRef.current;
+        if (!el) return;
+        if (event.key === "ArrowDown") {
+          event.preventDefault();
+          el.scrollBy({ top: 72, behavior: "smooth" });
+        } else if (event.key === "ArrowUp") {
+          event.preventDefault();
+          el.scrollBy({ top: -72, behavior: "smooth" });
+        } else if (event.key === "PageDown") {
+          event.preventDefault();
+          el.scrollBy({ top: Math.max(240, el.clientHeight * 0.75), behavior: "smooth" });
+        } else if (event.key === "PageUp") {
+          event.preventDefault();
+          el.scrollBy({ top: -Math.max(240, el.clientHeight * 0.75), behavior: "smooth" });
+        }
+      }}
     >
       <div className={styles.surface}>
         <header className={styles.header}>
@@ -85,15 +107,25 @@ export default function DestinationItineraryModal({ destination, triggerElement,
             <p>Destination journey</p>
             <h2 id={headingId}>{destination.title}</h2>
           </div>
-          <button type="button" autoFocus onClick={onClose} aria-label={`Close ${destination.title} journey`}>
+          <button type="button" onClick={onClose} aria-label={`Close ${destination.title} journey`}>
             <span aria-hidden="true">×</span>
           </button>
         </header>
-        <div ref={contentRef} className={styles.content}>
+        <div ref={contentRef} tabIndex={-1} className={styles.content}>
           <Suspense fallback={<ModalLoading destinationName={destination.title} />}>
             <DestinationItinerarySection destinationId={destination.destinationId} destinationName={destination.title} onItineraryChange={returnToItineraryStart} />
           </Suspense>
         </div>
+        <footer className={styles.footer}>
+          <span className={styles.scrollCue}>Scroll to explore itinerary, season &amp; pairings</span>
+          <Link
+            href={`/journey-passport?destination=${encodeURIComponent(destination.title)}&suggested_journey_title=${encodeURIComponent(`${destination.title} Signature Journey`)}&duration_nights=${encodeURIComponent(getTripAnchorForDestination(destination.destinationId).duration)}`}
+            onClick={onClose}
+            className={styles.stickyCta}
+          >
+            Shape this Journey Around Me <span aria-hidden="true">→</span>
+          </Link>
+        </footer>
       </div>
     </dialog>
   );

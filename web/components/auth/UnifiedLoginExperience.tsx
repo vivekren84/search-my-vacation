@@ -35,7 +35,7 @@ type ModeTab = "signin" | "signup" | "complete_mobile";
 function UnifiedLoginInner({ passwordRotationTitle }: { passwordRotationTitle: string }) {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const { refreshSession } = useCustomerAuth();
+  const { refreshSession, signOut } = useCustomerAuth();
 
   const initialTabParam = searchParams.get("tab");
   const [modeTab, setModeTab] = useState<ModeTab>(
@@ -898,6 +898,17 @@ function UnifiedLoginInner({ passwordRotationTitle }: { passwordRotationTitle: s
                     className="w-full rounded-xl bg-[#F5951C] py-3 text-xs font-bold uppercase tracking-widest text-[#09090B] transition hover:bg-[#F5951C]/90 disabled:opacity-50"
                   >
                     {isLoading ? "Verifying..." : "Complete Account"}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      await signOut();
+                      setModeTab("signin");
+                      router.replace("/login");
+                    }}
+                    className="w-full rounded-xl border border-[#e4d2b5] bg-transparent py-2.5 text-xs font-semibold text-[#6B5F57] transition hover:border-[#F36523] hover:text-[#F36523]"
+                  >
+                    Cancel &amp; Sign Out
                   </button>
                 </form>
               )}

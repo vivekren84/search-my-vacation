@@ -14,7 +14,7 @@ import { useCustomerAuth } from "@/context/CustomerAuthContext";
 export default function Header() {
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [staffSession, setStaffSession] = useState<{ fullName: string; role: string; email: string } | null>(null);
-  const { customer, signOut, openRaahiModal } = useCustomerAuth();
+  const { customer, pendingMobileVerification, signOut, openRaahiModal } = useCustomerAuth();
   const pathname = usePathname();
   const router = useRouter();
 
@@ -46,19 +46,19 @@ export default function Header() {
             surface="dark"
             linked={false}
             preload
-            className="w-[clamp(10.5rem,48vw,12.1875rem)] min-h-[34px] max-w-[195px] shrink-0 text-white md:w-[clamp(10rem,24vw,12rem)] md:max-w-none xl:w-44 2xl:w-52"
+            className="w-[clamp(10rem,44vw,11.5rem)] min-h-[34px] max-w-[185px] shrink-0 text-white md:w-[clamp(9.5rem,22vw,11rem)] md:max-w-none xl:w-40 2xl:w-48"
           />
         </Link>
 
-        <nav aria-label="Primary navigation" className="hidden flex-1 justify-center xl:flex">
-          <ul className="flex items-center gap-3.5 2xl:gap-6">
+        <nav aria-label="Primary navigation" className="hidden min-w-0 flex-1 justify-center xl:flex">
+          <ul className="flex items-center gap-2.5 xl:gap-3 2xl:gap-5">
             {siteConfig.navigation.map((item) => (
               <li key={`${item.label}-${item.href}`}>
                 {item.href === "/plan" ? (
                   <button
                     type="button"
                     onClick={() => openRaahiModal()}
-                    className="whitespace-nowrap text-sm font-medium tracking-wide text-white transition-colors duration-300 hover:text-[#F5951C]"
+                    className="whitespace-nowrap text-xs xl:text-[13px] 2xl:text-sm font-medium tracking-wide text-white transition-colors duration-300 hover:text-[#F5951C]"
                   >
                     {item.label}
                   </button>
@@ -66,7 +66,7 @@ export default function Header() {
                   <Link
                     href={item.href}
                     aria-current={pathname === item.href ? "page" : undefined}
-                    className="whitespace-nowrap text-sm font-medium tracking-wide text-white transition-colors duration-300 hover:text-white/75"
+                    className="whitespace-nowrap text-xs xl:text-[13px] 2xl:text-sm font-medium tracking-wide text-white transition-colors duration-300 hover:text-white/75"
                   >
                     {item.label}
                   </Link>
@@ -117,6 +117,12 @@ export default function Header() {
                     • My Journeys
                   </span>
                 </Link>
+                <Link
+                  href="/my-journeys/profile"
+                  className="text-[11px] text-white/80 hover:text-[#F5951C] px-1.5 py-1 rounded transition whitespace-nowrap"
+                >
+                  My Profile
+                </Link>
                 <button
                   type="button"
                   onClick={async () => {
@@ -128,10 +134,17 @@ export default function Header() {
                   Sign Out
                 </button>
               </div>
+            ) : pendingMobileVerification ? (
+              <Link
+                href="/login?tab=complete_mobile"
+                className="shrink-0 whitespace-nowrap rounded-full border border-[#F5951C]/70 bg-[#F5951C]/15 px-3.5 py-2 text-xs font-semibold uppercase tracking-[0.08em] text-[#F5951C] transition hover:bg-[#F5951C]/25 inline-flex"
+              >
+                Complete Verification
+              </Link>
             ) : (
               <Link
                 href="/login"
-                className="shrink-0 whitespace-nowrap rounded-full border border-white/30 px-4 py-2 text-xs font-semibold uppercase tracking-[0.1em] text-white transition hover:border-[#F5951C] hover:text-[#F5951C] inline-flex"
+                className="shrink-0 whitespace-nowrap rounded-full border border-white/30 px-3.5 xl:px-4 py-2 text-xs font-semibold uppercase tracking-[0.08em] text-white transition hover:border-[#F5951C] hover:text-[#F5951C] inline-flex"
               >
                 Sign In
               </Link>
@@ -147,7 +160,7 @@ export default function Header() {
 
           <Link
             href="/journey-passport"
-            className="hidden shrink-0 whitespace-nowrap rounded-full bg-[#F5951C] px-4 py-2 text-xs font-bold uppercase tracking-[0.1em] text-[#0E0D0C] transition hover:bg-[#F5951C]/90 lg:inline-flex"
+            className="hidden shrink-0 whitespace-nowrap rounded-full bg-[#F5951C] px-3.5 xl:px-4 py-2 text-[11px] xl:text-xs font-bold uppercase tracking-[0.06em] xl:tracking-[0.08em] text-[#0E0D0C] transition hover:bg-[#F5951C]/90 lg:inline-flex"
           >
             Plan My Experience
           </Link>
