@@ -20,7 +20,7 @@
 .surface {
   display: grid;
   max-height: calc(100svh - 48px);
-  grid-template-rows: auto minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr) auto;
   overflow: hidden;
   background: #FFFDFC;
 }
@@ -88,8 +88,50 @@
   overflow-x: hidden;
   overflow-y: auto;
   overscroll-behavior: contain;
+  outline: none;
   scrollbar-gutter: stable;
   background: #fff7f0;
+}
+
+.footer {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.85rem clamp(1rem, 4vw, 2rem);
+  border-top: 1px solid rgb(154 100 46 / 20%);
+  background: linear-gradient(180deg, rgb(255 253 252 / 94%), #FAF7F1);
+  box-shadow: 0 -8px 24px rgb(42 33 28 / 6%);
+}
+
+.scrollCue {
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: #6B5F57;
+}
+
+.stickyCta {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  border-radius: 999px;
+  background: #F36523;
+  padding: 0.65rem 1.25rem;
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #FFFFFF;
+  text-decoration: none;
+  white-space: nowrap;
+  transition: background-color 0.2s ease;
+}
+
+.stickyCta:hover {
+  background: #d95317;
 }
 
 .loading {

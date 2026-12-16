@@ -12,6 +12,7 @@ const GUEST_WISHLIST_STORAGE_KEY = "smv_guest_wishlist";
 
 interface CustomerAuthContextValue {
   customer: CustomerAccountRecord | null;
+  pendingMobileVerification: boolean;
   preferences: CustomerFamilyPreferences | null;
   wishlist: WishlistItem[];
   isWishlisted: (slug: string) => boolean;
@@ -30,6 +31,7 @@ interface CustomerAuthContextValue {
 
 const CustomerAuthContext = createContext<CustomerAuthContextValue>({
   customer: null,
+  pendingMobileVerification: false,
   preferences: null,
   wishlist: [],
   isWishlisted: () => false,
@@ -65,6 +67,7 @@ function writeGuestWishlist(items: WishlistItem[]) {
 
 export function CustomerAuthProvider({ children }: { children: React.ReactNode }) {
   const [customer, setCustomer] = useState<CustomerAccountRecord | null>(null);
+  const [pendingMobileVerification, setPendingMobileVerification] = useState(false);
   const [preferences, setPreferences] = useState<CustomerFamilyPreferences | null>(null);
   const [wishlist, setWishlist] = useState<WishlistItem[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -101,7 +104,13 @@ export function CustomerAuthProvider({ children }: { children: React.ReactNode }
       const res = await fetch("/api/customer/auth/session", { cache: "no-store" });
       if (!res.ok) return;
       const data = await res.json();
-      if (data.authenticated && data.customer) {
+      if (data.pendingMobileVerification) {
+        setPendingMobileVerification(true);
+        setCustomer(null);
+        setPreferences(null);
+        setWishlist(readGuestWishlist());
+      } else if (data.authenticated && data.customer) {
+        setPendingMobileVerification(false);
         setCustomer(data.customer);
         setPreferences(data.preferences ?? null);
         await syncWishlistAfterAuth();
@@ -110,6 +119,7 @@ export function CustomerAuthProvider({ children }: { children: React.ReactNode }
           setIsAuthModalOpen(true);
         }
       } else {
+        setPendingMobileVerification(false);
         setCustomer(null);
         setPreferences(null);
         setWishlist(readGuestWishlist());
@@ -185,6 +195,7 @@ export function CustomerAuthProvider({ children }: { children: React.ReactNode }
   const signOut = useCallback(async () => {
     await fetch("/api/customer/auth/session", { method: "DELETE" }).catch(() => {});
     purgeAllJourneyPassportDrafts();
+    setPendingMobileVerification(false);
     setCustomer(null);
     setPreferences(null);
     setWishlist(readGuestWishlist());
@@ -194,6 +205,7 @@ export function CustomerAuthProvider({ children }: { children: React.ReactNode }
     <CustomerAuthContext.Provider
       value={{
         customer,
+        pendingMobileVerification,
         preferences,
         wishlist,
         isWishlisted,
