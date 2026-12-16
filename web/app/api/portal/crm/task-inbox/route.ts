@@ -52,7 +52,7 @@ export async function GET(request: Request) {
 
   const isSuperAdmin = caller.role === "super_admin";
 
-  const [tripsRes, payoutsRes, annualRes, callbacksRes, deletionsRes, idChangeRes] = await Promise.all([
+  const [tripsRes, payoutsRes, annualRes, callbacksRes, deletionsRes, idChangeRes, tripEventsRes] = await Promise.all([
     fetch(
       `${config.projectUrl}/rest/v1/workspace_trips?deal_stage=in.(Enquiry,In%20Progress,Proposal%20Sent,Booked/Won,In%20Travel,On%20Hold)&select=id,deal_reference_id,destination,deal_stage,lead_owner_id,start_date,quote_expiry_date,quote_status,balance_due,updated_at,workspace_customers(primary_name)&order=updated_at.asc&limit=300`,
       { method: "GET", headers, signal: AbortSignal.timeout(6000) }
@@ -83,6 +83,10 @@ export async function GET(request: Request) {
           { method: "GET", headers, signal: AbortSignal.timeout(5000) }
         )
       : Promise.resolve(null),
+    fetch(
+      `${config.projectUrl}/rest/v1/workspace_trip_events?event_type=in.(TASK_COMPLETED,TASK_SNOOZED)&select=trip_id,event_type,created_at,new_state&order=created_at.desc&limit=500`,
+      { method: "GET", headers, signal: AbortSignal.timeout(5000) }
+    ),
   ]);
 
   const trips = tripsRes.ok ? ((await tripsRes.json()) as Array<Record<string, unknown>>) : [];
@@ -91,6 +95,26 @@ export async function GET(request: Request) {
   const callbacks = callbacksRes.ok ? ((await callbacksRes.json()) as Array<Record<string, unknown>>) : [];
   const deletions = deletionsRes && deletionsRes.ok ? ((await deletionsRes.json()) as Array<Record<string, unknown>>) : [];
   const idChanges = idChangeRes && idChangeRes.ok ? ((await idChangeRes.json()) as Array<Record<string, unknown>>) : [];
+  const tripEvents = tripEventsRes.ok ? ((await tripEventsRes.json()) as Array<Record<string, unknown>>) : [];
+
+  const suppressedTaskIds = new Set<string>();
+  const suppressedTripTitles = new Set<string>();
+  for (const ev of tripEvents) {
+    const evType = String(ev.event_type || "");
+    const state = (ev.new_state as { task_id?: string; task_title?: string; snooze_until?: string; snooze_days?: number } | null) || null;
+    const evTripId = typeof ev.trip_id === "string" ? ev.trip_id : null;
+    let isSuppressed = evType === "TASK_COMPLETED";
+    if (!isSuppressed && evType === "TASK_SNOOZED") {
+      const snoozeDays = Number(state?.snooze_days ?? 3) || 3;
+      const createdAtMs = typeof ev.created_at === "string" ? Date.parse(ev.created_at) : now.getTime();
+      const fallbackUntil = new Date(createdAtMs + snoozeDays * 86_400_000).toISOString().slice(0, 10);
+      const snoozeUntil = typeof state?.snooze_until === "string" ? state.snooze_until.slice(0, 10) : fallbackUntil;
+      isSuppressed = todayIso < snoozeUntil;
+    }
+    if (!isSuppressed) continue;
+    if (state?.task_id) suppressedTaskIds.add(String(state.task_id));
+    if (evTripId && state?.task_title) suppressedTripTitles.add(`${evTripId}::${String(state.task_title)}`);
+  }
 
   const tasks: UnifiedTaskItem[] = [];
 
@@ -274,18 +298,24 @@ export async function GET(request: Request) {
     });
   }
 
+  const activeTasks = tasks.filter(
+    (t) =>
+      !suppressedTaskIds.has(t.id) &&
+      !(t.tripId && suppressedTripTitles.has(`${t.tripId}::${t.title}`))
+  );
+
   const order: Record<TaskBucket, number> = { overdue: 0, today: 1, next_7_days: 2, upcoming: 3 };
-  tasks.sort((a, b) => order[a.bucket] - order[b.bucket] || a.dueDate.localeCompare(b.dueDate));
+  activeTasks.sort((a, b) => order[a.bucket] - order[b.bucket] || a.dueDate.localeCompare(b.dueDate));
 
   return NextResponse.json({
     ok: true,
     canViewTeam,
-    tasks,
+    tasks: activeTasks,
     counts: {
-      total: tasks.length,
-      overdue: tasks.filter((t) => t.bucket === "overdue").length,
-      today: tasks.filter((t) => t.bucket === "today").length,
-      next7Days: tasks.filter((t) => t.bucket === "next_7_days").length,
+      total: activeTasks.length,
+      overdue: activeTasks.filter((t) => t.bucket === "overdue").length,
+      today: activeTasks.filter((t) => t.bucket === "today").length,
+      next7Days: activeTasks.filter((t) => t.bucket === "next_7_days").length,
     },
   });
 }
@@ -302,7 +332,7 @@ export async function POST(request: Request) {
   }
 
   const body = (await request.json().catch(() => ({}))) as {
-    action?: "done" | "snooze" | "note";
+    action?: "done" | "snooze" | "note" | "approve" | "reject";
     taskId?: string;
     tripId?: string | null;
     taskTitle?: string;
@@ -331,7 +361,7 @@ export async function POST(request: Request) {
     if (!res.ok) {
       return NextResponse.json({ ok: false, message: "Failed to mark callback task completed" }, { status: 500 });
     }
-  } else if (body.action === "done" && taskId.startsWith("idchg-")) {
+  } else if ((body.action === "approve" || body.action === "reject" || body.action === "done") && taskId.startsWith("idchg-")) {
     const chgId = taskId.slice(6);
     const lookupRes = await fetch(
       `${config.projectUrl}/rest/v1/customer_identifier_change_requests?id=eq.${encodeURIComponent(chgId)}&select=id,customer_id,field_type,current_value,requested_value,status&limit=1`,
@@ -352,78 +382,88 @@ export async function POST(request: Request) {
       return NextResponse.json({ ok: false, message: "Change request not found" }, { status: 404 });
     }
     if (reqRow.status === "pending") {
-      const nextVal = String(reqRow.requested_value || "").trim();
-      const currentVal = String(reqRow.current_value || "").trim();
-      const fieldType = reqRow.field_type === "email" ? "email" : "mobile";
+      const isApprove = body.action === "approve" || body.action === "done";
+      if (isApprove) {
+        const nextVal = String(reqRow.requested_value || "").trim();
+        const currentVal = String(reqRow.current_value || "").trim();
+        const fieldType = reqRow.field_type === "email" ? "email" : "mobile";
 
-      if (nextVal && (!currentVal || nextVal.toLowerCase() !== currentVal.toLowerCase())) {
-        const acctPatch =
-          fieldType === "email" ? { email: nextVal.toLowerCase() } : { mobile_e164: nextVal };
-        const acctRes = await fetch(
-          `${config.projectUrl}/rest/v1/customer_accounts?id=eq.${encodeURIComponent(reqRow.customer_id)}`,
-          {
-            method: "PATCH",
-            headers,
-            body: JSON.stringify(acctPatch),
-            signal: AbortSignal.timeout(5000),
-          }
-        );
-        if (!acctRes.ok) {
-          return NextResponse.json({ ok: false, message: "Failed to update customer account" }, { status: 500 });
-        }
-
-        if (currentVal) {
-          const custFilter =
-            fieldType === "email"
-              ? `email=eq.${encodeURIComponent(currentVal.toLowerCase())}`
-              : `mobile_e164=eq.${encodeURIComponent(currentVal)}`;
-          const custPatch =
+        if (nextVal && (!currentVal || nextVal.toLowerCase() !== currentVal.toLowerCase())) {
+          const acctPatch =
             fieldType === "email" ? { email: nextVal.toLowerCase() } : { mobile_e164: nextVal };
-          await fetch(`${config.projectUrl}/rest/v1/workspace_customers?${custFilter}`, {
-            method: "PATCH",
-            headers,
-            body: JSON.stringify(custPatch),
-            signal: AbortSignal.timeout(5000),
-          }).catch(() => {});
+          const acctRes = await fetch(
+            `${config.projectUrl}/rest/v1/customer_accounts?id=eq.${encodeURIComponent(reqRow.customer_id)}`,
+            {
+              method: "PATCH",
+              headers,
+              body: JSON.stringify(acctPatch),
+              signal: AbortSignal.timeout(5000),
+            }
+          );
+          if (!acctRes.ok) {
+            return NextResponse.json({ ok: false, message: "Failed to update customer account" }, { status: 500 });
+          }
+
+          if (currentVal) {
+            const custFilter =
+              fieldType === "email"
+                ? `email=eq.${encodeURIComponent(currentVal.toLowerCase())}`
+                : `mobile_e164=eq.${encodeURIComponent(currentVal)}`;
+            const custPatch =
+              fieldType === "email" ? { email: nextVal.toLowerCase() } : { mobile_e164: nextVal };
+            await fetch(`${config.projectUrl}/rest/v1/workspace_customers?${custFilter}`, {
+              method: "PATCH",
+              headers,
+              body: JSON.stringify(custPatch),
+              signal: AbortSignal.timeout(5000),
+            }).catch(() => {});
+          }
         }
       }
 
+      const nextStatus = isApprove ? "completed" : "rejected";
       const doneRes = await fetch(
         `${config.projectUrl}/rest/v1/customer_identifier_change_requests?id=eq.${encodeURIComponent(chgId)}`,
         {
           method: "PATCH",
           headers,
-          body: JSON.stringify({ status: "completed" }),
+          body: JSON.stringify({ status: nextStatus }),
           signal: AbortSignal.timeout(5000),
         }
       );
       if (!doneRes.ok) {
-        return NextResponse.json({ ok: false, message: "Failed to complete change request" }, { status: 500 });
+        return NextResponse.json({ ok: false, message: `Failed to mark change request ${nextStatus}` }, { status: 500 });
       }
     }
-  } else if (body.action === "done" && taskId.startsWith("del-")) {
+  } else if ((body.action === "approve" || body.action === "reject" || body.action === "done") && taskId.startsWith("del-")) {
     if (caller.role !== "super_admin") {
       return NextResponse.json(
-        { ok: false, message: "Only super_admin can complete account closure requests" },
+        { ok: false, message: "Only super_admin can approve or reject account closure requests" },
         { status: 403 }
       );
     }
     const custId = taskId.slice(4);
+    const nextDelStatus = body.action === "reject" ? "revoked" : "completed";
     const delRes = await fetch(
       `${config.projectUrl}/rest/v1/customer_accounts?id=eq.${encodeURIComponent(custId)}`,
       {
         method: "PATCH",
         headers,
-        body: JSON.stringify({ account_deletion_status: "completed" }),
+        body: JSON.stringify({ account_deletion_status: nextDelStatus }),
         signal: AbortSignal.timeout(5000),
       }
     );
     if (!delRes.ok) {
-      return NextResponse.json({ ok: false, message: "Failed to complete account closure request" }, { status: 500 });
+      return NextResponse.json({ ok: false, message: "Failed to update account closure request" }, { status: 500 });
     }
   }
 
   if (body.tripId) {
+    const snoozeDays = body.snoozeDays || 3;
+    const snoozeUntil =
+      body.action === "snooze"
+        ? new Date(Date.now() + snoozeDays * 86_400_000).toISOString().slice(0, 10)
+        : null;
     const eventType =
       body.action === "done"
         ? "TASK_COMPLETED"
@@ -434,7 +474,7 @@ export async function POST(request: Request) {
       body.action === "done"
         ? `Marked task completed: ${body.taskTitle || "Follow-up"}`
         : body.action === "snooze"
-          ? `Snoozed task (${body.snoozeDays || 3}d): ${body.taskTitle || "Follow-up"}`
+          ? `Snoozed task (${snoozeDays}d): ${body.taskTitle || "Follow-up"}`
           : body.note || `Logged note on ${body.taskTitle || "task"}`;
 
     await logTripEvent({
@@ -445,7 +485,13 @@ export async function POST(request: Request) {
       actorId: caller.userId,
       actorName: caller.displayName || caller.email,
       comment: notes,
-      newState: { action: body.action, snooze_days: body.snoozeDays ?? null },
+      newState: {
+        action: body.action,
+        task_id: taskId || null,
+        task_title: body.taskTitle || null,
+        snooze_days: body.action === "snooze" ? snoozeDays : null,
+        snooze_until: snoozeUntil,
+      },
     });
   }
 

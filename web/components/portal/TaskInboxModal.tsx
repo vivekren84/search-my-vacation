@@ -32,6 +32,7 @@ export function TaskInboxModal({
   const [bucketFilter, setBucketFilter] = useState<"all" | TaskBucket>("all");
   const [loading, setLoading] = useState(false);
   const [dismissedIds, setDismissedIds] = useState<Set<string>>(new Set());
+  const [actionError, setActionError] = useState<string | null>(null);
 
   const loadTasks = useCallback(async () => {
     if (!callerEmail) return;
@@ -59,7 +60,8 @@ export function TaskInboxModal({
     }
   }, [isOpen, callerEmail, loadTasks]);
 
-  async function handleTaskAction(task: UnifiedTaskItem, action: "done" | "snooze") {
+  async function handleTaskAction(task: UnifiedTaskItem, action: "done" | "snooze" | "approve" | "reject") {
+    setActionError(null);
     setDismissedIds((prev) => new Set(prev).add(task.id));
     try {
       const res = await fetch("/api/portal/crm/task-inbox", {
@@ -73,19 +75,29 @@ export function TaskInboxModal({
           snoozeDays: action === "snooze" ? 3 : undefined,
         }),
       });
-      if (!res.ok) {
+      const data = (await res.json().catch(() => ({}))) as { ok?: boolean; message?: string };
+      if (!res.ok || data.ok === false) {
         setDismissedIds((prev) => {
           const next = new Set(prev);
           next.delete(task.id);
           return next;
         });
+        setActionError(data.message || "Failed to update task.");
+        return;
       }
+      setTasks((prev) => {
+        const remaining = prev.filter((t) => t.id !== task.id);
+        const urgent = remaining.filter((t) => t.bucket === "overdue" || t.bucket === "today").length;
+        onCountChange?.(urgent);
+        return remaining;
+      });
     } catch {
       setDismissedIds((prev) => {
         const next = new Set(prev);
         next.delete(task.id);
         return next;
       });
+      setActionError("Network error while updating task.");
     }
   }
 
@@ -160,6 +172,11 @@ export function TaskInboxModal({
         </div>
 
         <div className="flex-1 overflow-y-auto p-6 space-y-2.5">
+          {actionError && (
+            <div role="alert" className="rounded-xl border border-rose-300 bg-rose-50 px-4 py-2.5 text-xs font-semibold text-rose-800 dark:border-rose-500/40 dark:bg-rose-950/50 dark:text-rose-200">
+              {actionError}
+            </div>
+          )}
           {loading ? (
             <div className="py-10 text-center text-sm text-slate-500">Loading tasks...</div>
           ) : visible.length === 0 ? (
@@ -207,18 +224,37 @@ export function TaskInboxModal({
                         Open Journey
                       </button>
                     )}
-                    <button
-                      onClick={() => handleTaskAction(task, "snooze")}
-                      className="rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-50 dark:border-slate-600 dark:text-slate-300"
-                    >
-                      Snooze 3d
-                    </button>
-                    <button
-                      onClick={() => handleTaskAction(task, "done")}
-                      className="rounded-lg border border-emerald-600 px-2.5 py-1.5 text-xs font-bold text-emerald-700 hover:bg-emerald-50 dark:text-emerald-300"
-                    >
-                      Done
-                    </button>
+                    {task.id.startsWith("idchg-") || task.id.startsWith("del-") ? (
+                      <>
+                        <button
+                          onClick={() => handleTaskAction(task, "approve")}
+                          className="rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-emerald-700"
+                        >
+                          Approve
+                        </button>
+                        <button
+                          onClick={() => handleTaskAction(task, "reject")}
+                          className="rounded-lg border border-rose-500 px-3 py-1.5 text-xs font-bold text-rose-600 hover:bg-rose-50 dark:text-rose-300 dark:hover:bg-rose-950/40"
+                        >
+                          Reject
+                        </button>
+                      </>
+                    ) : (
+                      <>
+                        <button
+                          onClick={() => handleTaskAction(task, "snooze")}
+                          className="rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-50 dark:border-slate-600 dark:text-slate-300"
+                        >
+                          Snooze 3d
+                        </button>
+                        <button
+                          onClick={() => handleTaskAction(task, "done")}
+                          className="rounded-lg border border-emerald-600 px-2.5 py-1.5 text-xs font-bold text-emerald-700 hover:bg-emerald-50 dark:text-emerald-300"
+                        >
+                          Done
+                        </button>
+                      </>
+                    )}
                   </div>
                 </div>
               );

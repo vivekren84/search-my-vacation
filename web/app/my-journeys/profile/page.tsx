@@ -401,7 +401,7 @@ export default function ClientProfilePage() {
                     required
                     value={fullName}
                     onChange={(e) => setFullName(e.target.value)}
-                    className="mt-1.5 w-full rounded-xl border border-[#d8c4a7] bg-white px-3.5 py-2.5 text-sm font-normal"
+                    className="mt-1.5 w-full rounded-xl border border-[#d8c4a7] bg-white px-3.5 py-2.5 text-sm font-normal dark:border-white/15 dark:bg-[#1E1A17] dark:text-[#F5EFEA]"
                   />
                 </label>
                 <label className="text-xs font-semibold">
@@ -410,7 +410,7 @@ export default function ClientProfilePage() {
                     type="date"
                     value={dateOfBirth}
                     onChange={(e) => setDateOfBirth(e.target.value)}
-                    className="mt-1.5 w-full rounded-xl border border-[#d8c4a7] bg-white px-3.5 py-2.5 text-sm font-normal"
+                    className="mt-1.5 w-full rounded-xl border border-[#d8c4a7] bg-white px-3.5 py-2.5 text-sm font-normal dark:border-white/15 dark:bg-[#1E1A17] dark:text-[#F5EFEA]"
                   />
                 </label>
                 <label className="text-xs font-semibold">
@@ -418,7 +418,7 @@ export default function ClientProfilePage() {
                   <select
                     value={gender}
                     onChange={(e) => setGender(e.target.value)}
-                    className="mt-1.5 w-full rounded-xl border border-[#d8c4a7] bg-white px-3.5 py-2.5 text-sm font-normal"
+                    className="mt-1.5 w-full rounded-xl border border-[#d8c4a7] bg-white px-3.5 py-2.5 text-sm font-normal dark:border-white/15 dark:bg-[#1E1A17] dark:text-[#F5EFEA]"
                   >
                     <option value="">Prefer not to say</option>
                     <option value="Female">Female</option>
@@ -432,7 +432,7 @@ export default function ClientProfilePage() {
                     value={cityOfResidence}
                     onChange={(e) => setCityOfResidence(e.target.value)}
                     placeholder="e.g. Chennai, Bengaluru"
-                    className="mt-1.5 w-full rounded-xl border border-[#d8c4a7] bg-white px-3.5 py-2.5 text-sm font-normal"
+                    className="mt-1.5 w-full rounded-xl border border-[#d8c4a7] bg-white px-3.5 py-2.5 text-sm font-normal dark:border-white/15 dark:bg-[#1E1A17] dark:text-[#F5EFEA]"
                   />
                 </label>
                 <label className="text-xs font-semibold">
