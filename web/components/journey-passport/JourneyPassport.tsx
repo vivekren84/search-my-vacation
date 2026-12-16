@@ -677,13 +677,23 @@ export default function JourneyPassport() {
             ) : null}
 
             {passport.moment.id === "companions" ? (
-              <SingleChoiceMoment
-                headingRef={headingRef}
-                moment={passport.moment}
-                value={passport.state.companion}
-                showEntryAdvisory={isJourneyEntryPreselectionActive(entryPreselection, "companions", passport.state)}
-                onChange={(companion) => update({ companion: passport.state.companion === companion ? "" : companion })}
-              />
+              <div>
+                <SingleChoiceMoment
+                  headingRef={headingRef}
+                  moment={passport.moment}
+                  value={passport.state.companion}
+                  showEntryAdvisory={isJourneyEntryPreselectionActive(entryPreselection, "companions", passport.state)}
+                  onChange={(companion) => update({ companion: passport.state.companion === companion ? "" : companion })}
+                />
+                {customer ? (
+                  <p className="mt-4 text-center text-xs text-[#6B5F57]">
+                    Travelling with family?{" "}
+                    <Link href="/my-journeys/profile#household" className="font-bold text-[#F36523] underline">
+                      Manage Co-Travellers (in Profile) →
+                    </Link>
+                  </p>
+                ) : null}
+              </div>
             ) : null}
 
             {passport.moment.id === "dream-journey" ? (

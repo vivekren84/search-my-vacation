@@ -3,7 +3,7 @@
 | Document field | Value |
 | --- | --- |
 | **Version** | v1.0 |
-| **Status** | Release 1 legal-review draft |
+| **Status** | Active Client Workspace & Legal Baseline |
 | **Effective date** | To be confirmed at publication |
 | **Last updated** | To be confirmed at publication |
 
@@ -28,7 +28,11 @@ SearchMyVacation, trading as **Search My Vacation**, helps travellers plan, coor
 
 ## 2. What this policy covers
 
-This policy applies to personal information that Search My Vacation receives directly from you or in connection with a travel enquiry or confirmed travel service. It is written for Release 1 of our service.
+This policy applies to personal information that Search My Vacation receives directly from you or in connection with a travel enquiry or confirmed travel service. It covers our public website, Journey Passport, Raahi planning workspace, Client Profile, and self-service Document Vault.
+
+## Client Profile Preferences & Self-Service Document Vault
+
+When you create an account, your profile stores your travel preferences (such as preferred departure city, stay category, pace, dietary/mobility notes, and optional household co-traveller details) so we can personalize future itineraries. Identity documents uploaded to your **Document Vault** are stored encrypted, masked by default, protected by step-up OTP verification, and retained only until you delete them. You may request account closure and data deletion from **My Profile** (reviewed within seven business days, subject to statutory Indian GST and accounting retention for completed financial transactions).
 
 It does not describe services that Search My Vacation does not currently provide, such as customer accounts, stored payment cards or online self-service bookings.
 

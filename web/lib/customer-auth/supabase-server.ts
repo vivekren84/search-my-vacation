@@ -85,6 +85,11 @@ function mapCustomerRow(row: Record<string, unknown>): CustomerAccountRecord {
     crmCustomerCode: row.crm_customer_code ? String(row.crm_customer_code) : null,
     lastSeenAt: String(row.last_seen_at ?? new Date().toISOString()),
     lastDraftRoute: row.last_draft_route ? String(row.last_draft_route) : null,
+    dateOfBirth: row.date_of_birth ? String(row.date_of_birth) : null,
+    gender: row.gender ? String(row.gender) : null,
+    cityOfResidence: row.city_of_residence ? String(row.city_of_residence) : null,
+    stateOfResidence: row.state_of_residence ? String(row.state_of_residence) : null,
+    preferredDepartureCity: row.preferred_departure_city ? String(row.preferred_departure_city) : null,
     createdAt: String(row.created_at ?? new Date().toISOString()),
     updatedAt: String(row.updated_at ?? new Date().toISOString()),
   };
