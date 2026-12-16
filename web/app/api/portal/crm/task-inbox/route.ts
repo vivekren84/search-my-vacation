@@ -52,7 +52,7 @@ export async function GET(request: Request) {
 
   const isSuperAdmin = caller.role === "super_admin";
 
-  const [tripsRes, payoutsRes, annualRes, callbacksRes, deletionsRes] = await Promise.all([
+  const [tripsRes, payoutsRes, annualRes, callbacksRes, deletionsRes, idChangeRes] = await Promise.all([
     fetch(
       `${config.projectUrl}/rest/v1/workspace_trips?deal_stage=in.(Enquiry,In%20Progress,Proposal%20Sent,Booked/Won,In%20Travel,On%20Hold)&select=id,deal_reference_id,destination,deal_stage,lead_owner_id,start_date,quote_expiry_date,quote_status,balance_due,updated_at,workspace_customers(primary_name)&order=updated_at.asc&limit=300`,
       { method: "GET", headers, signal: AbortSignal.timeout(6000) }
@@ -77,6 +77,12 @@ export async function GET(request: Request) {
           { method: "GET", headers, signal: AbortSignal.timeout(5000) }
         )
       : Promise.resolve(null),
+    canViewTeam
+      ? fetch(
+          `${config.projectUrl}/rest/v1/customer_identifier_change_requests?status=eq.pending&select=id,field_type,current_value,requested_value,created_at,customer_accounts(full_name)&order=created_at.desc&limit=50`,
+          { method: "GET", headers, signal: AbortSignal.timeout(5000) }
+        )
+      : Promise.resolve(null),
   ]);
 
   const trips = tripsRes.ok ? ((await tripsRes.json()) as Array<Record<string, unknown>>) : [];
@@ -84,6 +90,7 @@ export async function GET(request: Request) {
   const annuals = annualRes.ok ? ((await annualRes.json()) as Array<Record<string, unknown>>) : [];
   const callbacks = callbacksRes.ok ? ((await callbacksRes.json()) as Array<Record<string, unknown>>) : [];
   const deletions = deletionsRes && deletionsRes.ok ? ((await deletionsRes.json()) as Array<Record<string, unknown>>) : [];
+  const idChanges = idChangeRes && idChangeRes.ok ? ((await idChangeRes.json()) as Array<Record<string, unknown>>) : [];
 
   const tasks: UnifiedTaskItem[] = [];
 
@@ -242,6 +249,25 @@ export async function GET(request: Request) {
       tripId: null,
       dealReferenceId: null,
       customerName: delName,
+      dueDate: reqDate,
+      bucket: reqDate < todayIso ? "overdue" : "today",
+      ownerUserId: null,
+    });
+  }
+
+  for (const ch of idChanges) {
+    const reqDate = typeof ch.created_at === "string" ? ch.created_at.slice(0, 10) : todayIso;
+    const acct = ch.customer_accounts as { full_name?: string } | null;
+    const cName = acct?.full_name || "Client";
+    const fieldLabel = String(ch.field_type || "identifier").toUpperCase();
+    tasks.push({
+      id: `idchg-${String(ch.id)}`,
+      category: "follow_up",
+      title: `Profile ${fieldLabel} Change Request: ${cName}`,
+      subtitle: `${String(ch.current_value || "—")} → ${String(ch.requested_value || "—")}`,
+      tripId: null,
+      dealReferenceId: null,
+      customerName: cName,
       dueDate: reqDate,
       bucket: reqDate < todayIso ? "overdue" : "today",
       ownerUserId: null,

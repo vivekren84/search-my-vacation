@@ -16,6 +16,11 @@ export interface CustomerAccountRecord {
   crmCustomerCode: string | null;
   lastSeenAt: string;
   lastDraftRoute: string | null;
+  dateOfBirth?: string | null;
+  gender?: string | null;
+  cityOfResidence?: string | null;
+  stateOfResidence?: string | null;
+  preferredDepartureCity?: string | null;
   createdAt: string;
   updatedAt: string;
 }

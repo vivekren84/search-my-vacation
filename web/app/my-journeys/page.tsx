@@ -33,7 +33,7 @@ export default function MyJourneysPage() {
   const router = useRouter();
   const { customer, pendingMobileVerification, preferences, wishlist, toggleWishlist, isLoading, refreshSession, signOut } =
     useCustomerAuth();
-  const [activeTab, setActiveTab] = useState<WorkspaceTab>("profile");
+  const [activeTab, setActiveTab] = useState<WorkspaceTab>("journeys");
 
   useEffect(() => {
     if (!isLoading && pendingMobileVerification && !customer) {
@@ -46,8 +46,9 @@ export default function MyJourneysPage() {
     const tabParam = new URLSearchParams(window.location.search).get("tab");
     if (tabParam === "audit") {
       setActiveTab("membership");
+    } else if (tabParam === "profile") {
+      router.replace("/my-journeys/profile");
     } else if (
-      tabParam === "profile" ||
       tabParam === "journeys" ||
       tabParam === "board" ||
       tabParam === "planner" ||
@@ -955,9 +956,17 @@ export default function MyJourneysPage() {
 
                   {/* Past Enquiries & Synopses */}
                   <div className="rounded-2xl border border-[#2A211C]/10 bg-white p-6 shadow-sm dark:border-white/10 dark:bg-[#161412]">
-                    <h2 className="font-[family-name:var(--font-editorial)] text-xl font-bold">
-                      Saved Enquiries &amp; Journey Synopses ({enquiries.length})
-                    </h2>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <h2 className="font-[family-name:var(--font-editorial)] text-xl font-bold">
+                        Saved Enquiries &amp; Journey Synopses ({enquiries.length})
+                      </h2>
+                      <Link
+                        href="/my-journeys/profile#household"
+                        className="text-xs font-bold text-[#F36523] hover:underline"
+                      >
+                        Manage Co-Travellers (in Profile) →
+                      </Link>
+                    </div>
                     {enquiries.length === 0 ? (
                       <div className="mt-4 flex flex-col items-start gap-3">
                         <p className="text-sm text-[#2A211C]/70 dark:text-white/70">

@@ -117,6 +117,12 @@ export default function Header() {
                     • My Journeys
                   </span>
                 </Link>
+                <Link
+                  href="/my-journeys/profile"
+                  className="text-[11px] text-white/80 hover:text-[#F5951C] px-1.5 py-1 rounded transition whitespace-nowrap"
+                >
+                  My Profile
+                </Link>
                 <button
                   type="button"
                   onClick={async () => {
