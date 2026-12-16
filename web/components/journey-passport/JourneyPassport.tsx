@@ -97,6 +97,8 @@ export default function JourneyPassport() {
   const moodParam = params.get("mood") ?? params.get("feeling");
   const inspirationParam = params.get("inspiration");
   const destinationParam = params.get("destination");
+  const suggestedJourneyTitleParam = params.get("suggested_journey_title");
+  const durationNightsParam = params.get("duration_nights");
   const sourceParam = params.get("source");
   const raahiMoodsParam = params.get("moods");
   const raahiMonthParam = params.get("month");
@@ -165,6 +167,12 @@ export default function JourneyPassport() {
   const issuedReferenceRef = useRef("");
 
   const [showExit, setShowExit] = useState(false);
+  const [showAdvisorModal, setShowAdvisorModal] = useState(false);
+  const [advisorName, setAdvisorName] = useState("");
+  const [advisorPhone, setAdvisorPhone] = useState("");
+  const [advisorNote, setAdvisorNote] = useState("");
+  const [advisorSending, setAdvisorSending] = useState(false);
+  const [advisorNotice, setAdvisorNotice] = useState<string | null>(null);
   const [showAcknowledgement, setShowAcknowledgement] = useState(false);
   const [closureStage, setClosureStage] = useState<"closing" | "contact" | "stamping" | "departing">("closing");
   const [passportId, setPassportId] = useState("");
@@ -177,13 +185,16 @@ export default function JourneyPassport() {
     if (!passport.hydrated || !customer || appliedCustomerPrefillRef.current) return;
     appliedCustomerPrefillRef.current = true;
     const cleanName = customer.fullName?.trim() ? sanitizeTravellerName(customer.fullName.trim()) : "";
-    const updates: Partial<Pick<JourneyPassportState, "name" | "mobile">> = {};
+    const updates: Partial<Pick<JourneyPassportState, "name" | "mobile" | "departureCity">> = {};
     if (!passport.state.name.trim() && cleanName) {
       updates.name = cleanName;
     }
     if (!passport.state.mobile.trim() && customer.mobileE164) {
       const digits = customer.mobileE164.replace(/\D/g, "").slice(-10);
       if (digits.length === 10) updates.mobile = digits;
+    }
+    if (!(passport.state.departureCity || "").trim() && customer.preferredDepartureCity) {
+      updates.departureCity = customer.preferredDepartureCity;
     }
     if (Object.keys(updates).length > 0) {
       passport.dispatch({ type: "prefill", value: updates });
@@ -244,6 +255,11 @@ export default function JourneyPassport() {
   }, [customer, destinationParam, passport, raahiMonthParam, raahiMoodsParam, sourceParam]);
 
   useEffect(() => {
+    if (typeof window === "undefined") return;
+    if (window.innerWidth < 768) {
+      window.scrollTo({ top: 0, behavior: "auto" });
+      return;
+    }
     if (passport.moment.id !== "welcome") headingRef.current?.focus();
   }, [passport.moment.id]);
 
@@ -595,6 +611,32 @@ export default function JourneyPassport() {
             className="absolute inset-x-0 top-[-6rem] -z-10 h-[38rem] bg-[radial-gradient(circle_at_18%_18%,rgba(244,211,153,.55),transparent_38%),radial-gradient(circle_at_85%_4%,rgba(240,183,102,.28),transparent_32%)]"
             aria-hidden="true"
           />
+          {(selectedExperienceLabel || suggestedJourneyTitleParam || destinationParam) && (
+            <div className="mx-auto mt-3 flex max-w-4xl flex-wrap items-center justify-center gap-2">
+              {selectedExperienceLabel ? (
+                <div
+                  role="status"
+                  className="inline-flex items-center gap-2 rounded-full border border-[#F5951C]/45 bg-[#FAF7F1] px-4 py-1.5 text-xs text-[#2A211C] shadow-sm"
+                >
+                  <span className="inline-block size-2 rounded-full bg-[#F36523]" aria-hidden="true" />
+                  <span className="font-bold text-[#B45309]">Selected Experience: {selectedExperienceLabel}</span>
+                </div>
+              ) : null}
+              {suggestedJourneyTitleParam || destinationParam ? (
+                <div
+                  role="status"
+                  className="inline-flex items-center gap-2 rounded-full border border-[#F36523]/35 bg-white px-4 py-1.5 text-xs text-[#2A211C] shadow-sm"
+                >
+                  <span className="inline-block size-2 rounded-full bg-[#F5951C]" aria-hidden="true" />
+                  <span className="font-bold text-[#F36523]">
+                    Inspiring Journey: {suggestedJourneyTitleParam || destinationParam}
+                    {durationNightsParam ? ` (${durationNightsParam})` : ""}
+                  </span>
+                </div>
+              ) : null}
+            </div>
+          )}
+
           {passport.moment.id !== "welcome" ? (
             <JourneyChapterProgress
               currentIndex={passport.currentIndex}
@@ -671,7 +713,6 @@ export default function JourneyPassport() {
                 headingRef={headingRef}
                 moment={passport.moment}
                 name={passport.state.name}
-                selectedExperience={selectedExperienceLabel}
                 onChange={(name) => update({ name })}
               />
             ) : null}
@@ -736,6 +777,21 @@ export default function JourneyPassport() {
             />
           ) : null}
 
+          <div className="mt-5 text-center">
+            <button
+              type="button"
+              onClick={() => {
+                setAdvisorName(passport.state.name || customer?.fullName || "");
+                setAdvisorPhone(passport.state.mobile || customer?.mobileE164 || "");
+                setAdvisorNotice(null);
+                setShowAdvisorModal(true);
+              }}
+              className="inline-flex items-center gap-2 rounded-full border border-[#e4d2b5] bg-white px-4 py-2 text-xs font-semibold text-[#6B5F57] transition hover:border-[#F36523] hover:text-[#F36523]"
+            >
+              Need help planning? <span className="font-bold text-[#F36523]">Talk to an Advisor</span>
+            </button>
+          </div>
+
           <p className="sr-only" aria-live="polite">
             {passport.moment.id === "pace-and-timing"
               ? `${passport.state.travelStyles.length} of 3 travel styles selected.`
@@ -745,6 +801,109 @@ export default function JourneyPassport() {
       </main>
 
       {passport.moment.id === "welcome" ? <PublicFooter /> : null}
+
+      {showAdvisorModal ? (
+        <div className="fixed inset-0 z-50 grid place-items-center bg-black/45 p-5" role="presentation">
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="advisor-contact-title"
+            className="w-full max-w-md rounded-2xl border border-[#e4d2b5] bg-[#FAF7F1] p-6 shadow-2xl text-[#2A211C]"
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h2 id="advisor-contact-title" className="text-xl font-semibold">
+                  Talk to an SMV Advisor
+                </h2>
+                <p className="mt-1 text-xs text-[#6B5F57]">
+                  Get help without losing your Journey Passport progress.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowAdvisorModal(false)}
+                aria-label="Close advisor contact modal"
+                className="rounded-full border border-[#d8c4a7] bg-white px-2.5 py-1 text-xs font-bold"
+              >
+                ×
+              </button>
+            </div>
+            {advisorNotice ? (
+              <div role="status" className="mt-4 rounded-xl border border-emerald-300 bg-emerald-50 px-4 py-3 text-xs font-semibold text-emerald-800">
+                {advisorNotice}
+              </div>
+            ) : (
+              <form
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  setAdvisorSending(true);
+                  try {
+                    const dest = suggestedJourneyTitleParam || destinationParam || passport.state.getawayDescription || "";
+                    const res = await fetch("/api/public/callback-request", {
+                      method: "POST",
+                      headers: { "Content-Type": "application/json" },
+                      body: JSON.stringify({
+                        name: advisorName,
+                        phone: advisorPhone,
+                        message: `${dest ? `Journey: ${dest}. ` : ""}${advisorNote}`.trim(),
+                      }),
+                    });
+                    const d = await res.json();
+                    if (res.ok && d.ok) {
+                      setAdvisorNotice(d.message || "Callback requested! An advisor will call you shortly.");
+                    }
+                  } finally {
+                    setAdvisorSending(false);
+                  }
+                }}
+                className="mt-4 space-y-3"
+              >
+                <input
+                  required
+                  value={advisorName}
+                  onChange={(e) => setAdvisorName(e.target.value)}
+                  placeholder="Your Full Name"
+                  className="w-full rounded-xl border border-[#d8c4a7] bg-white px-3.5 py-2 text-sm"
+                />
+                <input
+                  required
+                  type="tel"
+                  value={advisorPhone}
+                  onChange={(e) => setAdvisorPhone(e.target.value)}
+                  placeholder="Mobile or landline number"
+                  className="w-full rounded-xl border border-[#d8c4a7] bg-white px-3.5 py-2 text-sm"
+                />
+                <textarea
+                  maxLength={240}
+                  value={advisorNote}
+                  onChange={(e) => setAdvisorNote(e.target.value)}
+                  placeholder="Optional question or preferred time..."
+                  className="w-full rounded-xl border border-[#d8c4a7] bg-white px-3.5 py-2 text-xs"
+                />
+                <button
+                  type="submit"
+                  disabled={advisorSending}
+                  className="w-full rounded-full bg-[#F36523] py-2.5 text-xs font-bold uppercase tracking-wider text-white hover:bg-[#d95317] disabled:opacity-50"
+                >
+                  {advisorSending ? "Requesting..." : "1-Click Request Callback"}
+                </button>
+              </form>
+            )}
+            <div className="mt-4 border-t border-[#e4d2b5] pt-4 text-center">
+              <a
+                href={`${siteContact.whatsappHref}?text=${encodeURIComponent(
+                  `Hello Search My Vacation, I'm planning a journey${destinationParam ? ` to ${destinationParam}` : ""} and would love to speak with an advisor.`
+                )}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex rounded-full border border-[#F5951C] bg-white px-4 py-2 text-xs font-bold text-[#2A211C] hover:bg-[#F5951C]/15"
+              >
+                Or Chat on WhatsApp →
+              </a>
+            </div>
+          </div>
+        </div>
+      ) : null}
 
       {showExit ? (
         <div className="fixed inset-0 z-50 grid place-items-center bg-black/45 p-5" role="presentation">

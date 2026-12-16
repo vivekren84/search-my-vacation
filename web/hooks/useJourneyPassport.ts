@@ -103,7 +103,7 @@ export function hasValidScopedJourneyDraft(userId?: string | null): boolean {
   }
 }
 
-type UpdateValue = Partial<Pick<JourneyPassportState, "name" | "companion" | "dreamJourney" | "timing" | "startDate" | "endDate" | "preferredDestinations" | "getawayDescription" | "mobile" | "journeyReference">>;
+type UpdateValue = Partial<Pick<JourneyPassportState, "name" | "companion" | "dreamJourney" | "timing" | "startDate" | "endDate" | "preferredDestinations" | "getawayDescription" | "departureCity" | "mobile" | "journeyReference">>;
 type Action =
   | { type: "update"; value: UpdateValue }
   | { type: "prefill"; value: UpdateValue }
@@ -168,6 +168,7 @@ function sanitiseDraft(value: unknown): JourneyPassportDraft | null {
     startDate: typeof raw.startDate === "string" ? raw.startDate : "", endDate: typeof raw.endDate === "string" ? raw.endDate : "",
     preferredDestinations: Array.isArray(raw.preferredDestinations) ? raw.preferredDestinations.filter((item): item is SelectedDestination => isSelectedDestination(item)).slice(0, MAX_PREFERRED_DESTINATIONS) : [],
     getawayDescription: typeof raw.getawayDescription === "string" ? sanitizeGetawayDescription(raw.getawayDescription) : "",
+    departureCity: typeof raw.departureCity === "string" ? raw.departureCity.slice(0, 80) : "",
     mobile: typeof raw.mobile === "string" ? raw.mobile.replace(/\D/g, "").slice(0, 10) : "",
     journeyReference: typeof raw.journeyReference === "string" ? raw.journeyReference.slice(0, 12) : "",
     visitedMoments: Array.isArray(raw.visitedMoments) ? [...new Set(raw.visitedMoments.map((id): string => (id === "destination" ? "pace-and-timing" : String(id))).filter((id): id is JourneyMomentId => momentValues.has(id as JourneyMomentId)))] : ["welcome"],
