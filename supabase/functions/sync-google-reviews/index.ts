@@ -10,14 +10,23 @@ const STAR_MAP: Record<string, number> = {
   FIVE: 5,
 };
 
-async function getGoogleAccessToken(): Promise<string | null> {
+async function getGoogleAccessToken(): Promise<
+  | { ok: true; accessToken: string }
+  | { ok: false; status: "not_configured" | "auth_failed"; detail: string }
+> {
   const directToken = Deno.env.get("GOOGLE_GBP_ACCESS_TOKEN")?.trim();
-  if (directToken) return directToken;
+  if (directToken) return { ok: true, accessToken: directToken };
 
   const clientId = Deno.env.get("GOOGLE_GBP_CLIENT_ID")?.trim();
   const clientSecret = Deno.env.get("GOOGLE_GBP_CLIENT_SECRET")?.trim();
   const refreshToken = Deno.env.get("GOOGLE_GBP_REFRESH_TOKEN")?.trim();
-  if (!clientId || !clientSecret || !refreshToken) return null;
+  if (!clientId || !clientSecret || !refreshToken) {
+    return {
+      ok: false,
+      status: "not_configured",
+      detail: "GOOGLE_GBP_CLIENT_ID, GOOGLE_GBP_CLIENT_SECRET, and GOOGLE_GBP_REFRESH_TOKEN are required.",
+    };
+  }
 
   const tokenRes = await fetch("https://oauth2.googleapis.com/token", {
     method: "POST",
@@ -29,9 +38,54 @@ async function getGoogleAccessToken(): Promise<string | null> {
       grant_type: "refresh_token",
     }),
   });
-  if (!tokenRes.ok) return null;
+  if (!tokenRes.ok) {
+    const errText = await tokenRes.text().catch(() => `HTTP ${tokenRes.status}`);
+    return {
+      ok: false,
+      status: "auth_failed",
+      detail: `Google OAuth token refresh failed (${tokenRes.status}): ${errText}`,
+    };
+  }
   const tokenData = await tokenRes.json();
-  return tokenData?.access_token || null;
+  if (!tokenData?.access_token) {
+    return {
+      ok: false,
+      status: "auth_failed",
+      detail: "Google OAuth token response did not include access_token.",
+    };
+  }
+  return { ok: true, accessToken: tokenData.access_token };
+}
+
+async function sendSyncFailureAlert(params: { stage: string; detail: string }) {
+  const resendApiKey = Deno.env.get("RESEND_API_KEY")?.trim();
+  if (!resendApiKey) return false;
+
+  const superAdminEmail = (
+    Deno.env.get("SUPER_ADMIN_EMAIL") || "vivek@searchmyvacation.com"
+  ).trim().toLowerCase();
+  const fromEmail =
+    Deno.env.get("JOURNEY_LEAD_FROM_EMAIL") || "bookings@searchmyvacation.com";
+  const siteUrl = (
+    Deno.env.get("SMV_PUBLIC_SITE_URL") ||
+    Deno.env.get("NEXT_PUBLIC_SITE_URL") ||
+    "https://www.searchmyvacation.com"
+  ).replace(/\/+$/, "");
+
+  const res = await fetch("https://api.resend.com/emails", {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${resendApiKey}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      from: `Search My Vacation <${fromEmail}>`,
+      to: [superAdminEmail],
+      subject: `[SMV Action Required] Google Business Reviews Sync Failed (${params.stage})`,
+      html: `<p><strong>Google Business Reviews Sync Failed</strong></p><p><strong>Stage:</strong> ${params.stage}</p><p><strong>Details:</strong> ${params.detail}</p><p>Please re-authorize the Google Business Profile OAuth token or inspect Supabase Edge Function secrets.</p><p><a href="${siteUrl}/portal/dashboard?open_testimonials=1">Open Portal Reviews →</a></p>`,
+    }),
+  });
+  return res.ok;
 }
 
 async function sendSuperAdminAlert(params: {
@@ -48,7 +102,9 @@ async function sendSuperAdminAlert(params: {
   const fromEmail =
     Deno.env.get("JOURNEY_LEAD_FROM_EMAIL") || "bookings@searchmyvacation.com";
   const siteUrl = (
-    Deno.env.get("NEXT_PUBLIC_SITE_URL") || "https://www.searchmyvacation.com"
+    Deno.env.get("SMV_PUBLIC_SITE_URL") ||
+    Deno.env.get("NEXT_PUBLIC_SITE_URL") ||
+    "https://www.searchmyvacation.com"
   ).replace(/\/+$/, "");
 
   const stars = "★".repeat(params.rating) + "☆".repeat(5 - params.rating);
@@ -81,35 +137,76 @@ Deno.serve(async () => {
     });
   }
 
-  const accessToken = await getGoogleAccessToken();
-  if (!accountId || !locationId || !accessToken) {
+  if (!accountId || !locationId) {
     return new Response(
       JSON.stringify({
         ok: true,
         status: "not_configured",
         inserted: 0,
-        message: "GOOGLE_GBP_ACCOUNT_ID, GOOGLE_GBP_LOCATION_ID, and OAuth credentials are required.",
+        message: "GOOGLE_GBP_ACCOUNT_ID and GOOGLE_GBP_LOCATION_ID are required.",
       }),
       { status: 200, headers: { "Content-Type": "application/json" } }
     );
   }
 
-  const gbpRes = await fetch(
-    `https://mybusiness.googleapis.com/v4/accounts/${encodeURIComponent(accountId)}/locations/${encodeURIComponent(locationId)}/reviews`,
-    {
-      headers: { Authorization: `Bearer ${accessToken}` },
+  const tokenResult = await getGoogleAccessToken();
+  if (!tokenResult.ok) {
+    if (tokenResult.status === "auth_failed") {
+      await sendSyncFailureAlert({ stage: "OAuth Token Refresh", detail: tokenResult.detail });
+      return new Response(
+        JSON.stringify({
+          ok: false,
+          status: "auth_failed",
+          inserted: 0,
+          message: tokenResult.detail,
+        }),
+        { status: 502, headers: { "Content-Type": "application/json" } }
+      );
     }
-  );
-  if (!gbpRes.ok) {
-    const errText = await gbpRes.text();
-    return new Response(JSON.stringify({ ok: false, message: `GBP API error: ${errText}` }), {
-      status: 502,
-      headers: { "Content-Type": "application/json" },
-    });
+    return new Response(
+      JSON.stringify({
+        ok: true,
+        status: "not_configured",
+        inserted: 0,
+        message: tokenResult.detail,
+      }),
+      { status: 200, headers: { "Content-Type": "application/json" } }
+    );
   }
 
-  const gbpJson = await gbpRes.json();
-  const reviews: any[] = Array.isArray(gbpJson?.reviews) ? gbpJson.reviews : [];
+  const accessToken = tokenResult.accessToken;
+  const reviews: any[] = [];
+  let pageToken = "";
+  for (let page = 0; page < 5; page++) {
+    const qs = new URLSearchParams({
+      pageSize: "50",
+      orderBy: "updateTime desc",
+    });
+    if (pageToken) qs.set("pageToken", pageToken);
+
+    const gbpRes = await fetch(
+      `https://mybusiness.googleapis.com/v4/accounts/${encodeURIComponent(accountId)}/locations/${encodeURIComponent(locationId)}/reviews?${qs.toString()}`,
+      {
+        headers: { Authorization: `Bearer ${accessToken}` },
+      }
+    );
+    if (!gbpRes.ok) {
+      const errText = await gbpRes.text();
+      await sendSyncFailureAlert({ stage: "GBP Reviews API", detail: errText });
+      return new Response(JSON.stringify({ ok: false, status: "gbp_api_error", message: `GBP API error: ${errText}` }), {
+        status: 502,
+        headers: { "Content-Type": "application/json" },
+      });
+    }
+
+    const gbpJson = await gbpRes.json();
+    if (Array.isArray(gbpJson?.reviews)) {
+      reviews.push(...gbpJson.reviews);
+    }
+    pageToken = typeof gbpJson?.nextPageToken === "string" ? gbpJson.nextPageToken : "";
+    if (!pageToken) break;
+  }
+
   let inserted = 0;
 
   for (const rev of reviews) {

@@ -5,5 +5,11 @@
       "main": true,
       "verify/git-deployment-disabled": false
     }
-  }
+  },
+  "crons": [
+    {
+      "path": "/api/cron/sync-google-reviews",
+      "schedule": "*/30 * * * *"
+    }
+  ]
 }

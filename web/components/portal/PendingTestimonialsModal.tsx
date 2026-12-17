@@ -63,6 +63,8 @@ export function PendingTestimonialsModal({
   const [draftTexts, setDraftTexts] = useState<Record<string, string>>({});
   const [draftDestinations, setDraftDestinations] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(false);
+  const [syncing, setSyncing] = useState(false);
+  const [syncNotice, setSyncNotice] = useState<string | null>(null);
   const [submittingId, setSubmittingId] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
@@ -121,6 +123,45 @@ export function PendingTestimonialsModal({
   }, [isOpen, statusTab, loadTestimonials]);
 
   if (!isOpen) return null;
+
+  async function handleSyncGoogleReviews() {
+    if (syncing) return;
+    setSyncing(true);
+    setErrorMsg(null);
+    setSyncNotice(null);
+    try {
+      const res = await fetch("/api/portal/testimonials", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-staff-email": callerEmail,
+          "x-staff-role": callerRole,
+        },
+        body: JSON.stringify({ callerEmail }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || data.ok === false) {
+        setErrorMsg(data.error || data.message || "Google Reviews sync failed.");
+        return;
+      }
+      if (data.status === "not_configured") {
+        setSyncNotice(data.message || "Google Business Profile credentials are not configured in this environment.");
+      } else {
+        const scanned = typeof data.scanned === "number" ? data.scanned : 0;
+        const inserted = typeof data.inserted === "number" ? data.inserted : 0;
+        setSyncNotice(
+          inserted > 0
+            ? `Synced ${scanned} Google review(s): ${inserted} new review(s) added for approval.`
+            : `Synced ${scanned} Google review(s): no new pending reviews.`
+        );
+      }
+      await loadTestimonials(statusTab);
+    } catch {
+      setErrorMsg("Network error while syncing Google Reviews.");
+    } finally {
+      setSyncing(false);
+    }
+  }
 
   async function handleModerate(
     item: TestimonialRecord,
@@ -210,28 +251,43 @@ export function PendingTestimonialsModal({
           </button>
         </div>
 
-        {/* Status Tabs */}
-        <div className="flex items-center gap-2 border-b border-[#E2E8F0] dark:border-white/10 px-6 py-2.5 bg-white dark:bg-[#0F172A]">
-          {(["pending", "approved", "rejected"] as const).map((tab) => {
-            const active = statusTab === tab;
-            return (
-              <button
-                key={tab}
-                onClick={() => setStatusTab(tab)}
-                className={`rounded-full px-3.5 py-1 text-xs font-semibold capitalize transition ${
-                  active
-                    ? "bg-[#F5951C] text-[#0F172A]"
-                    : "bg-[#F1F5F9] dark:bg-white/5 text-[#475569] dark:text-white/70 hover:bg-[#E2E8F0] dark:hover:bg-white/10"
-                }`}
-              >
-                {tab === "rejected" ? "Archived" : tab}
-              </button>
-            );
-          })}
+        {/* Status Tabs + Sync Now */}
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E2E8F0] dark:border-white/10 px-6 py-2.5 bg-white dark:bg-[#0F172A]">
+          <div className="flex items-center gap-2">
+            {(["pending", "approved", "rejected"] as const).map((tab) => {
+              const active = statusTab === tab;
+              return (
+                <button
+                  key={tab}
+                  onClick={() => setStatusTab(tab)}
+                  className={`rounded-full px-3.5 py-1 text-xs font-semibold capitalize transition ${
+                    active
+                      ? "bg-[#F5951C] text-[#0F172A]"
+                      : "bg-[#F1F5F9] dark:bg-white/5 text-[#475569] dark:text-white/70 hover:bg-[#E2E8F0] dark:hover:bg-white/10"
+                  }`}
+                >
+                  {tab === "rejected" ? "Archived" : tab}
+                </button>
+              );
+            })}
+          </div>
+          <button
+            type="button"
+            disabled={syncing || loading}
+            onClick={handleSyncGoogleReviews}
+            className="rounded-full border border-[#F36523] px-3.5 py-1 text-xs font-bold text-[#F36523] hover:bg-[#F36523] hover:text-white transition disabled:opacity-50"
+          >
+            {syncing ? "Syncing..." : "Sync Google Reviews"}
+          </button>
         </div>
 
         {/* Body */}
         <div className="flex-1 overflow-y-auto px-6 py-4 space-y-4">
+          {syncNotice && (
+            <div role="status" className="rounded-xl border border-amber-400/40 bg-amber-500/10 px-4 py-2.5 text-xs font-medium text-amber-800 dark:text-amber-200">
+              {syncNotice}
+            </div>
+          )}
           {errorMsg && (
             <div className="rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-2.5 text-xs text-red-600 dark:text-red-300">
               {errorMsg}

@@ -5,6 +5,7 @@ import {
   hasProhibitedBrandTerm,
   resolveStaffCaller,
 } from "@/lib/portal/trip-helpers";
+import { triggerGoogleReviewsSync } from "@/lib/testimonials/syncGoogleReviews";
 
 export const dynamic = "force-dynamic";
 
@@ -175,4 +176,35 @@ export async function PATCH(request: Request) {
     ok: true,
     testimonial: updated[0],
   });
+}
+
+export async function POST(request: Request) {
+  let body: { callerEmail?: string } = {};
+  try {
+    body = await request.json();
+  } catch {
+    body = {};
+  }
+
+  const caller = await resolveStaffCaller(request, body.callerEmail);
+  if (!isAuthorizedSuperAdmin(caller)) {
+    return NextResponse.json(
+      { error: "Forbidden: super_admin access required." },
+      { status: 403 }
+    );
+  }
+
+  const result = await triggerGoogleReviewsSync();
+  if (!result.ok) {
+    return NextResponse.json(
+      {
+        ok: false,
+        error: result.message || "Google Business Reviews sync failed.",
+        status: result.status,
+      },
+      { status: result.statusCode >= 400 ? result.statusCode : 502 }
+    );
+  }
+
+  return NextResponse.json(result);
 }
