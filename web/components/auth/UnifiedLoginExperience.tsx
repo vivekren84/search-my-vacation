@@ -86,6 +86,8 @@ function UnifiedLoginInner({ passwordRotationTitle }: { passwordRotationTitle: s
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [infoMessage, setInfoMessage] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
+  const [signupExistingAccount, setSignupExistingAccount] = useState(false);
+  const [showCancelMobilePrompt, setShowCancelMobilePrompt] = useState(false);
 
   useEffect(() => {
     const t = searchParams.get("tab");
@@ -251,7 +253,13 @@ function UnifiedLoginInner({ passwordRotationTitle }: { passwordRotationTitle: s
       });
       const data = await res.json();
       if (!res.ok || !data.ok) {
-        setErrorMessage(data.message || "Sign in failed.");
+        setErrorMessage(
+          res.status === 401
+            ? "Invalid email or password. If you originally signed up with Google, please click 'Continue with Google' above."
+            : res.status === 404
+              ? `${data.message || "No account found."} If you originally signed up with Google, please click 'Continue with Google' above.`
+              : data.message || "Sign in failed."
+        );
         return;
       }
       if (data.kind === "staff" && data.staff) {
@@ -307,6 +315,7 @@ function UnifiedLoginInner({ passwordRotationTitle }: { passwordRotationTitle: s
   async function handleSendSignupOtp() {
     setErrorMessage(null);
     setInfoMessage(null);
+    setSignupExistingAccount(false);
     setIsLoading(true);
     try {
       const res = await fetch("/api/customer/auth/otp/send", {
@@ -316,6 +325,9 @@ function UnifiedLoginInner({ passwordRotationTitle }: { passwordRotationTitle: s
       });
       const data = await res.json();
       if (!res.ok || !data.ok) {
+        if (res.status === 409 && data.existingAccount) {
+          setSignupExistingAccount(true);
+        }
         setErrorMessage(data.message || "Could not send SMS verification code.");
       } else {
         setSignupOtpSent(true);
@@ -530,7 +542,15 @@ function UnifiedLoginInner({ passwordRotationTitle }: { passwordRotationTitle: s
                   </div>
                 </div>
               ) : (
-                <div className="text-center mb-6">
+                <div className="relative text-center mb-6">
+                  <button
+                    type="button"
+                    aria-label="Close mobile verification"
+                    onClick={() => setShowCancelMobilePrompt(true)}
+                    className="absolute right-0 top-0 rounded-full p-1.5 text-[#5B3712] hover:bg-black/5 dark:text-zinc-400 dark:hover:bg-white/10"
+                  >
+                    ✕
+                  </button>
                   <p className="text-[11px] font-bold uppercase tracking-[0.2em] text-[#F5951C]">
                     One Last Step
                   </p>
@@ -544,8 +564,22 @@ function UnifiedLoginInner({ passwordRotationTitle }: { passwordRotationTitle: s
               )}
 
               {errorMessage && (
-                <div className="mb-5 rounded-xl border border-amber-500/40 bg-amber-500/10 p-3.5 text-xs text-amber-900 dark:text-amber-200">
-                  {errorMessage}
+                <div className="mb-5 rounded-xl border border-amber-500/40 bg-amber-500/10 p-3.5 text-xs text-amber-900 dark:text-amber-200 space-y-2">
+                  <p>{errorMessage}</p>
+                  {signupExistingAccount && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setModeTab("signin");
+                        setIdentifier(signupMobile.trim() || signupEmail.trim());
+                        setErrorMessage(null);
+                        setSignupExistingAccount(false);
+                      }}
+                      className="rounded-full bg-[#F36523] px-3.5 py-1 text-[11px] font-bold text-white hover:bg-[#d95317]"
+                    >
+                      Switch to Sign In
+                    </button>
+                  )}
                 </div>
               )}
 
@@ -558,6 +592,28 @@ function UnifiedLoginInner({ passwordRotationTitle }: { passwordRotationTitle: s
               {/* SIGN IN */}
               {modeTab === "signin" && (
                 <>
+                  <div className="mb-4 space-y-1.5">
+                    <button
+                      type="button"
+                      disabled={isLoading}
+                      onClick={handleGoogleSignIn}
+                      className="flex w-full items-center justify-center gap-2 rounded-xl border border-[#e4d2b5] dark:border-white/15 bg-[#FFFDFC] dark:bg-[#09090B] py-2.5 text-xs font-semibold text-[#2A211C] dark:text-white transition hover:border-[#F5951C] disabled:opacity-50"
+                    >
+                      <span>Continue with Google</span>
+                    </button>
+                    <p className="text-center text-[11px] text-[#5B3712]/80 dark:text-zinc-400">
+                      Signed up with Google? Use the button above.
+                    </p>
+                  </div>
+
+                  <div className="relative my-4 flex items-center justify-center">
+                    <span className="h-px w-full bg-[#e4d2b5] dark:bg-white/10" />
+                    <span className="bg-white dark:bg-[#121215] px-3 text-[11px] uppercase tracking-wider text-[#5B3712]/70 dark:text-zinc-500">
+                      Or
+                    </span>
+                    <span className="h-px w-full bg-[#e4d2b5] dark:bg-white/10" />
+                  </div>
+
                   <div className="grid grid-cols-2 gap-2 bg-[#FFF7EC] dark:bg-[#09090B] p-1 rounded-xl mb-5 border border-[#e4d2b5] dark:border-white/10">
                     <button
                       type="button"
@@ -739,23 +795,6 @@ function UnifiedLoginInner({ passwordRotationTitle }: { passwordRotationTitle: s
                     </form>
                   )}
 
-                  <div className="relative my-5 flex items-center justify-center">
-                    <span className="h-px w-full bg-[#e4d2b5] dark:bg-white/10" />
-                    <span className="bg-white dark:bg-[#121215] px-3 text-[11px] uppercase tracking-wider text-[#5B3712]/70 dark:text-zinc-500">
-                      Or
-                    </span>
-                    <span className="h-px w-full bg-[#e4d2b5] dark:bg-white/10" />
-                  </div>
-
-                  <button
-                    type="button"
-                    disabled={isLoading}
-                    onClick={handleGoogleSignIn}
-                    className="flex w-full items-center justify-center gap-2 rounded-xl border border-[#e4d2b5] dark:border-white/15 bg-[#FFFDFC] dark:bg-[#09090B] py-2.5 text-xs font-semibold text-[#2A211C] dark:text-white transition hover:border-[#F5951C] disabled:opacity-50"
-                  >
-                    <span>Sign In with Google</span>
-                  </button>
-
                   <div className="mt-4 pt-3 border-t border-[#e4d2b5] dark:border-white/10 flex items-center justify-between text-xs text-[#5B3712] dark:text-zinc-400">
                     <label className="inline-flex items-center gap-2 cursor-pointer">
                       <input
@@ -773,6 +812,9 @@ function UnifiedLoginInner({ passwordRotationTitle }: { passwordRotationTitle: s
               {/* CREATE ACCOUNT */}
               {modeTab === "signup" && (
                 <form onSubmit={handleSignUpSubmit} className="space-y-3.5">
+                  <p className="rounded-xl border border-[#F5951C]/35 bg-[#FAF7F1] px-3 py-2 text-[11px] text-[#2A211C]/85 dark:bg-white/5 dark:text-zinc-200">
+                    Both a valid <strong>Email Address</strong> and a verified <strong>Mobile Number</strong> are mandatory for bookings, Zoho invoices, and Document Vault security.
+                  </p>
                   <div>
                     <label className="block text-xs font-semibold mb-1">Full Name *</label>
                     <input
@@ -863,6 +905,34 @@ function UnifiedLoginInner({ passwordRotationTitle }: { passwordRotationTitle: s
               {/* COMPLETE MOBILE (POST-GOOGLE OAUTH) */}
               {modeTab === "complete_mobile" && (
                 <form onSubmit={handleCompleteMobileSubmit} className="space-y-4">
+                  {showCancelMobilePrompt && (
+                    <div className="rounded-xl border border-[#F5951C]/40 bg-[#FAF7F1] p-4 space-y-3 dark:bg-white/5">
+                      <p className="text-xs font-semibold text-[#2A211C] dark:text-white">
+                        Mobile verification is required to finish your Google Sign-In. What would you like to do?
+                      </p>
+                      <div className="flex flex-wrap gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setShowCancelMobilePrompt(false)}
+                          className="rounded-full bg-[#F36523] px-4 py-1.5 text-xs font-bold text-white hover:bg-[#d95317]"
+                        >
+                          Resume Verification
+                        </button>
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            setShowCancelMobilePrompt(false);
+                            await signOut();
+                            setModeTab("signin");
+                            router.replace("/login");
+                          }}
+                          className="rounded-full border border-[#e4d2b5] px-4 py-1.5 text-xs font-semibold text-[#2A211C] hover:border-[#F36523] hover:text-[#F36523] dark:border-white/20 dark:text-white"
+                        >
+                          Cancel &amp; Sign Out
+                        </button>
+                      </div>
+                    </div>
+                  )}
                   <div className="flex gap-2">
                     <input
                       type="tel"

@@ -588,7 +588,7 @@ export function JourneyDetailDrawer({
                   {customer?.primary_name || "Loading..."}
                 </span>
                 {trip?.trip_scope && (
-                  <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded-full bg-blue-500/15 text-blue-700 dark:text-blue-300">
+                  <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded-full bg-[#FAF7F1] text-[#F36523] border border-[#F36523]/35 dark:bg-[#F36523]/15 dark:text-[#F5951C] dark:border-[#F5951C]/35">
                     {trip.trip_scope}
                   </span>
                 )}

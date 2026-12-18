@@ -13,7 +13,7 @@ interface SplitCardAuthProps {
 
 export function SplitCardAuth({ mode, initialTab = "signin", onClose }: SplitCardAuthProps) {
   const router = useRouter();
-  const { authModalTab, refreshSession, closeAuthModal } = useCustomerAuth();
+  const { authModalTab, refreshSession, closeAuthModal, signOut } = useCustomerAuth();
   const [tab, setTab] = useState<AuthModalTab>(initialTab);
   const [authMethod, setAuthMethod] = useState<"password" | "otp">("password");
   const [otpChannel, setOtpChannel] = useState<"sms" | "email">("sms");
@@ -40,6 +40,8 @@ export function SplitCardAuth({ mode, initialTab = "signin", onClose }: SplitCar
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [info, setInfo] = useState<string | null>(null);
+  const [signupExistingAccount, setSignupExistingAccount] = useState(false);
+  const [showCancelMobilePrompt, setShowCancelMobilePrompt] = useState(false);
 
   useEffect(() => {
     if (mode === "modal") {
@@ -113,7 +115,15 @@ export function SplitCardAuth({ mode, initialTab = "signin", onClose }: SplitCar
       const data = await res.json();
 
       if (!res.ok || !data.ok) {
-        setError(data.message || "Sign in failed.");
+        if (authMethod === "password" && (res.status === 401 || res.status === 404)) {
+          setError(
+            res.status === 401
+              ? "Invalid email or password. If you originally signed up with Google, please click 'Continue with Google' above."
+              : `${data.message || "No account found."} If you originally signed up with Google, please click 'Continue with Google' above.`
+          );
+        } else {
+          setError(data.message || "Sign in failed.");
+        }
         return;
       }
 
@@ -149,6 +159,7 @@ export function SplitCardAuth({ mode, initialTab = "signin", onClose }: SplitCar
   async function handleSendSignupOtp() {
     setError(null);
     setInfo(null);
+    setSignupExistingAccount(false);
     setIsLoading(true);
     try {
       const res = await fetch("/api/customer/auth/otp/send", {
@@ -158,6 +169,9 @@ export function SplitCardAuth({ mode, initialTab = "signin", onClose }: SplitCar
       });
       const data = await res.json();
       if (!res.ok || !data.ok) {
+        if (res.status === 409 && data.existingAccount) {
+          setSignupExistingAccount(true);
+        }
         setError(data.message || "Could not send SMS verification code.");
       } else {
         setSignupOtpSent(true);
@@ -286,10 +300,14 @@ export function SplitCardAuth({ mode, initialTab = "signin", onClose }: SplitCar
 
       {/* Right Auth Column */}
       <div className="relative p-6 sm:p-8 md:col-span-7">
-        {mode === "modal" && tab !== "complete_mobile" && (
+        {(mode === "modal" || tab === "complete_mobile") && (
           <button
             type="button"
             onClick={() => {
+              if (tab === "complete_mobile") {
+                setShowCancelMobilePrompt(true);
+                return;
+              }
               onClose?.();
               closeAuthModal();
             }}
@@ -336,8 +354,22 @@ export function SplitCardAuth({ mode, initialTab = "signin", onClose }: SplitCar
         )}
 
         {error && (
-          <div className="mb-4 rounded-lg border border-red-500/30 bg-red-500/10 px-3.5 py-2.5 text-xs text-red-700 dark:text-red-300">
-            {error}
+          <div className="mb-4 rounded-lg border border-red-500/30 bg-red-500/10 px-3.5 py-2.5 text-xs text-red-700 dark:text-red-300 space-y-2">
+            <p>{error}</p>
+            {signupExistingAccount && (
+              <button
+                type="button"
+                onClick={() => {
+                  setTab("signin");
+                  setIdentifier(signupMobile.trim() || signupEmail.trim());
+                  setError(null);
+                  setSignupExistingAccount(false);
+                }}
+                className="rounded-full bg-[#F36523] px-3 py-1 text-[11px] font-bold text-white hover:bg-[#d95317]"
+              >
+                Switch to Sign In
+              </button>
+            )}
           </div>
         )}
         {info && (
@@ -348,6 +380,28 @@ export function SplitCardAuth({ mode, initialTab = "signin", onClose }: SplitCar
 
         {tab === "signin" && (
           <form onSubmit={handleSignInSubmit} className="space-y-4">
+            <div className="space-y-1.5">
+              <button
+                type="button"
+                disabled={isLoading}
+                onClick={handleGoogleSignIn}
+                className="flex w-full items-center justify-center gap-2 rounded-full border border-[#2A211C]/20 bg-white py-2.5 text-xs font-semibold text-[#2A211C] transition hover:border-[#F36523] hover:bg-[#FAF7F1] dark:border-white/20 dark:bg-white/5 dark:text-white dark:hover:bg-white/10"
+              >
+                <span>Continue with Google</span>
+              </button>
+              <p className="text-center text-[11px] text-[#2A211C]/60 dark:text-white/60">
+                Signed up with Google? Use the button above.
+              </p>
+            </div>
+
+            <div className="relative my-2 flex items-center justify-center">
+              <span className="h-px w-full bg-[#2A211C]/10 dark:bg-white/10" />
+              <span className="bg-[#FFFDFC] px-3 text-[11px] uppercase tracking-wider text-[#2A211C]/50 dark:bg-[#161412] dark:text-white/50">
+                Or
+              </span>
+              <span className="h-px w-full bg-[#2A211C]/10 dark:bg-white/10" />
+            </div>
+
             <div className="flex items-center justify-between text-xs">
               <span className="font-medium text-[#2A211C]/70 dark:text-white/70">Sign in method</span>
               <div className="flex gap-2">
@@ -452,28 +506,14 @@ export function SplitCardAuth({ mode, initialTab = "signin", onClose }: SplitCar
             >
               {isLoading ? "Signing in..." : "Sign In"}
             </button>
-
-            <div className="relative my-3 flex items-center justify-center">
-              <span className="h-px w-full bg-[#2A211C]/10 dark:bg-white/10" />
-              <span className="bg-[#FFFDFC] px-3 text-[11px] uppercase tracking-wider text-[#2A211C]/50 dark:bg-[#161412] dark:text-white/50">
-                Or
-              </span>
-              <span className="h-px w-full bg-[#2A211C]/10 dark:bg-white/10" />
-            </div>
-
-            <button
-              type="button"
-              disabled={isLoading}
-              onClick={handleGoogleSignIn}
-              className="flex w-full items-center justify-center gap-2 rounded-full border border-[#2A211C]/20 bg-white py-2.5 text-xs font-semibold text-[#2A211C] transition hover:bg-[#2A211C]/5 dark:border-white/20 dark:bg-white/5 dark:text-white dark:hover:bg-white/10"
-            >
-              <span>Continue with Google</span>
-            </button>
           </form>
         )}
 
         {tab === "signup" && (
           <form onSubmit={handleSignUpSubmit} className="space-y-3.5">
+            <p className="rounded-lg border border-[#F5951C]/30 bg-[#FAF7F1] px-3 py-2 text-[11px] text-[#2A211C]/80 dark:bg-white/5 dark:text-white/80">
+              Both a valid <strong>Email Address</strong> and a verified <strong>Mobile Number</strong> are mandatory for bookings, Zoho invoices, and Document Vault access.
+            </p>
             <div>
               <label className="mb-1 block text-xs font-semibold">Full Name *</label>
               <input
@@ -569,6 +609,35 @@ export function SplitCardAuth({ mode, initialTab = "signin", onClose }: SplitCar
 
         {tab === "complete_mobile" && (
           <form onSubmit={handleCompleteMobileSubmit} className="space-y-4">
+            {showCancelMobilePrompt && (
+              <div className="rounded-xl border border-[#F5951C]/40 bg-[#FAF7F1] p-4 space-y-3 dark:bg-white/5">
+                <p className="text-xs font-semibold text-[#2A211C] dark:text-white">
+                  Mobile verification is required to finish your Google Sign-In. What would you like to do?
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setShowCancelMobilePrompt(false)}
+                    className="rounded-full bg-[#F36523] px-4 py-1.5 text-xs font-bold text-white hover:bg-[#d95317]"
+                  >
+                    Resume Verification
+                  </button>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      setShowCancelMobilePrompt(false);
+                      await signOut();
+                      onClose?.();
+                      closeAuthModal();
+                      router.push("/login");
+                    }}
+                    className="rounded-full border border-[#2A211C]/20 px-4 py-1.5 text-xs font-semibold text-[#2A211C] hover:border-[#F36523] hover:text-[#F36523] dark:border-white/20 dark:text-white"
+                  >
+                    Cancel &amp; Sign Out
+                  </button>
+                </div>
+              </div>
+            )}
             <div>
               <p className="text-xs font-semibold uppercase tracking-wider text-[#F36523]">
                 One Last Step

@@ -28,8 +28,16 @@ export interface InboundLeadPrefill {
   email?: string | null;
   destinationSummary?: string;
   travelMonth?: string | null;
+  startDate?: string | null;
+  endDate?: string | null;
   adultsCount?: number;
   childrenCount?: number;
+  tripScope?: "Domestic" | "International";
+  travelPartyType?: string | null;
+  leadSource?: string | null;
+  departureCity?: string | null;
+  flightAssistance?: string | null;
+  notes?: string | null;
 }
 
 interface NewJourneyModalProps {
@@ -87,18 +95,31 @@ export function NewJourneyModal({
       })
       .catch(() => {});
   }, [dealChannel]);
-  const [tripScope, setTripScope] = useState<"Domestic" | "International">("Domestic");
+  const initialStartDate = inboundLeadPrefill?.startDate || "";
+  const initialEndDate = inboundLeadPrefill?.endDate || "";
+  const initialNightsCount =
+    initialStartDate && initialEndDate
+      ? Math.max(1, diffDaysIso(initialStartDate, initialEndDate))
+      : 5;
+
+  const [tripScope, setTripScope] = useState<"Domestic" | "International">(
+    inboundLeadPrefill?.tripScope || "Domestic"
+  );
   const [destination, setDestination] = useState(inboundLeadPrefill?.destinationSummary || "");
   const [windowMode, setWindowMode] = useState<"exact" | "tentative">(
-    inboundLeadPrefill?.travelMonth ? "tentative" : "exact"
+    initialStartDate && initialEndDate ? "exact" : inboundLeadPrefill?.travelMonth ? "tentative" : "exact"
   );
-  const [startDate, setStartDate] = useState("");
-  const [endDate, setEndDate] = useState("");
-  const [travelYear, setTravelYear] = useState(String(new Date().getFullYear()));
+  const [startDate, setStartDate] = useState(initialStartDate);
+  const [endDate, setEndDate] = useState(initialEndDate);
+  const [travelYear, setTravelYear] = useState(
+    initialStartDate ? initialStartDate.slice(0, 4) : String(new Date().getFullYear())
+  );
   const [travelMonth, setTravelMonth] = useState(inboundLeadPrefill?.travelMonth || "");
-  const [nights, setNights] = useState("5");
-  const [durationLabel, setDurationLabel] = useState("5N/6D");
-  const [travelPartyType, setTravelPartyType] = useState("Family");
+  const [nights, setNights] = useState(String(initialNightsCount));
+  const [durationLabel, setDurationLabel] = useState(formatDurationFromNights(initialNightsCount));
+  const [travelPartyType, setTravelPartyType] = useState(
+    inboundLeadPrefill?.travelPartyType || "Family"
+  );
   const [paxAdults, setPaxAdults] = useState(String(inboundLeadPrefill?.adultsCount ?? 2));
   const [paxChildren, setPaxChildren] = useState(String(inboundLeadPrefill?.childrenCount ?? 0));
 
@@ -131,9 +152,21 @@ export function NewJourneyModal({
       setNights(String(parsedNights));
     }
   }
-  const [leadSource, setLeadSource] = useState("Referral");
+  const [leadSource, setLeadSource] = useState(inboundLeadPrefill?.leadSource || "Referral");
   const [leadOwnerId, setLeadOwnerId] = useState(defaultLeadOwnerId || "");
-  const [notes, setNotes] = useState("");
+  const [notes, setNotes] = useState(() => {
+    const parts: string[] = [];
+    if (inboundLeadPrefill?.departureCity) {
+      parts.push(`Departure City: ${inboundLeadPrefill.departureCity}`);
+    }
+    if (inboundLeadPrefill?.flightAssistance) {
+      parts.push(`Flight Assistance Needed: ${inboundLeadPrefill.flightAssistance}`);
+    }
+    if (inboundLeadPrefill?.notes) {
+      parts.push(inboundLeadPrefill.notes);
+    }
+    return parts.join("\n");
+  });
 
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
