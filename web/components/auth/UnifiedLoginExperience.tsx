@@ -256,7 +256,9 @@ function UnifiedLoginInner({ passwordRotationTitle }: { passwordRotationTitle: s
         setErrorMessage(
           res.status === 401
             ? "Invalid email or password. If you originally signed up with Google, please click 'Continue with Google' above."
-            : data.message || "Sign in failed."
+            : res.status === 404
+              ? `${data.message || "No account found."} If you originally signed up with Google, please click 'Continue with Google' above.`
+              : data.message || "Sign in failed."
         );
         return;
       }

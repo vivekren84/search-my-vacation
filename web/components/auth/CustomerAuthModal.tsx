@@ -115,9 +115,11 @@ export function SplitCardAuth({ mode, initialTab = "signin", onClose }: SplitCar
       const data = await res.json();
 
       if (!res.ok || !data.ok) {
-        if (authMethod === "password" && res.status === 401) {
+        if (authMethod === "password" && (res.status === 401 || res.status === 404)) {
           setError(
-            "Invalid email or password. If you originally signed up with Google, please click 'Continue with Google' above."
+            res.status === 401
+              ? "Invalid email or password. If you originally signed up with Google, please click 'Continue with Google' above."
+              : `${data.message || "No account found."} If you originally signed up with Google, please click 'Continue with Google' above.`
           );
         } else {
           setError(data.message || "Sign in failed.");
