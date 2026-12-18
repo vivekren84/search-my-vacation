@@ -92,6 +92,7 @@ export type JourneyPassportState = {
   preferredDestinations: SelectedDestination[];
   getawayDescription: string;
   departureCity?: string;
+  flightAssistance?: "Yes" | "No" | "Undecided" | "";
   mobile: string;
   journeyReference: string;
   entryContext: JourneyPassportEntryContext;

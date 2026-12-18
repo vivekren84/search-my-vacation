@@ -131,8 +131,13 @@ export async function POST(request: Request) {
         passportReference: parsed.value.passportReference,
         companion: summary.companion || null,
         dreamJourney: summary.dreamJourney || null,
+        travelStyles: summary.travelStyles || [],
+        startDate: summary.startDate || null,
+        endDate: summary.endDate || null,
         getawayDescription: summary.getawayDescription || null,
         travelScope: summary.travelScope || null,
+        departureCity: summary.departureCity || null,
+        flightAssistance: summary.flightAssistance || null,
       },
     });
 

@@ -36,7 +36,7 @@ const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{
 const TOP_LEVEL_KEYS = new Set(["passportReference", "guestName", "mobileNumber", "verificationToken", "passportSummary"]);
 const SUMMARY_KEYS = new Set([
   "name", "mobile", "journeyReference", "companion", "dreamJourney", "travelStyles", "timing",
-  "startDate", "endDate", "preferredDestinations", "getawayDescription", "travelScope", "entryContext", "completedAt", "source",
+  "startDate", "endDate", "preferredDestinations", "getawayDescription", "departureCity", "flightAssistance", "travelScope", "entryContext", "completedAt", "source",
 ]);
 const ENTRY_KEYS = new Set(["feeling", "experience", "inspiration", "destination", "destinationTheme", "source"]);
 // EBC-036 (D-08): Memory Maker now enters via `?mood=memory` (see
@@ -191,6 +191,8 @@ function parseSummary(value: unknown): (JourneyLeadPassportSummary & { source: "
     !Array.isArray(value.preferredDestinations) || value.preferredDestinations.length > MAX_PREFERRED_DESTINATIONS ||
     !value.preferredDestinations.every((item) => isJourneyLeadDestinationShape(item) && boundedString(item.canonicalName, 1, 100)) ||
     typeof value.getawayDescription !== "string" || value.getawayDescription.length > GETAWAY_DESCRIPTION_MAX_LENGTH ||
+    (value.departureCity !== undefined && !boundedString(value.departureCity, 0, 80)) ||
+    (value.flightAssistance !== undefined && value.flightAssistance !== "" && value.flightAssistance !== "Yes" && value.flightAssistance !== "No" && value.flightAssistance !== "Undecided") ||
     (value.travelScope !== undefined && value.travelScope !== "DOMESTIC" && value.travelScope !== "INTERNATIONAL" && value.travelScope !== "ANY") ||
     entryContext === null || typeof value.completedAt !== "string" || Number.isNaN(Date.parse(value.completedAt)) ||
     value.source !== "journey-passport"
@@ -204,6 +206,8 @@ function parseSummary(value: unknown): (JourneyLeadPassportSummary & { source: "
     startDate: value.startDate, endDate: value.endDate,
     preferredDestinations: (value.preferredDestinations as JourneyLeadDestination[]).map((item) => ({ geoPlaceId: item.geoPlaceId, canonicalName: cleanSingleLine(item.canonicalName), placeType: item.placeType })),
     getawayDescription: sanitizeGetawayDescription(value.getawayDescription as string),
+    ...(typeof value.departureCity === "string" && cleanSingleLine(value.departureCity) ? { departureCity: cleanSingleLine(value.departureCity) } : {}),
+    ...(value.flightAssistance === "Yes" || value.flightAssistance === "No" || value.flightAssistance === "Undecided" ? { flightAssistance: value.flightAssistance } : {}),
     ...(value.travelScope ? { travelScope: value.travelScope } : {}),
     ...(entryContext && Object.keys(entryContext).length ? { entryContext } : {}), completedAt: new Date(value.completedAt).toISOString(),
     source: "journey-passport",

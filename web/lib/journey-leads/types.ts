@@ -41,6 +41,8 @@ export type JourneyLeadPassportSummary = {
   // (types/journey-director.ts) this lead summary is built from.
   preferredDestinations: JourneyLeadDestination[];
   getawayDescription: string;
+  departureCity?: string;
+  flightAssistance?: "Yes" | "No" | "Undecided" | "";
   travelScope?: "DOMESTIC" | "INTERNATIONAL" | "ANY";
   entryContext?: {
     // EBC-036 (D-08): "memory" added alongside the other five moods now that

@@ -5656,6 +5656,30 @@ COMMERCIAL & PRICING GOVERNANCE:
                 }
               : null
           );
+          const payload = (lead.payload || {}) as Record<string, unknown>;
+          const noteLines: string[] = [];
+          if (typeof payload.dreamJourney === "string" && payload.dreamJourney) {
+            noteLines.push(`Experience / Mood: ${payload.dreamJourney}`);
+          }
+          if (Array.isArray(payload.travelStyles) && payload.travelStyles.length > 0) {
+            noteLines.push(`Travel Styles: ${payload.travelStyles.join(", ")}`);
+          }
+          if (typeof payload.getawayDescription === "string" && payload.getawayDescription) {
+            noteLines.push(`Client Notes: ${payload.getawayDescription}`);
+          }
+          if (typeof payload.message === "string" && payload.message) {
+            noteLines.push(`Callback Message: ${payload.message}`);
+          }
+          const companionRaw = typeof payload.companion === "string" ? payload.companion : "";
+          const partyType =
+            companionRaw === "Solo" ||
+            companionRaw === "Couple" ||
+            companionRaw === "Family" ||
+            companionRaw === "Friends" ||
+            companionRaw === "Business"
+              ? companionRaw
+              : "Family";
+
           setInboundLeadPrefill({
             enquiryId: lead.id,
             travellerName: lead.traveller_name,
@@ -5663,8 +5687,22 @@ COMMERCIAL & PRICING GOVERNANCE:
             email: lead.email,
             destinationSummary: lead.destination_summary,
             travelMonth: lead.travel_month,
+            startDate: typeof payload.startDate === "string" ? payload.startDate : null,
+            endDate: typeof payload.endDate === "string" ? payload.endDate : null,
             adultsCount: lead.adults_count,
             childrenCount: lead.children_count,
+            tripScope: payload.travelScope === "INTERNATIONAL" ? "International" : "Domestic",
+            travelPartyType: partyType,
+            leadSource:
+              lead.source === "journey_passport"
+                ? "Journey Passport"
+                : lead.source === "contact_enquiry"
+                  ? "Callback / Contact"
+                  : "Website",
+            departureCity: typeof payload.departureCity === "string" ? payload.departureCity : null,
+            flightAssistance:
+              typeof payload.flightAssistance === "string" ? payload.flightAssistance : null,
+            notes: noteLines.join("\n") || null,
           });
           setShowNewJourneyModal(true);
         }}

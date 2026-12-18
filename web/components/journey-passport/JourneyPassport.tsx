@@ -375,6 +375,8 @@ export default function JourneyPassport() {
           name: completedState.name,
           mobile: completedState.mobile,
           journeyReference: passportId,
+          ...(completedState.departureCity?.trim() ? { departureCity: completedState.departureCity.trim() } : {}),
+          ...(completedState.flightAssistance ? { flightAssistance: completedState.flightAssistance } : {}),
           source: "journey-passport",
         },
       });

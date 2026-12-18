@@ -189,6 +189,7 @@ export function createInitialJourneyPassportState(entryContext: JourneyPassportE
     preferredDestinations: [],
     getawayDescription: entryContext.destination ?? "",
     departureCity: "",
+    flightAssistance: "",
     mobile: "",
     journeyReference: "",
     entryContext,
