@@ -9,6 +9,7 @@ export default function ForgotPasswordPage() {
   const [identifier, setIdentifier] = useState("");
   const [channel, setChannel] = useState<"sms" | "email">("sms");
   const [otpSent, setOtpSent] = useState(false);
+  const [resetComplete, setResetComplete] = useState(false);
   const [code, setCode] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [isLoading, setIsLoading] = useState(false);
@@ -42,6 +43,7 @@ export default function ForgotPasswordPage() {
 
   async function handleResetPassword(e: React.FormEvent) {
     e.preventDefault();
+    if (isLoading || resetComplete) return;
     setError(null);
     setSuccess(null);
     setIsLoading(true);
@@ -61,6 +63,7 @@ export default function ForgotPasswordPage() {
       if (!res.ok || !data.ok) {
         setError(data.message || "Unable to reset password.");
       } else {
+        setResetComplete(true);
         setSuccess(data.message || "Password updated. You can now sign in.");
       }
     } catch {
@@ -96,7 +99,19 @@ export default function ForgotPasswordPage() {
             </div>
           )}
 
-          {!otpSent ? (
+          {resetComplete ? (
+            <div className="mt-6 space-y-4">
+              <p className="text-xs leading-5 text-[#2A211C]/80 dark:text-white/80">
+                Your password has been updated. Use your new password to sign in to your Search My Vacation workspace.
+              </p>
+              <Link
+                href="/login"
+                className="block w-full rounded-full bg-[#F36523] py-2.5 text-center text-xs font-bold uppercase tracking-widest text-white hover:bg-[#B72027]"
+              >
+                Go to Sign In
+              </Link>
+            </div>
+          ) : !otpSent ? (
             <form onSubmit={handleSendOtp} className="mt-6 space-y-4">
               <div>
                 <label className="mb-1 block text-xs font-semibold">Registered Email or Mobile (E.164)</label>
