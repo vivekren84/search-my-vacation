@@ -7,7 +7,7 @@ export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
   const limitParam = Number(searchParams.get("limit") || "12");
   const limit = Number.isFinite(limitParam)
-    ? Math.max(1, Math.min(50, Math.floor(limitParam)))
+    ? Math.max(1, Math.min(200, Math.floor(limitParam)))
     : 12;
 
   const publicUrl = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim();

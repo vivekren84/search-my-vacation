@@ -15,21 +15,25 @@ export interface PublicTestimonial {
 
 interface VerifiedReviewsStripProps {
   limit?: number;
+  allowShowMore?: boolean;
   title?: string;
   subtitle?: string;
 }
 
 export function VerifiedReviewsStrip({
   limit = 6,
+  allowShowMore = false,
   title = "Verified Traveller Reviews",
   subtitle = "Direct reflections from guests who travelled with Search My Vacation.",
 }: VerifiedReviewsStripProps) {
   const [reviews, setReviews] = useState<PublicTestimonial[]>([]);
+  const [visibleCount, setVisibleCount] = useState(limit);
   const [loaded, setLoaded] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
-    fetch(`/api/public/testimonials?limit=${limit}`, { cache: "no-store" })
+    const fetchLimit = allowShowMore ? 200 : limit;
+    fetch(`/api/public/testimonials?limit=${fetchLimit}`, { cache: "no-store" })
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
         if (cancelled) return;
@@ -44,11 +48,13 @@ export function VerifiedReviewsStrip({
     return () => {
       cancelled = true;
     };
-  }, [limit]);
+  }, [limit, allowShowMore]);
 
   if (!loaded || reviews.length === 0) {
     return null;
   }
+
+  const displayedReviews = allowShowMore ? reviews.slice(0, visibleCount) : reviews;
 
   return (
     <div className="mt-12 sm:mt-16 pt-10 border-t border-[#e4d2b5] dark:border-white/10">
@@ -67,7 +73,7 @@ export function VerifiedReviewsStrip({
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-        {reviews.map((review) => {
+        {displayedReviews.map((review) => {
           const stars = "★".repeat(Math.max(1, Math.min(5, review.rating || 5)));
           const sourceLabel =
             review.source === "google_business"
@@ -111,6 +117,18 @@ export function VerifiedReviewsStrip({
           );
         })}
       </div>
+
+      {allowShowMore && reviews.length > visibleCount && (
+        <div className="mt-8 flex justify-center">
+          <button
+            type="button"
+            onClick={() => setVisibleCount((prev) => prev + 12)}
+            className="rounded-full border border-[#F36523] bg-[#FAF7F1] px-6 py-2.5 text-xs font-bold uppercase tracking-wider text-[#F36523] transition hover:bg-[#F36523] hover:text-white dark:bg-[#1E1A17] dark:text-[#F5951C] dark:border-[#F5951C] dark:hover:bg-[#F36523] dark:hover:text-white"
+          >
+            Show More Reviews ({reviews.length - visibleCount} more)
+          </button>
+        </div>
+      )}
     </div>
   );
 }

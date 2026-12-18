@@ -43,7 +43,7 @@ export default async function TravellerStoriesPage() {
 
           <TravellerStoryGrid journeys={journeys} />
 
-          <VerifiedReviewsStrip limit={12} />
+          <VerifiedReviewsStrip limit={12} allowShowMore />
         </div>
       </section>
 
