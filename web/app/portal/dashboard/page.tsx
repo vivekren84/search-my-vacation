@@ -1343,32 +1343,24 @@ export default function PortalDashboardPage() {
     });
 
     try {
-      // 1. Submit trip deal to relational CRM (Pillar A)
-      const tripPayload = {
-        customerId: isLinkedToExisting && matchedCustomer ? matchedCustomer.id : undefined,
-        primaryName: clientFormName.trim(),
-        primaryMobile: clientFormPhone.trim() || undefined,
-        primaryEmail: clientFormEmail.trim() || undefined,
-        dealChannel: tripFormChannel,
-        destination: tripFormDestination.trim() || "Bespoke Slow-Travel Journey",
-        travelYear: tripFormYear,
-        travelMonth: tripFormMonth,
-        durationLabel: tripFormDuration,
-        paxAdults: tripFormAdults,
-        paxChildren: tripFormChildren,
-        dealStage: tripFormStage,
-        quotePrice: Number(tripFormQuotePrice) || 0,
-        notes: tripFormNotes.trim() || clientFormInitialNote.trim() || undefined,
-      };
-
-      const tripRes = await fetch("/api/portal/crm/trips", {
+      // 1. R1712-01: Create/match Customer Master ONLY (do NOT auto-insert a dummy journey deal)
+      const custRes = await fetch("/api/portal/crm/customers", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(tripPayload),
+        body: JSON.stringify({
+          customerId: isLinkedToExisting && matchedCustomer ? matchedCustomer.id : undefined,
+          primaryName: clientFormName.trim(),
+          primaryMobile: clientFormPhone.trim() || undefined,
+          primaryEmail: clientFormEmail.trim() || undefined,
+        }),
       });
-      const tripData = await tripRes.json();
+      const custData = await custRes.json().catch(() => ({}));
+      if (!custRes.ok || !custData.ok) {
+        setClientSubmitError(custData.message || "Failed to save customer master record.");
+        return;
+      }
 
-      // 2. Also register in client CRM for backward compatibility
+      // 2. Also register in client CRM for tags, companions, and discovery note
       const res = await fetch("/api/portal/crm/clients", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -1386,11 +1378,11 @@ export default function PortalDashboardPage() {
         }),
       });
 
-      const data = await res.json();
+      await res.json().catch(() => ({}));
 
-      const createdRef = tripData.dealReferenceId || "Deal";
+      const createdCode = custData.customerCode || "Customer";
       setClientSubmitSuccess(
-        `Client and journey deal (${createdRef}) successfully cataloged and linked.`
+        `Client (${createdCode}) successfully cataloged.`
       );
 
       // Refresh relational CRM lists
@@ -2898,8 +2890,8 @@ COMMERCIAL & PRICING GOVERNANCE:
                             <span
                               className={`text-[10px] uppercase font-bold tracking-wider px-2 py-0.5 rounded-full ${
                                 trip.dealChannel === "VENDOR"
-                                  ? "bg-purple-500/15 text-purple-700 dark:text-purple-300 border border-purple-500/30"
-                                  : "bg-blue-500/15 text-blue-700 dark:text-blue-300 border border-blue-500/30"
+                                  ? "bg-amber-500/15 text-amber-800 dark:text-amber-300 border border-amber-500/35"
+                                  : "bg-[#FAF7F1] text-[#F36523] border border-[#F36523]/40 dark:bg-[#F36523]/15 dark:text-[#F5951C] dark:border-[#F5951C]/40"
                               }`}
                             >
                               {trip.dealChannel} DEAL
@@ -3123,7 +3115,7 @@ COMMERCIAL & PRICING GOVERNANCE:
                               )}
                             </div>
 
-                            {cust.recentTrips && cust.recentTrips.length > 0 && (
+                            {cust.recentTrips && cust.recentTrips.length > 0 ? (
                               <div className="pt-2 border-t border-[#E2E8F0] dark:border-white/5">
                                 <span className="text-[10px] uppercase font-bold tracking-wider text-[#475569] dark:text-zinc-400 block mb-1">
                                   Linked Journeys:
@@ -3138,6 +3130,12 @@ COMMERCIAL & PRICING GOVERNANCE:
                                     </span>
                                   ))}
                                 </div>
+                              </div>
+                            ) : (
+                              <div className="pt-2 border-t border-[#E2E8F0] dark:border-white/5">
+                                <p className="text-xs italic text-[#64748B] dark:text-zinc-400">
+                                  No journeys yet
+                                </p>
                               </div>
                             )}
                           </div>
@@ -3174,7 +3172,7 @@ COMMERCIAL & PRICING GOVERNANCE:
                               }}
                               className="text-xs px-3 py-1.5 rounded-lg bg-[#F5951C] text-[#0F172A] font-bold uppercase tracking-wider hover:bg-[#e08515] transition shadow-sm"
                             >
-                              + New Journey
+                              {cust.tripsCount === 0 ? "+ Create First Journey" : "+ New Journey"}
                             </button>
                           </div>
                         </div>

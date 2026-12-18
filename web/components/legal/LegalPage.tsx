@@ -8,21 +8,21 @@ import { siteContact } from "@/config/contact.config";
 
 function LegalContact() {
   return (
-  <div className="mt-5 rounded-2xl border border-[#e1ceb0] bg-white p-6 text-[#2A211C] dark:border-white/10 dark:bg-[#161412] dark:text-[#F5EFEA]">
+  <div className="mt-5 min-w-0 rounded-2xl border border-[#e1ceb0] bg-white p-6 text-[#2A211C] dark:border-white/10 dark:bg-[#161412] dark:text-[#F5EFEA]">
     <p className="font-semibold text-[#2A211C] dark:text-white">
       {siteBrand.name}
     </p>
 
-    <div className="mt-5 flex flex-col items-start gap-3">
+    <div className="mt-5 flex min-w-0 flex-col items-start gap-3">
       <a
-        className="underline underline-offset-4"
+        className="max-w-full break-all underline underline-offset-4 [overflow-wrap:anywhere]"
         href={siteContact.emailHref}
       >
         {siteContact.email}
       </a>
 
       <a
-        className="underline underline-offset-4"
+        className="max-w-full break-words underline underline-offset-4"
         href={siteContact.primaryPhoneHref}
       >
         {siteContact.phoneDisplay}
@@ -103,7 +103,7 @@ if (emailRegex.test(block)) {
       {block.split(match[0])[0]}
       <a
         href={match[2]}
-        className="underline underline-offset-4"
+        className="max-w-full break-all underline underline-offset-4 [overflow-wrap:anywhere]"
       >
         {match[1]}
       </a>

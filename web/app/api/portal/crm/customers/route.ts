@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { getSupabaseAdminConfig } from "@/lib/supabase/admin";
+import { hasProhibitedBrandTerm } from "@/lib/portal/trip-helpers";
 import {
   validateDobBounds,
   validateEmailWithTypoHint,
@@ -414,5 +415,122 @@ export async function DELETE(request: Request) {
     return NextResponse.json({ ok: true, message: "Customer archived." });
   } catch (err: any) {
     return NextResponse.json({ ok: false, message: err.message || "Failed to archive customer." }, { status: 500 });
+  }
+}
+
+/**
+ * POST /api/portal/crm/customers
+ * R1712-01: Create or match a workspace_customers (CUST-XXXXX) master record ONLY,
+ * without auto-creating a phantom workspace_trips / workspace_deals record.
+ */
+export async function POST(request: Request) {
+  try {
+    const body = await request.json();
+
+    if (body.customerCode !== undefined || body.customer_code !== undefined) {
+      return NextResponse.json(
+        { ok: false, message: "System Integrity Guardrail: customer_code (CUST-XXXXX) is auto-sequenced." },
+        { status: 400 }
+      );
+    }
+
+    if (hasProhibitedBrandTerm(body)) {
+      return NextResponse.json(
+        {
+          ok: false,
+          message:
+            "Brand Tone Guardrail: Prohibited terminology detected. Use terms like premier, artisanal, bespoke, or high-touch.",
+        },
+        { status: 400 }
+      );
+    }
+
+    const nameCheck = validatePersonName(body.primaryName);
+    if (!nameCheck.ok) {
+      return NextResponse.json({ ok: false, message: nameCheck.message }, { status: 400 });
+    }
+
+    let cleanedPrimaryMobile: string | null = null;
+    if (body.primaryMobile && String(body.primaryMobile).trim()) {
+      const m1 = validateMobileE164(body.primaryMobile);
+      if (!m1.ok) return NextResponse.json({ ok: false, message: m1.message }, { status: 400 });
+      cleanedPrimaryMobile = m1.e164;
+    }
+
+    const emailCheck = validateEmailWithTypoHint(body.primaryEmail);
+    if (!emailCheck.ok) {
+      return NextResponse.json({ ok: false, message: emailCheck.message }, { status: 400 });
+    }
+    const cleanedEmail = emailCheck.email || null;
+
+    const config = getSupabaseAdminConfig();
+    if (!config) {
+      return NextResponse.json(
+        { ok: false, message: "Database configuration missing." },
+        { status: 500 }
+      );
+    }
+
+    const { projectUrl, secretKey } = config;
+    const headers = {
+      apikey: secretKey,
+      Authorization: `Bearer ${secretKey}`,
+      "Content-Type": "application/json",
+      Prefer: "return=representation",
+    };
+
+    if (body.customerId) {
+      const existingRes = await fetch(
+        `${projectUrl}/rest/v1/workspace_customers?id=eq.${encodeURIComponent(String(body.customerId))}&limit=1`,
+        { method: "GET", headers, signal: AbortSignal.timeout(4000) }
+      );
+      if (existingRes.ok) {
+        const rows = (await existingRes.json()) as any[];
+        if (rows[0]) {
+          return NextResponse.json({
+            ok: true,
+            existing: true,
+            id: rows[0].id,
+            customerCode: rows[0].customer_code,
+            customer: rows[0],
+          });
+        }
+      }
+    }
+
+    const insRes = await fetch(`${projectUrl}/rest/v1/workspace_customers`, {
+      method: "POST",
+      headers,
+      body: JSON.stringify({
+        primary_name: nameCheck.sanitized,
+        primary_mobile: cleanedPrimaryMobile,
+        primary_email: cleanedEmail,
+        needs_contact_enrichment: !cleanedPrimaryMobile && !cleanedEmail,
+      }),
+      signal: AbortSignal.timeout(5000),
+    });
+
+    if (!insRes.ok) {
+      const errText = await insRes.text();
+      return NextResponse.json(
+        { ok: false, message: `Failed to create customer: ${errText}` },
+        { status: 502 }
+      );
+    }
+
+    const createdRows = (await insRes.json()) as any[];
+    const created = createdRows[0];
+    return NextResponse.json({
+      ok: true,
+      existing: false,
+      id: created?.id,
+      customerCode: created?.customer_code,
+      customer: created,
+    });
+  } catch (err: any) {
+    return NextResponse.json(
+      { ok: false, message: err?.message || "Internal server error" },
+      { status: 500 }
+    );
   }
 }

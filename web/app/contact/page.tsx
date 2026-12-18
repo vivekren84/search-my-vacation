@@ -29,9 +29,9 @@ export default function ContactPage() {
                 <h2 className="font-semibold text-[#2A211C] dark:text-white">Phone</h2>
                 <a className="mt-2 inline-flex min-h-11 items-center font-semibold text-[#2A211C] underline decoration-[#F5951C] underline-offset-4 dark:text-white" href={siteContact.primaryPhoneHref}>{siteContact.phoneDisplay}</a>
               </div>
-              <div>
+              <div className="min-w-0">
                 <h2 className="font-semibold text-[#2A211C] dark:text-white">Email</h2>
-                <a className="mt-2 inline-flex min-h-11 items-center underline dark:text-white" href={siteContact.emailHref}>{siteContact.email}</a>
+                <a className="mt-2 inline-flex min-h-11 max-w-full items-center break-all underline [overflow-wrap:anywhere] dark:text-white" href={siteContact.emailHref}>{siteContact.email}</a>
                 <p className="mt-3 leading-7 dark:text-white/75">We usually respond within four business hours.</p>
               </div>
               <div>
