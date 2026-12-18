@@ -130,6 +130,10 @@ export function normalizeMobileE164(raw: string | null | undefined): string {
   if (cleaned.startsWith("00")) {
     cleaned = "+" + cleaned.slice(2);
   }
+  const plus91Zero = cleaned.match(/^\+910([6-9]\d{9})$/);
+  if (plus91Zero) {
+    return `+91${plus91Zero[1]}`;
+  }
   if (!cleaned.startsWith("+")) {
     cleaned = cleaned.replace(/^0+/, "");
     if (/^[6-9]\d{9}$/.test(cleaned)) {

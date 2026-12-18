@@ -20,10 +20,20 @@ export function isValidEmail(email: string): boolean {
 }
 
 export function normalizeMobileE164(raw: string): string | null {
-  const cleaned = raw.trim().replace(/[\s()-]/g, "");
-  if (E164_REGEX.test(cleaned)) return cleaned;
-  // Convenience: 10-digit Indian mobile -> +91
+  const cleaned = raw
+    .replace(/[\u200B-\u200F\u202A-\u202E\u2066-\u2069]/g, "")
+    .trim()
+    .replace(/[\s()-]/g, "");
+  if (!cleaned) return null;
+  // R1712-05: Normalize Indian (+91) numbers with trunk 0 or 91 prefix
+  const plus91Zero = cleaned.match(/^\+910([6-9]\d{9})$/);
+  if (plus91Zero) return `+91${plus91Zero[1]}`;
+  const leadingZero = cleaned.match(/^0([6-9]\d{9})$/);
+  if (leadingZero) return `+91${leadingZero[1]}`;
+  const leading91 = cleaned.match(/^91([6-9]\d{9})$/);
+  if (leading91) return `+91${leading91[1]}`;
   if (/^[6-9]\d{9}$/.test(cleaned)) return `+91${cleaned}`;
+  if (E164_REGEX.test(cleaned)) return cleaned;
   return null;
 }
 
