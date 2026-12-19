@@ -16,7 +16,7 @@ import Container from "./Container";
 // and preserved for future reuse; only this footer link is removed. See
 // docs/09-Development/EBCR1.2-009-EXPERIENCES-RETIREMENT-IMPLEMENTATION.md.
 const links = [
-  { title: "Discover", items: [["Destinations", "/destinations"], ["Travel Inspiration", "/travel-inspiration"], ["Plan My Experience", "/journey-passport"]] },
+  { title: "Discover", items: [["Destinations", "/destinations"], ["Travel Inspiration", "/travel-inspiration"], ["2027 Holiday Calendar", "/holidays-2027"], ["Plan My Experience", "/journey-passport"]] },
   { title: "About", items: [["About Us", "/about"], ["Our Promise", "/about#our-promise"], ["Contact Us", "/contact"]] },
   { title: "Support", items: [["Privacy Policy", "/privacy-policy"], ["Terms and Conditions", "/terms-and-conditions"], ["Sign In", "/portal/login"]] },
 ] as const;
