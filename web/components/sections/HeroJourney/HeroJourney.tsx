@@ -69,8 +69,9 @@ export default function HeroJourney() {
         }}
       />
 
-      {/* Foreground Content (shifted left-of-center on desktop so right 22% remains unobstructed) */}
-      <div className="relative z-10 flex w-full max-w-4xl flex-col items-center px-5 py-8 text-center sm:px-8 sm:py-16 lg:ml-[7%] lg:mr-auto lg:py-20">
+      {/* Foreground Content: Main Hero + Plan Your 2027 Travels Spotlight */}
+      <div className="relative z-10 mx-auto flex w-full max-w-[86rem] flex-col items-center gap-8 px-5 py-8 sm:px-8 sm:py-14 xl:flex-row xl:items-center xl:justify-between xl:gap-10 xl:px-12 xl:py-20">
+        <div className="flex w-full max-w-3xl flex-col items-center text-center xl:items-center">
         {/* Eyebrow Pill */}
         <p className="inline-flex items-center rounded-full border border-[#F5C26B]/45 bg-[#1C1814]/70 px-4 py-1.5 text-[11px] font-semibold uppercase tracking-[0.26em] text-[#FAF6F0] backdrop-blur-md shadow-sm">
           YOUR JOURNEY, YOUR FEELING
@@ -125,6 +126,40 @@ export default function HeroJourney() {
           </a>
         </div>
 
+        {/* Mobile / Tablet Compact 2027 Calendar Card (< 1280px) — Visible Above Mood Cards */}
+        <Link
+          href="/holidays-2027"
+          aria-label="Open 2027 India Holiday and Travel Calendar"
+          className="mt-4 flex w-full items-center gap-3.5 rounded-2xl border border-[#F5C26B]/45 bg-[#181410]/75 p-3 text-left text-[#FAF6F0] backdrop-blur-md shadow-lg transition hover:border-[#F5951C] xl:hidden"
+        >
+          <div className="relative flex h-16 w-14 shrink-0 flex-col overflow-hidden rounded-lg border border-[#EADFD2] bg-[#FFFDF9] text-[#231F1D] shadow-sm">
+            <div className="flex justify-evenly bg-[#2A211C] px-1 py-0.5">
+              {Array.from({ length: 4 }).map((_, idx) => (
+                <span key={idx} aria-hidden="true" className="h-1.5 w-1 rounded-full bg-[#FAF7F1]" />
+              ))}
+            </div>
+            <div className="relative flex-1 overflow-hidden">
+              <img src="/images/golden-hour.png" alt="" className="h-full w-full object-cover" />
+              <div className="absolute inset-0 bg-white/65" />
+              <div className="absolute inset-0 flex flex-col items-center justify-center text-center">
+                <span className="font-serif text-[8px] font-semibold leading-none">Calendar</span>
+                <span className="font-serif text-sm font-extrabold leading-tight">2027</span>
+              </div>
+            </div>
+          </div>
+          <div className="min-w-0 flex-1">
+            <p className="font-serif text-sm font-bold text-[#FAF6F0]">
+              Plan Your 2027 Travels
+            </p>
+            <p className="mt-0.5 text-[11px] leading-snug text-[#FAF6F0]/80">
+              Mark holidays, long weekends &amp; getaways
+            </p>
+          </div>
+          <span className="shrink-0 rounded-full bg-[#F5951C] px-3 py-1.5 text-[10px] font-extrabold uppercase tracking-wider text-[#1C1814]">
+            View
+          </span>
+        </Link>
+
         {/* Interactive 5-Card Staggered Grid (3 Top + 2 Bottom Centered on Desktop; Stacked on Mobile) */}
         <div className="mt-6 flex w-full flex-wrap justify-center gap-3 md:mt-8 md:gap-4">
           {FEELING_CARDS.map((card) => (
@@ -170,6 +205,71 @@ export default function HeroJourney() {
             Thoughtfully curated. Entirely yours.
           </p>
         </div>
+        </div>
+
+        {/* Right Spotlight: Plan Your 2027 Travels (Desk Calendar + CTA, Desktop >= 1280px) */}
+        <aside
+          aria-label="2027 India Holiday & Travel Calendar"
+          className="hidden xl:flex xl:mb-16 xl:w-full xl:max-w-md xl:flex-row xl:items-center xl:gap-4 xl:border-l xl:border-white/35 xl:pl-8 xl:text-left xl:text-[#FAF6F0]"
+        >
+          {/* Spiral Desk Calendar Card */}
+          <Link
+            href="/holidays-2027"
+            aria-label="Open 2027 Travel Calendar"
+            className="group relative flex w-36 shrink-0 flex-col overflow-hidden rounded-xl border border-[#EADFD2] bg-[#FFFDF9] text-[#231F1D] shadow-[0_14px_28px_rgba(0,0,0,0.45)] transition-transform duration-300 hover:-translate-y-1 sm:w-40"
+          >
+            {/* Spiral Rings */}
+            <div className="flex justify-evenly bg-[#2A211C] px-2 py-1">
+              {Array.from({ length: 7 }).map((_, idx) => (
+                <span
+                  key={idx}
+                  aria-hidden="true"
+                  className="h-2.5 w-1.5 rounded-full border border-[#D8C7B4] bg-[#FAF7F1]"
+                />
+              ))}
+            </div>
+            <div className="relative h-20 w-full overflow-hidden">
+              <img
+                src="/images/golden-hour.png"
+                alt="2027 Travel Calendar"
+                className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
+              />
+              <div className="absolute inset-0 bg-gradient-to-b from-white/75 via-white/35 to-transparent" />
+              <div className="absolute inset-x-0 top-1.5 px-2 text-center">
+                <p className="font-serif text-[11px] font-semibold leading-tight text-[#231F1D]">
+                  Travel Calendar
+                </p>
+                <p className="font-serif text-xl font-extrabold leading-none text-[#231F1D]">
+                  2027
+                </p>
+              </div>
+            </div>
+            <div className="h-2 w-full bg-gradient-to-r from-[#C89D66] via-[#E5C18A] to-[#B68952]" />
+          </Link>
+
+          {/* Spotlight Copy & CTA */}
+          <div className="flex flex-col items-center sm:items-start sm:pr-8 xl:pr-0">
+            <h2 className="font-serif text-2xl font-bold leading-tight text-[#FAF6F0] drop-shadow-sm">
+              Plan Your <span className="block sm:inline">2027 Travels</span>
+            </h2>
+            <p className="mt-1.5 max-w-[230px] text-xs leading-relaxed text-[#FAF6F0]/90 sm:text-sm">
+              Mark holidays, long weekends and your next getaway.
+            </p>
+            <Link
+              href="/holidays-2027"
+              className="mt-4 inline-flex min-h-[42px] items-center gap-2 rounded-full bg-[#F5951C] px-5 py-2 text-xs font-extrabold uppercase tracking-wider text-[#1C1814] shadow-[0_8px_20px_rgba(0,0,0,0.35)] transition hover:bg-[#F36523] hover:text-white focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#F5C26B]"
+            >
+              <svg className="h-4 w-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.2}>
+                <path
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2M7 10l5 5 5-5M12 15V3"
+                />
+              </svg>
+              Download 2027 Calendar
+            </Link>
+          </div>
+        </aside>
       </div>
     </section>
   );
