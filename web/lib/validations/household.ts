@@ -1,3 +1,14 @@
+import {
+  DEFAULT_PHONE_COUNTRY,
+  normalizeE164,
+  preNormalizePhoneInput,
+  validateCountryAwareMobile,
+  validateSecondaryPhone,
+} from "@/lib/phone/phone-normalization";
+import type { CountryCode } from "libphonenumber-js/max";
+
+export { validateSecondaryPhone };
+
 export type HouseholdRelationship =
   | "spouse"
   | "child"
@@ -119,55 +130,23 @@ export function getRelationshipLabel(rel: string | null | undefined): string {
   return RELATIONSHIP_OPTIONS.find((o) => o.value === key)?.label || "Extended Family / Companion";
 }
 
-export function normalizeMobileE164(raw: string | null | undefined): string {
+export function normalizeMobileE164(
+  raw: string | null | undefined,
+  defaultCountry: CountryCode = DEFAULT_PHONE_COUNTRY
+): string {
   if (!raw) return "";
-  // Strip spaces, hyphens, parentheses, and invisible Unicode directional characters
-  let cleaned = String(raw)
-    .replace(/[\u200B-\u200F\u202A-\u202E\u2066-\u2069]/g, "")
-    .replace(/[\s()-]/g, "")
-    .trim();
-  if (!cleaned) return "";
-  if (cleaned.startsWith("00")) {
-    cleaned = "+" + cleaned.slice(2);
-  }
-  const plus91Zero = cleaned.match(/^\+910([6-9]\d{9})$/);
-  if (plus91Zero) {
-    return `+91${plus91Zero[1]}`;
-  }
-  if (!cleaned.startsWith("+")) {
-    cleaned = cleaned.replace(/^0+/, "");
-    if (/^[6-9]\d{9}$/.test(cleaned)) {
-      cleaned = "+91" + cleaned;
-    } else if (/^\d{7,15}$/.test(cleaned)) {
-      cleaned = "+" + cleaned;
-    }
-  }
-  return cleaned;
+  const strict = normalizeE164(String(raw), defaultCountry);
+  if (strict) return strict;
+  return preNormalizePhoneInput(String(raw), defaultCountry);
 }
 
 export function validateMobileE164(
-  raw: string | null | undefined
-): { ok: true; e164: string } | { ok: false; message: string } {
-  const e164 = normalizeMobileE164(raw);
-  if (!e164) {
-    return { ok: false, message: "Mobile number is required." };
-  }
-  if (e164.startsWith("+91")) {
-    if (!/^\+91[6-9]\d{9}$/.test(e164)) {
-      return {
-        ok: false,
-        message: "Enter a valid 10-digit Indian mobile number starting with 6, 7, 8, or 9 (e.g. +91 98401 12345).",
-      };
-    }
-    return { ok: true, e164 };
-  }
-  if (!/^\+[1-9]\d{6,14}$/.test(e164)) {
-    return {
-      ok: false,
-      message: "Enter a valid mobile number with country code (7 to 15 digits, e.g. +91 98401 12345).",
-    };
-  }
-  return { ok: true, e164 };
+  raw: string | null | undefined,
+  defaultCountry: CountryCode = DEFAULT_PHONE_COUNTRY
+): { ok: true; e164: string } | { ok: false; message: string; isLandline?: boolean } {
+  const res = validateCountryAwareMobile(raw, defaultCountry);
+  if (!res.ok) return res;
+  return { ok: true, e164: res.e164 };
 }
 
 const EMAIL_TYPO_MAP: Record<string, string> = {

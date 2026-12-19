@@ -27,6 +27,8 @@ import { TaskInboxModal } from "@/components/portal/TaskInboxModal";
 import { NewsletterSubscribersModal } from "@/components/portal/NewsletterSubscribersModal";
 import { MembershipConfigsModal } from "@/components/portal/MembershipConfigsModal";
 import { ExecutiveAnalyticsModal } from "@/components/portal/ExecutiveAnalyticsModal";
+import { validateMobileE164, validateSecondaryPhone } from "@/lib/validations/household";
+import type { CountryCode } from "libphonenumber-js/max";
 
 interface StaffSession {
   fullName: string;
@@ -280,6 +282,18 @@ export default function PortalDashboardPage() {
   const [clientSubmitError, setClientSubmitError] = useState<string | null>(null);
   const [clientSubmitSuccess, setClientSubmitSuccess] = useState<string | null>(null);
   const [duplicateWarning, setDuplicateWarning] = useState<string | null>(null);
+  const [clientFormCountry, setClientFormCountry] = useState<CountryCode>("IN");
+  const [clientFormSecondaryPhone, setClientFormSecondaryPhone] = useState("");
+  const [clientPhoneValidationError, setClientPhoneValidationError] = useState<string | null>(null);
+  const [duplicateMatchKind, setDuplicateMatchKind] = useState<
+    "active_customer" | "archived_customer" | "auth_account_only" | null
+  >(null);
+  const [matchedAuthAccount, setMatchedAuthAccount] = useState<{
+    id: string;
+    fullName: string;
+    email: string | null;
+    mobileE164: string | null;
+  } | null>(null);
 
   // Release 1.5.1 Relational CRM State (Pillar A)
   const [crmTrips, setCrmTrips] = useState<CrmTripItem[]>([]);
@@ -1273,20 +1287,52 @@ export default function PortalDashboardPage() {
     }
   }
 
-  async function handleBlurDuplicateCheck() {
-    if (!clientFormEmail.trim() && (!clientFormPhone.trim() || clientFormPhone.trim() === "+91")) {
+  async function runClientDuplicateCheck() {
+    const rawPhone = clientFormPhone.trim();
+    const rawEmail = clientFormEmail.trim();
+    const isBareIndiaPrefix = rawPhone === "+91" || rawPhone === "";
+
+    if (!isBareIndiaPrefix) {
+      const phoneCheck = validateMobileE164(rawPhone, clientFormCountry);
+      if (!phoneCheck.ok) {
+        setClientPhoneValidationError(phoneCheck.message);
+      } else {
+        setClientPhoneValidationError(null);
+      }
+    } else {
+      setClientPhoneValidationError(null);
+    }
+
+    if (!rawEmail && isBareIndiaPrefix) {
+      setDuplicateWarning(null);
+      setMatchedCustomer(null);
+      setMatchedAuthAccount(null);
+      setDuplicateMatchKind(null);
       return;
     }
+
     try {
       const res = await fetch(
-        `/api/portal/crm/clients/duplicate-check?email=${encodeURIComponent(
-          clientFormEmail.trim()
-        )}&phone=${encodeURIComponent(clientFormPhone.trim())}`
+        `/api/portal/crm/clients/duplicate-check?email=${encodeURIComponent(rawEmail)}&phone=${encodeURIComponent(
+          isBareIndiaPrefix ? "" : rawPhone
+        )}&country=${encodeURIComponent(clientFormCountry)}`
       );
       const data = await res.json();
       if (data && data.ok && data.duplicate?.hasDuplicate) {
         setDuplicateWarning(data.duplicate.warningMessage || "Existing client record found.");
-        if (data.duplicate.isDatabaseCustomer) {
+        const kind = data.duplicate.matchKind || (data.duplicate.isArchived ? "archived_customer" : "active_customer");
+        setDuplicateMatchKind(kind);
+
+        if (kind === "auth_account_only") {
+          setMatchedCustomer(null);
+          setMatchedAuthAccount({
+            id: data.duplicate.authAccountId,
+            fullName: data.duplicate.matchedCustomerName,
+            email: data.duplicate.matchedEmail || null,
+            mobileE164: data.duplicate.matchedMobile || null,
+          });
+        } else if (data.duplicate.isDatabaseCustomer) {
+          setMatchedAuthAccount(null);
           setMatchedCustomer({
             id: data.duplicate.matchedCustomerId,
             customerCode: data.duplicate.matchedCustomerCode,
@@ -1300,10 +1346,35 @@ export default function PortalDashboardPage() {
       } else {
         setDuplicateWarning(null);
         setMatchedCustomer(null);
+        setMatchedAuthAccount(null);
+        setDuplicateMatchKind(null);
         setIsLinkedToExisting(false);
       }
     } catch {}
   }
+
+  function handleBlurDuplicateCheck() {
+    void runClientDuplicateCheck();
+  }
+
+  useEffect(() => {
+    if (!showAddClientModal) return;
+    const rawPhone = clientFormPhone.trim();
+    const rawEmail = clientFormEmail.trim();
+    if ((!rawPhone || rawPhone === "+91") && !rawEmail) {
+      setClientPhoneValidationError(null);
+      setDuplicateWarning(null);
+      setMatchedCustomer(null);
+      setMatchedAuthAccount(null);
+      setDuplicateMatchKind(null);
+      return;
+    }
+    const timer = setTimeout(() => {
+      void runClientDuplicateCheck();
+    }, 350);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [showAddClientModal, clientFormPhone, clientFormEmail, clientFormCountry]);
 
   async function handleCreateClientSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -1316,6 +1387,25 @@ export default function PortalDashboardPage() {
     }
     if (!clientFormLeadSource) {
       setClientSubmitError("Lead Source attribution is mandatory.");
+      return;
+    }
+    const phoneCheck = validateMobileE164(clientFormPhone, clientFormCountry);
+    if (!phoneCheck.ok) {
+      setClientPhoneValidationError(phoneCheck.message);
+      setClientSubmitError(phoneCheck.message);
+      return;
+    }
+    if (clientFormSecondaryPhone.trim()) {
+      const secCheck = validateSecondaryPhone(clientFormSecondaryPhone, clientFormCountry);
+      if (!secCheck.ok) {
+        setClientSubmitError(`Secondary / Landline: ${secCheck.message}`);
+        return;
+      }
+    }
+    if (duplicateMatchKind === "active_customer" || duplicateMatchKind === "archived_customer") {
+      setClientSubmitError(
+        duplicateWarning || "A client dossier already exists for this mobile number. Open or restore the existing dossier instead."
+      );
       return;
     }
 
@@ -1343,18 +1433,26 @@ export default function PortalDashboardPage() {
     });
 
     try {
-      // 1. R1712-01: Create/match Customer Master ONLY (do NOT auto-insert a dummy journey deal)
+      // 1. R1712-01 / R1712-13: Create Customer Master ONLY with country-aware validation + 409 conflict safety net
       const custRes = await fetch("/api/portal/crm/customers", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           customerId: isLinkedToExisting && matchedCustomer ? matchedCustomer.id : undefined,
           primaryName: clientFormName.trim(),
-          primaryMobile: clientFormPhone.trim() || undefined,
+          primaryMobile: phoneCheck.e164,
+          secondaryMobile: clientFormSecondaryPhone.trim() || undefined,
           primaryEmail: clientFormEmail.trim() || undefined,
+          defaultCountry: clientFormCountry,
         }),
       });
       const custData = await custRes.json().catch(() => ({}));
+      if (custRes.status === 409) {
+        setDuplicateWarning(custData.message || "A client dossier already exists with this mobile number.");
+        setDuplicateMatchKind(custData.conflictType || "active_customer");
+        setClientSubmitError(custData.message || "Duplicate mobile number blocked.");
+        return;
+      }
       if (!custRes.ok || !custData.ok) {
         setClientSubmitError(custData.message || "Failed to save customer master record.");
         return;
@@ -1391,7 +1489,14 @@ export default function PortalDashboardPage() {
       // Reset form
       setClientFormName("");
       setClientFormEmail("");
+      setClientFormCountry("IN");
       setClientFormPhone("+91 ");
+      setClientFormSecondaryPhone("");
+      setClientPhoneValidationError(null);
+      setDuplicateWarning(null);
+      setMatchedCustomer(null);
+      setMatchedAuthAccount(null);
+      setDuplicateMatchKind(null);
       setClientFormCity("");
       setTripFormDestination("");
       setTripFormQuotePrice("");
@@ -4814,7 +4919,7 @@ COMMERCIAL & PRICING GOVERNANCE:
                 <span>{clientSubmitError}</span>
               </div>
             )}
-            {duplicateWarning && (
+            {duplicateWarning && !matchedCustomer && !matchedAuthAccount && (
               <div className="mb-4 p-3.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-800 dark:text-amber-300 text-xs space-y-1">
                 <p className="font-bold flex items-center gap-1.5">
                   <span>⚠️</span> Existing Client Match Detected
@@ -4823,43 +4928,78 @@ COMMERCIAL & PRICING GOVERNANCE:
               </div>
             )}
 
-            {matchedCustomer && (
-              <div className="mb-4 p-4 rounded-xl border border-amber-500/40 bg-amber-500/10 text-xs space-y-2.5">
+            {matchedAuthAccount && duplicateMatchKind === "auth_account_only" && (
+              <div className="mb-4 p-4 rounded-xl border border-[#F5951C]/50 bg-[#FAF7F1] dark:bg-[#F5951C]/10 text-xs space-y-2.5">
                 <div className="flex items-center justify-between">
-                  <span className="font-bold text-amber-800 dark:text-amber-300 flex items-center gap-1.5">
-                    <span>⭐</span> Returning Customer Detected ({matchedCustomer.customerCode})
+                  <span className="font-bold text-[#F36523] flex items-center gap-1.5">
+                    <span>🔗</span> Existing Website Profile Found (No CRM Dossier Yet)
                   </span>
-                  <span className="text-[10px] font-mono font-semibold px-2 py-0.5 rounded bg-amber-500/20 text-amber-900 dark:text-amber-200">
+                </div>
+                <p className="text-[#2A211C] dark:text-amber-100">
+                  <strong>{matchedAuthAccount.fullName}</strong> ({matchedAuthAccount.mobileE164 || matchedAuthAccount.email}) already has a portal login. Link their details to unify portal &amp; CRM records.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (matchedAuthAccount.fullName) setClientFormName(matchedAuthAccount.fullName);
+                    if (matchedAuthAccount.email) setClientFormEmail(matchedAuthAccount.email);
+                    if (matchedAuthAccount.mobileE164) setClientFormPhone(matchedAuthAccount.mobileE164);
+                    setMatchedAuthAccount(null);
+                    setDuplicateMatchKind(null);
+                    setDuplicateWarning(null);
+                  }}
+                  className="px-3.5 py-1.5 rounded-lg bg-[#F5951C] text-[#2A211C] font-bold text-xs uppercase tracking-wider hover:bg-[#e08515] transition shadow-sm"
+                >
+                  Link Website Profile
+                </button>
+              </div>
+            )}
+
+            {matchedCustomer && (
+              <div className="mb-4 p-4 rounded-xl border border-[#F36523]/40 bg-[#FAF7F1] dark:bg-amber-500/10 text-xs space-y-2.5">
+                <div className="flex items-center justify-between">
+                  <span className="font-bold text-[#F36523] dark:text-amber-300 flex items-center gap-1.5">
+                    <span>{duplicateMatchKind === "archived_customer" ? "📦" : "⚠️"}</span>{" "}
+                    {duplicateMatchKind === "archived_customer"
+                      ? `Archived Client Record Found (${matchedCustomer.customerCode})`
+                      : `Existing Client Dossier (${matchedCustomer.customerCode})`}
+                  </span>
+                  <span className="text-[10px] font-mono font-semibold px-2 py-0.5 rounded bg-[#F5951C]/20 text-[#2A211C] dark:text-amber-200">
                     {matchedCustomer.pastTripsCount} Previous Journeys
                   </span>
                 </div>
-                <p className="text-[#0F172A] dark:text-amber-100">
-                  <strong>{matchedCustomer.primaryName}</strong> ({matchedCustomer.primaryMobile}) is already cataloged in our atelier.
+                <p className="text-[#2A211C] dark:text-amber-100">
+                  {duplicateWarning || (
+                    <>
+                      <strong>{matchedCustomer.primaryName}</strong> ({matchedCustomer.primaryMobile}) is already cataloged.
+                    </>
+                  )}
                 </p>
-                {!isLinkedToExisting ? (
+                <div className="flex flex-wrap gap-2">
                   <button
                     type="button"
                     onClick={() => {
-                      setIsLinkedToExisting(true);
-                      setClientFormName(matchedCustomer.primaryName);
-                      if (matchedCustomer.primaryMobile) setClientFormPhone(matchedCustomer.primaryMobile);
+                      setShowAddClientModal(false);
+                      setActiveTab("crm");
+                      setCrmViewMode("customers");
+                      setCrmSearchQuery(matchedCustomer.customerCode);
+                      setEditingCustomer({
+                        id: matchedCustomer.id,
+                        customerCode: matchedCustomer.customerCode,
+                        primaryName: matchedCustomer.primaryName,
+                        primaryMobile: matchedCustomer.primaryMobile,
+                        secondaryMobile: matchedCustomer.secondaryMobile || null,
+                        primaryEmail: null,
+                        needsContactEnrichment: false,
+                      });
                     }}
-                    className="px-3.5 py-1.5 rounded-lg bg-[#F5951C] text-[#0F172A] font-bold text-xs uppercase tracking-wider hover:bg-[#e08515] transition shadow-sm"
+                    className="px-3.5 py-1.5 rounded-lg bg-[#F36523] text-white font-bold text-xs uppercase tracking-wider hover:bg-[#d95317] transition shadow-sm"
                   >
-                    Link New Journey to {matchedCustomer.primaryName} ({matchedCustomer.customerCode})
+                    {duplicateMatchKind === "archived_customer"
+                      ? "Restore / View Record"
+                      : "Open Existing Dossier"}
                   </button>
-                ) : (
-                  <div className="flex items-center justify-between bg-emerald-500/15 border border-emerald-500/40 p-2.5 rounded-lg text-emerald-800 dark:text-emerald-200">
-                    <span className="font-semibold">✓ Linked to existing profile {matchedCustomer.customerCode}. New trip deal will be attached.</span>
-                    <button
-                      type="button"
-                      onClick={() => setIsLinkedToExisting(false)}
-                      className="text-[11px] underline text-red-600 dark:text-red-400 hover:text-red-500 dark:hover:text-red-300"
-                    >
-                      Unlink
-                    </button>
-                  </div>
-                )}
+                </div>
               </div>
             )}
 
@@ -4904,16 +5044,54 @@ COMMERCIAL & PRICING GOVERNANCE:
                     <label className="block text-xs font-semibold text-[#0F172A] dark:text-white/80 mb-1">
                       Registered Mobile (E.164) <span className="text-[#F5951C]">*</span>
                     </label>
+                    <div className="flex gap-1.5">
+                      <select
+                        aria-label="Country code"
+                        value={clientFormCountry}
+                        onChange={(e) => setClientFormCountry(e.target.value as CountryCode)}
+                        className="rounded-xl border border-[#CBD5E1] dark:border-white/10 bg-[#F8FAFC] dark:bg-[#09090B] px-2.5 py-2 text-xs text-[#0F172A] dark:text-white focus:border-[#F5951C] focus:outline-none"
+                      >
+                        <option value="IN">IN (+91)</option>
+                        <option value="US">US/CA (+1)</option>
+                        <option value="GB">UK (+44)</option>
+                        <option value="SG">SG (+65)</option>
+                        <option value="AE">AE (+971)</option>
+                        <option value="AU">AU (+61)</option>
+                      </select>
+                      <input
+                        type="tel"
+                        required
+                        value={clientFormPhone}
+                        onChange={(e) => setClientFormPhone(e.target.value)}
+                        onBlur={handleBlurDuplicateCheck}
+                        placeholder="+91 98401 12345"
+                        className="w-full rounded-xl border border-[#CBD5E1] dark:border-white/10 bg-[#F8FAFC] dark:bg-[#09090B] px-3.5 py-2 text-xs text-[#0F172A] dark:text-white placeholder-[#94A3B8] dark:placeholder-white/40 focus:border-[#F5951C] focus:outline-none"
+                      />
+                    </div>
+                    <p className="mt-1 text-[10px] text-[#64748B] dark:text-white/50">
+                      Indian mobiles must start with 6–9. Put landlines in Secondary / Landline.
+                    </p>
+                    {clientPhoneValidationError && (
+                      <p role="alert" className="mt-1 text-[11px] font-semibold text-rose-600 dark:text-rose-400">
+                        {clientPhoneValidationError}
+                      </p>
+                    )}
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-[#0F172A] dark:text-white/80 mb-1">
+                      Secondary / Landline Contact <span className="text-[#64748B] dark:text-white/40 text-[10px]">(Optional)</span>
+                    </label>
                     <input
                       type="tel"
-                      required
-                      value={clientFormPhone}
-                      onChange={(e) => setClientFormPhone(e.target.value)}
-                      onBlur={handleBlurDuplicateCheck}
-                      placeholder="+91 98401 12233"
+                      value={clientFormSecondaryPhone}
+                      onChange={(e) => setClientFormSecondaryPhone(e.target.value)}
+                      placeholder="e.g. +91 44 2345 6789 or alternate mobile"
                       className="w-full rounded-xl border border-[#CBD5E1] dark:border-white/10 bg-[#F8FAFC] dark:bg-[#09090B] px-3.5 py-2 text-xs text-[#0F172A] dark:text-white placeholder-[#94A3B8] dark:placeholder-white/40 focus:border-[#F5951C] focus:outline-none"
                     />
                   </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
                     <label className="block text-xs font-semibold text-[#0F172A] dark:text-white/80 mb-1">
                       City / Nationality
@@ -5120,7 +5298,12 @@ COMMERCIAL & PRICING GOVERNANCE:
                 </button>
                 <button
                   type="submit"
-                  disabled={clientSubmitLoading}
+                  disabled={
+                    clientSubmitLoading ||
+                    Boolean(clientPhoneValidationError) ||
+                    duplicateMatchKind === "active_customer" ||
+                    duplicateMatchKind === "archived_customer"
+                  }
                   className="px-5 py-2 rounded-xl bg-[#F5951C] text-[#0F172A] text-xs font-bold uppercase tracking-wider hover:bg-[#e08515] transition disabled:opacity-50 flex items-center gap-2 shadow-md"
                 >
                   {clientSubmitLoading ? (
