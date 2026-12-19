@@ -7,7 +7,9 @@ import {
   validateMobileE164,
   validatePassportNumber,
   validatePersonName,
+  validateSecondaryPhone,
 } from "@/lib/validations/household";
+import type { CountryCode } from "libphonenumber-js/max";
 
 export const runtime = "nodejs";
 
@@ -272,8 +274,8 @@ export async function PATCH(request: Request) {
 
     let cleanedSecondaryMobile: string | null = null;
     if (secondaryMobile && String(secondaryMobile).trim()) {
-      const m2 = validateMobileE164(secondaryMobile);
-      if (!m2.ok) return NextResponse.json({ ok: false, message: `Secondary mobile: ${m2.message}` }, { status: 400 });
+      const m2 = validateSecondaryPhone(secondaryMobile);
+      if (!m2.ok) return NextResponse.json({ ok: false, message: `Secondary contact: ${m2.message}` }, { status: 400 });
       cleanedSecondaryMobile = m2.e164;
     }
 
@@ -323,6 +325,32 @@ export async function PATCH(request: Request) {
       patchPayload.needs_contact_enrichment = needsContactEnrichment;
     } else if (cleanedPrimaryMobile || cleanedEmail) {
       patchPayload.needs_contact_enrichment = false;
+    }
+
+    if (cleanedPrimaryMobile) {
+      const conflictRes = await fetch(
+        `${projectUrl}/rest/v1/workspace_customers?primary_mobile=eq.${encodeURIComponent(cleanedPrimaryMobile)}&id=neq.${encodeURIComponent(id)}&select=id,customer_code,primary_name,is_archived&limit=1`,
+        { method: "GET", headers, signal: AbortSignal.timeout(4000) }
+      );
+      if (conflictRes.ok) {
+        const conflictRows = (await conflictRes.json().catch(() => [])) as Array<{
+          id: string;
+          customer_code: string;
+          primary_name: string;
+          is_archived?: boolean;
+        }>;
+        if (conflictRows[0]) {
+          return NextResponse.json(
+            {
+              ok: false,
+              conflictType: conflictRows[0].is_archived ? "archived_customer" : "active_customer",
+              match: conflictRows[0],
+              message: `Another client (${conflictRows[0].primary_name} • ${conflictRows[0].customer_code}) already uses ${cleanedPrimaryMobile}.`,
+            },
+            { status: 409 }
+          );
+        }
+      }
     }
 
     const res = await fetch(
@@ -450,11 +478,24 @@ export async function POST(request: Request) {
       return NextResponse.json({ ok: false, message: nameCheck.message }, { status: 400 });
     }
 
+    const defaultCountry = (
+      typeof body.defaultCountry === "string" && body.defaultCountry.trim()
+        ? body.defaultCountry.trim().toUpperCase()
+        : "IN"
+    ) as CountryCode;
+
     let cleanedPrimaryMobile: string | null = null;
     if (body.primaryMobile && String(body.primaryMobile).trim()) {
-      const m1 = validateMobileE164(body.primaryMobile);
+      const m1 = validateMobileE164(body.primaryMobile, defaultCountry);
       if (!m1.ok) return NextResponse.json({ ok: false, message: m1.message }, { status: 400 });
       cleanedPrimaryMobile = m1.e164;
+    }
+
+    let cleanedSecondaryMobile: string | null = null;
+    if (body.secondaryMobile && String(body.secondaryMobile).trim()) {
+      const m2 = validateSecondaryPhone(body.secondaryMobile, defaultCountry);
+      if (!m2.ok) return NextResponse.json({ ok: false, message: `Secondary contact: ${m2.message}` }, { status: 400 });
+      cleanedSecondaryMobile = m2.e164;
     }
 
     const emailCheck = validateEmailWithTypoHint(body.primaryEmail);
@@ -498,12 +539,42 @@ export async function POST(request: Request) {
       }
     }
 
+    if (cleanedPrimaryMobile) {
+      const dupRes = await fetch(
+        `${projectUrl}/rest/v1/workspace_customers?primary_mobile=eq.${encodeURIComponent(cleanedPrimaryMobile)}&select=id,customer_code,primary_name,primary_mobile,is_archived&limit=1`,
+        { method: "GET", headers, signal: AbortSignal.timeout(4000) }
+      );
+      if (dupRes.ok) {
+        const dupRows = (await dupRes.json().catch(() => [])) as Array<{
+          id: string;
+          customer_code: string;
+          primary_name: string;
+          primary_mobile: string;
+          is_archived?: boolean;
+        }>;
+        if (dupRows[0]) {
+          return NextResponse.json(
+            {
+              ok: false,
+              conflictType: dupRows[0].is_archived ? "archived_customer" : "active_customer",
+              match: dupRows[0],
+              message: dupRows[0].is_archived
+                ? `Found an archived client record for ${cleanedPrimaryMobile}: ${dupRows[0].primary_name} (${dupRows[0].customer_code}).`
+                : `A client already exists with ${cleanedPrimaryMobile}: ${dupRows[0].primary_name} (${dupRows[0].customer_code}).`,
+            },
+            { status: 409 }
+          );
+        }
+      }
+    }
+
     const insRes = await fetch(`${projectUrl}/rest/v1/workspace_customers`, {
       method: "POST",
       headers,
       body: JSON.stringify({
         primary_name: nameCheck.sanitized,
         primary_mobile: cleanedPrimaryMobile,
+        secondary_mobile: cleanedSecondaryMobile,
         primary_email: cleanedEmail,
         needs_contact_enrichment: !cleanedPrimaryMobile && !cleanedEmail,
       }),

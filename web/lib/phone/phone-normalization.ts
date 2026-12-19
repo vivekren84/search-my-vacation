@@ -29,6 +29,35 @@ export function normalizeNationalDigits(value: string): string {
 }
 
 /**
+ * Pre-normalizes formatting characters and Indian (+91) trunk prefixes (0 / 91 / +910)
+ * while leaving non-Indian international (+) numbers untouched.
+ */
+export function preNormalizePhoneInput(
+  raw: string,
+  defaultCountry: CountryCode = DEFAULT_PHONE_COUNTRY,
+): string {
+  if (typeof raw !== "string") return "";
+  let cleaned = raw
+    .replace(/[\u200B-\u200F\u202A-\u202E\u2066-\u2069]/g, "")
+    .trim()
+    .replace(/[\s()-]/g, "");
+  if (!cleaned) return "";
+  if (cleaned.startsWith("00")) {
+    cleaned = `+${cleaned.slice(2)}`;
+  }
+  const plus91Zero = cleaned.match(/^\+910([6-9]\d{9})$/);
+  if (plus91Zero) return `+91${plus91Zero[1]}`;
+
+  if (defaultCountry === "IN" && !cleaned.startsWith("+")) {
+    const leadingZero = cleaned.match(/^0([6-9]\d{9})$/);
+    if (leadingZero) return `+91${leadingZero[1]}`;
+    const leading91 = cleaned.match(/^91([6-9]\d{9})$/);
+    if (leading91) return `+91${leading91[1]}`;
+  }
+  return cleaned;
+}
+
+/**
  * Comprehensive parser for mobile numbers using libphonenumber-js/max.
  * Validates structural validity AND verifies the number is mobile-capable
  * (rejects fixed-line/landline numbers which cannot receive OTP SMS).
@@ -38,8 +67,8 @@ export function parseMobileNumber(
   defaultCountry: CountryCode = DEFAULT_PHONE_COUNTRY,
 ): ParsedMobilePhone | null {
   if (typeof value !== "string" || value.trim().length === 0) return null;
-  const trimmed = value.trim();
-  const parsed = parsePhoneNumberFromString(trimmed, defaultCountry);
+  const preNormalized = preNormalizePhoneInput(value, defaultCountry);
+  const parsed = parsePhoneNumberFromString(preNormalized, defaultCountry);
 
   if (!parsed || !parsed.isValid()) return null;
 
@@ -55,6 +84,83 @@ export function parseMobileNumber(
     country: (parsed.country as CountryCode) || defaultCountry,
     countryCallingCode: parsed.countryCallingCode,
   };
+}
+
+/**
+ * Country-code-aware mobile validator with explicit landline guidance.
+ */
+export function validateCountryAwareMobile(
+  raw: string | null | undefined,
+  defaultCountry: CountryCode = DEFAULT_PHONE_COUNTRY,
+): { ok: true; e164: string; country: CountryCode } | { ok: false; message: string; isLandline?: boolean } {
+  if (!raw || !String(raw).trim()) {
+    return { ok: false, message: "Mobile number is required." };
+  }
+  const preNormalized = preNormalizePhoneInput(String(raw), defaultCountry);
+  const parsed = parsePhoneNumberFromString(preNormalized, defaultCountry);
+
+  if (parsed && parsed.isValid()) {
+    const type = parsed.getType();
+    if (parsed.country === "IN" && !/^\+91[6-9]\d{9}$/.test(parsed.number)) {
+      return {
+        ok: false,
+        isLandline: true,
+        message: "Indian mobile numbers must start with 6, 7, 8, or 9. Use the Secondary / Landline field below for fixed-line numbers.",
+      };
+    }
+    if (type !== "MOBILE" && type !== "FIXED_LINE_OR_MOBILE") {
+      return {
+        ok: false,
+        isLandline: type === "FIXED_LINE",
+        message:
+          parsed.country === "IN"
+            ? "Indian mobile numbers must start with 6, 7, 8, or 9. Use the Secondary / Landline field below for fixed-line numbers."
+            : "Fixed-line / landline numbers cannot receive SMS OTPs. Use the Secondary / Landline field below.",
+      };
+    }
+    return {
+      ok: true,
+      e164: parsed.number,
+      country: (parsed.country as CountryCode) || defaultCountry,
+    };
+  }
+
+  if (
+    defaultCountry === "IN" &&
+    (/^\+?91?0?[2-5]\d{9}$/.test(preNormalized) || /^0?[2-5]\d{9}$/.test(preNormalized))
+  ) {
+    return {
+      ok: false,
+      isLandline: true,
+      message: "Indian mobile numbers must start with 6, 7, 8, or 9. Use the Secondary / Landline field below for fixed-line numbers.",
+    };
+  }
+
+  return {
+    ok: false,
+    message: "Enter a valid mobile number with country code (e.g. +91 98401 12345, +1 415 555 2671, +44 7911 123456).",
+  };
+}
+
+/**
+ * Validates secondary/alternate contact numbers (permits both mobiles and landlines).
+ */
+export function validateSecondaryPhone(
+  raw: string | null | undefined,
+  defaultCountry: CountryCode = DEFAULT_PHONE_COUNTRY,
+): { ok: true; e164: string } | { ok: false; message: string } {
+  if (!raw || !String(raw).trim()) {
+    return { ok: true, e164: "" };
+  }
+  const preNormalized = preNormalizePhoneInput(String(raw), defaultCountry);
+  const parsed = parsePhoneNumberFromString(preNormalized, defaultCountry);
+  if (!parsed || !parsed.isValid()) {
+    return {
+      ok: false,
+      message: "Enter a valid secondary mobile or landline number with country/STD code.",
+    };
+  }
+  return { ok: true, e164: parsed.number };
 }
 
 /**
