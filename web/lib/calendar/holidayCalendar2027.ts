@@ -95,8 +95,8 @@ export const CENTRAL_GAZETTED_2027: readonly HolidayEntry2027[] = [
  */
 export const CENTRAL_RESTRICTED_2027: readonly HolidayEntry2027[] = [
   { id: "cr-01", date: "2027-01-01", name: "New Year's Day", category: "central_restricted", states: ["ALL"] },
-  { id: "cr-02", date: "2027-01-14", name: "Makar Sankranti / Magha Bihu", category: "central_restricted", states: ["ALL"] },
-  { id: "cr-03", date: "2027-01-15", name: "Pongal / Guru Gobind Singh's Birthday", category: "central_restricted", states: ["ALL"] },
+  { id: "cr-02", date: "2027-01-14", name: "Makar Sankranti / Uttarayan / Magha Bihu / Bhogi", category: "central_restricted", states: ["ALL"] },
+  { id: "cr-03", date: "2027-01-15", name: "Pongal / Vasi Uttarayan / Guru Gobind Singh's Birthday", category: "central_restricted", states: ["ALL"] },
   { id: "cr-04", date: "2027-02-11", name: "Basant Panchami / Sri Panchami", category: "central_restricted", states: ["ALL"] },
   { id: "cr-05", date: "2027-02-19", name: "Shivaji Jayanti", category: "central_restricted", states: ["ALL"] },
   { id: "cr-06", date: "2027-03-05", name: "Jamat-ul-Vida", category: "central_restricted", states: ["ALL"], isLunarTentative: true },
@@ -105,21 +105,73 @@ export const CENTRAL_RESTRICTED_2027: readonly HolidayEntry2027[] = [
   { id: "cr-09", date: "2027-03-28", name: "Easter Sunday", category: "central_restricted", states: ["ALL"] },
   { id: "cr-10", date: "2027-04-07", name: "Chaitra Sukladi / Gudi Padwa / Ugadi / Cheti Chand / First Navratra", category: "central_restricted", states: ["ALL"] },
   { id: "cr-11", date: "2027-04-14", name: "Vaisakhi / Vishu / Tamil New Year (Meshadi)", category: "central_restricted", states: ["ALL"] },
-  { id: "cr-12", date: "2027-04-15", name: "Vaisakhadi (Bengal) / Bahag Bihu (Assam)", category: "central_restricted", states: ["ALL"] },
+  { id: "cr-12", date: "2027-04-15", name: "Poila Boishakh (Nababarsha) / Bohag Bihu", category: "central_restricted", states: ["ALL"] },
   { id: "cr-13", date: "2027-07-05", name: "Rath Yatra", category: "central_restricted", states: ["ALL"] },
   { id: "cr-14", date: "2027-08-15", name: "Parsi New Year / Navroz", category: "central_restricted", states: ["ALL"] },
   { id: "cr-15", date: "2027-08-17", name: "Raksha Bandhan", category: "central_restricted", states: ["ALL"] },
   { id: "cr-16", date: "2027-09-04", name: "Ganesh Chaturthi / Vinayak Chaturthi", category: "central_restricted", states: ["ALL"] },
   { id: "cr-17", date: "2027-09-12", name: "Onam / Thiru Onam", category: "central_restricted", states: ["ALL"] },
-  { id: "cr-18", date: "2027-10-08", name: "Dussehra (Mahanavami)", category: "central_restricted", states: ["ALL"] },
+  { id: "cr-27", date: "2027-10-06", name: "Durga Puja (Maha Saptami)", category: "central_restricted", states: ["ALL"] },
+  { id: "cr-28", date: "2027-10-07", name: "Durga Puja (Maha Ashtami)", category: "central_restricted", states: ["ALL"] },
+  { id: "cr-18", date: "2027-10-08", name: "Durga Puja (Maha Navami) / Ayutha Pooja", category: "central_restricted", states: ["ALL"] },
   { id: "cr-19", date: "2027-10-15", name: "Maharishi Valmiki's Birthday", category: "central_restricted", states: ["ALL"] },
   { id: "cr-20", date: "2027-10-18", name: "Karwa Chauth", category: "central_restricted", states: ["ALL"] },
   { id: "cr-21", date: "2027-10-28", name: "Naraka Chaturdasi", category: "central_restricted", states: ["ALL"] },
-  { id: "cr-22", date: "2027-10-30", name: "Govardhan Puja", category: "central_restricted", states: ["ALL"] },
+  { id: "cr-22", date: "2027-10-30", name: "Govardhan Puja / Gujarati New Year (Bestu Varas)", category: "central_restricted", states: ["ALL"] },
   { id: "cr-23", date: "2027-10-31", name: "Bhai Duj", category: "central_restricted", states: ["ALL"] },
-  { id: "cr-24", date: "2027-11-04", name: "Chhath Puja", category: "central_restricted", states: ["ALL"] },
+  { id: "cr-24", date: "2027-11-04", name: "Chhath Puja (Evening Arghya)", category: "central_restricted", states: ["ALL"] },
+  { id: "cr-29", date: "2027-11-05", name: "Chhath Puja (Morning Arghya)", category: "central_restricted", states: ["ALL"] },
   { id: "cr-25", date: "2027-11-24", name: "Guru Tegh Bahadur's Martyrdom Day", category: "central_restricted", states: ["ALL"] },
   { id: "cr-26", date: "2027-12-24", name: "Christmas Eve", category: "central_restricted", states: ["ALL"] },
+];
+
+export interface PanIndiaFestivalGroup2027 {
+  region: string;
+  items: ReadonlyArray<{ name: string; dateLabel: string }>;
+}
+
+export const PAN_INDIA_FESTIVAL_HIGHLIGHTS_2027: readonly PanIndiaFestivalGroup2027[] = [
+  {
+    region: "North & Central",
+    items: [
+      { name: "Makar Sankranti", dateLabel: "Jan 14" },
+      { name: "Maha Shivaratri", dateLabel: "Mar 6" },
+      { name: "Vaisakhi", dateLabel: "Apr 14" },
+      { name: "Raksha Bandhan", dateLabel: "Aug 17" },
+      { name: "Karwa Chauth", dateLabel: "Oct 18" },
+      { name: "Govardhan Puja", dateLabel: "Oct 30" },
+    ],
+  },
+  {
+    region: "South",
+    items: [
+      { name: "Pongal / Sankranti", dateLabel: "Jan 15" },
+      { name: "Ugadi", dateLabel: "Apr 7" },
+      { name: "Vishu / Tamil New Year", dateLabel: "Apr 14" },
+      { name: "Onam", dateLabel: "Sep 12" },
+      { name: "Ayutha Pooja", dateLabel: "Oct 8" },
+    ],
+  },
+  {
+    region: "West",
+    items: [
+      { name: "Uttarayan", dateLabel: "Jan 14–15" },
+      { name: "Gudi Padwa", dateLabel: "Apr 7" },
+      { name: "Parsi New Year (Navroz)", dateLabel: "Aug 15" },
+      { name: "Ganesh Chaturthi", dateLabel: "Sep 4" },
+      { name: "Bestu Varas (Gujarati New Year)", dateLabel: "Oct 30" },
+    ],
+  },
+  {
+    region: "East & Northeast",
+    items: [
+      { name: "Magha Bihu", dateLabel: "Jan 14" },
+      { name: "Poila Boishakh / Bohag Bihu", dateLabel: "Apr 15" },
+      { name: "Rath Yatra", dateLabel: "Jul 5" },
+      { name: "Durga Puja", dateLabel: "Oct 6–9" },
+      { name: "Chhath Puja", dateLabel: "Nov 4–5" },
+    ],
+  },
 ];
 
 /**
@@ -297,7 +349,7 @@ export const LONG_WEEKENDS_2027: readonly LongWeekendWindow2027[] = [
     leaveType: "no_leave",
     leaveSummary: "No-Leave (3 days; + optional Thu 14 Jan Bhogi = 4 days)",
     occasion: "Pongal / Sankranti",
-    applicability: "TN, KA, TS, AP (Central RH)",
+    applicability: "Regional Observance",
     states: ["TN", "KA", "TS", "AP"],
   },
   {
@@ -332,8 +384,8 @@ export const LONG_WEEKENDS_2027: readonly LongWeekendWindow2027[] = [
     totalDays: 6,
     leaveType: "leave_multiplier",
     leaveSummary: "1 leave: Fri 16 Apr (where Apr 14–15 are off)",
-    occasion: "Tamil New Year / Vishu / Ambedkar Jayanti, Ram Navami & Mahavir Jayanti",
-    applicability: "All India / State Gazettes",
+    occasion: "Vaisakhi / Vishu / Tamil New Year, Ram Navami & Mahavir Jayanti",
+    applicability: "Pan-India / Regional",
     states: ["ALL", "TN", "KL", "TS", "AP", "MH"],
   },
   {
@@ -357,7 +409,7 @@ export const LONG_WEEKENDS_2027: readonly LongWeekendWindow2027[] = [
     leaveType: "no_leave",
     leaveSummary: "No-Leave (3 days)",
     occasion: "Varalakshmi Vratham",
-    applicability: "Andhra Pradesh",
+    applicability: "Regional Observance",
     states: ["AP"],
   },
   {
@@ -369,7 +421,7 @@ export const LONG_WEEKENDS_2027: readonly LongWeekendWindow2027[] = [
     leaveType: "no_leave",
     leaveSummary: "No-Leave (4 days)",
     occasion: "Onam",
-    applicability: "Kerala",
+    applicability: "Regional Observance",
     states: ["KL"],
   },
   {
@@ -380,8 +432,8 @@ export const LONG_WEEKENDS_2027: readonly LongWeekendWindow2027[] = [
     totalDays: 3,
     leaveType: "no_leave",
     leaveSummary: "No-Leave (3 days)",
-    occasion: "Ayutha Pooja / Mahanavami & Dussehra",
-    applicability: "TN / All India RH",
+    occasion: "Durga Puja (Maha Navami) / Ayutha Pooja & Dussehra",
+    applicability: "Pan-India / Regional",
     states: ["ALL", "TN"],
   },
   {
@@ -392,8 +444,8 @@ export const LONG_WEEKENDS_2027: readonly LongWeekendWindow2027[] = [
     totalDays: 4,
     leaveType: "no_leave",
     leaveSummary: "No-Leave if both Oct 28 & 29 off, else 1 leave",
-    occasion: "Naraka Chaturdasi / TN Deepavali & All India Diwali",
-    applicability: "All India / TN / KA / KL",
+    occasion: "Naraka Chaturdasi, Deepavali & Gujarati New Year",
+    applicability: "Pan-India / Regional",
     states: ["ALL", "TN", "KA", "KL"],
   },
   {

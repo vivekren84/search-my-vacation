@@ -11,8 +11,7 @@ import {
   getHolidaysForState2027,
   LONG_WEEKENDS_2027,
   MONTHLY_TRAVEL_IDEAS_2027,
-  STATE_GAZETTED_2027,
-  STATE_METADATA,
+  PAN_INDIA_FESTIVAL_HIGHLIGHTS_2027,
   type HolidayCategory,
   type HolidayEntry2027,
 } from "@/lib/calendar/holidayCalendar2027";
@@ -20,19 +19,6 @@ import {
 type PaperSize = "A4" | "A3";
 
 const WEEKDAY_HEADERS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"] as const;
-
-const STATE_HIGHLIGHT_GROUPS = STATE_METADATA.filter((s) => s.code !== "ALL").map((st) => {
-  const entries = STATE_GAZETTED_2027.filter(
-    (h) =>
-      h.states.includes(st.code) &&
-      !CENTRAL_GAZETTED_2027.some((cg) => cg.date === h.date && cg.name === h.name)
-  ).slice(0, 3);
-  return {
-    code: st.code,
-    label: st.label,
-    entries,
-  };
-});
 
 export default function HolidayCalendarPrintClient({
   backHref = "/calendar-preview-2027",
@@ -209,8 +195,8 @@ export default function HolidayCalendarPrintClient({
             </span>
             <span className="text-[#6D6159]">|</span>
             <span className="inline-flex items-center gap-1.5">
-              <span className="h-2 w-2 rounded-full bg-emerald-400" />
-              State-wise Holidays
+              <span className="h-2 w-2 rounded-full bg-[#FDE7D6]" />
+              Major Festivals
             </span>
             <span className="text-[#6D6159]">|</span>
             <span className="inline-flex items-center gap-1.5">
@@ -335,21 +321,19 @@ export default function HolidayCalendarPrintClient({
             </ul>
           </div>
 
-          {/* Card 2: State-wise Highlights */}
+          {/* Card 2: Major Festivals & Regional Celebrations (Pan-India) */}
           <div className="overflow-hidden rounded-xl border border-[#EADFD2] bg-white">
             <div className="bg-gradient-to-r from-[#F7B98A] to-[#F39C62] px-3 py-1.5 text-center">
               <h3 className="font-serif text-xs font-bold text-[#231F1D]">
-                State-wise Holidays 2027 (Highlights)
+                Major Festivals &amp; Regional Celebrations
               </h3>
             </div>
             <div className="space-y-1.5 px-3 py-2 text-[9.5px] leading-snug">
-              {STATE_HIGHLIGHT_GROUPS.map((grp) => (
-                <div key={grp.code}>
-                  <span className="font-bold text-[#231F1D]">{grp.label}: </span>
+              {PAN_INDIA_FESTIVAL_HIGHLIGHTS_2027.map((grp) => (
+                <div key={grp.region}>
+                  <span className="font-bold text-[#231F1D]">{grp.region}: </span>
                   <span className="text-[#4A413B]">
-                    {grp.entries
-                      .map((e) => `${e.name} (${formatMonthDayUtc(e.date)})`)
-                      .join(", ")}
+                    {grp.items.map((e) => `${e.name} (${e.dateLabel})`).join(", ")}
                   </span>
                 </div>
               ))}

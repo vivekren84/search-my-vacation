@@ -12,8 +12,7 @@ import {
   getHolidaysForState2027,
   LONG_WEEKENDS_2027,
   MONTHLY_TRAVEL_IDEAS_2027,
-  STATE_GAZETTED_2027,
-  STATE_METADATA,
+  PAN_INDIA_FESTIVAL_HIGHLIGHTS_2027,
   type HolidayCategory,
   type HolidayEntry2027,
 } from "@/lib/calendar/holidayCalendar2027";
@@ -24,22 +23,9 @@ const WEEKDAY_HEADERS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"] as con
 
 const CATEGORY_LABELS: Record<HolidayCategory, string> = {
   central_gazetted: "All-India Gazetted",
-  state_gazetted: "State Gazetted",
-  central_restricted: "Major Festival / Restricted",
+  state_gazetted: "Regional Observance",
+  central_restricted: "Major Festival / Regional",
 };
-
-const STATE_HIGHLIGHT_GROUPS = STATE_METADATA.filter((s) => s.code !== "ALL").map((st) => {
-  const entries = STATE_GAZETTED_2027.filter(
-    (h) =>
-      h.states.includes(st.code) &&
-      !CENTRAL_GAZETTED_2027.some((cg) => cg.date === h.date && cg.name === h.name)
-  ).slice(0, 4);
-  return {
-    code: st.code,
-    label: st.label,
-    entries,
-  };
-});
 
 function isDateInRange(isoDate: string, startDate: string, endDate: string): boolean {
   return isoDate >= startDate && isoDate <= endDate;
@@ -382,8 +368,8 @@ export default function HolidayCalendarPreviewClient({
             </span>
             <span className="hidden text-[#6D6159] sm:inline">|</span>
             <span className="inline-flex items-center gap-1.5">
-              <span className="h-2 w-2 rounded-full bg-emerald-400" />
-              State-wise Highlights
+              <span className="h-2 w-2 rounded-full bg-[#FDE7D6]" />
+              Major Festivals
             </span>
             <span className="hidden text-[#6D6159] sm:inline">|</span>
             <span className="inline-flex items-center gap-1.5">
@@ -680,21 +666,19 @@ export default function HolidayCalendarPreviewClient({
               </ul>
             </div>
 
-            {/* Card 2: State-wise Holidays 2027 (Highlights) */}
+            {/* Card 2: Major Festivals & Regional Celebrations (Pan-India) */}
             <div className="overflow-hidden rounded-2xl border border-[#EADFD2] bg-[#FFFDF9] shadow-xs dark:border-white/10 dark:bg-[#161413]">
               <div className="bg-gradient-to-r from-[#F7B98A] to-[#F39C62] px-4 py-2.5 text-center dark:from-[#F36523]/90 dark:to-[#F5951C]/90">
                 <h2 className="font-serif text-base font-bold text-[#231F1D] dark:text-white">
-                  State-wise Holidays 2027 (Highlights)
+                  Major Festivals &amp; Regional Celebrations
                 </h2>
               </div>
               <div className="divide-y divide-[#F3EAE0] px-4 py-2 text-xs dark:divide-white/10">
-                {STATE_HIGHLIGHT_GROUPS.map((grp) => (
-                  <div key={grp.code} className="py-2">
-                    <p className="font-bold text-[#231F1D] dark:text-[#FAF7F1]">{grp.label}</p>
+                {PAN_INDIA_FESTIVAL_HIGHLIGHTS_2027.map((grp) => (
+                  <div key={grp.region} className="py-2">
+                    <p className="font-bold text-[#231F1D] dark:text-[#FAF7F1]">{grp.region}</p>
                     <p className="mt-0.5 leading-relaxed text-[#4A413B] dark:text-[#C8C0B8]">
-                      {grp.entries
-                        .map((e) => `${e.name} (${formatMonthDayUtc(e.date)})`)
-                        .join(" · ")}
+                      {grp.items.map((e) => `${e.name} (${e.dateLabel})`).join(" · ")}
                     </p>
                   </div>
                 ))}
