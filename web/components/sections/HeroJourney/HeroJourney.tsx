@@ -210,7 +210,7 @@ export default function HeroJourney() {
         {/* Right Spotlight: Plan Your 2027 Travels (Desk Calendar + CTA, Desktop >= 1280px) */}
         <aside
           aria-label="2027 India Holiday & Travel Calendar"
-          className="hidden xl:flex xl:mb-16 xl:w-full xl:max-w-md xl:flex-row xl:items-center xl:gap-4 xl:border-l xl:border-white/35 xl:pl-8 xl:text-left xl:text-[#FAF6F0]"
+          className="hidden xl:flex xl:self-start xl:mt-4 xl:mb-0 xl:mr-8 xl:w-full xl:max-w-md xl:flex-row xl:items-center xl:gap-4 xl:border-l xl:border-white/35 xl:pl-8 xl:text-left xl:text-[#FAF6F0]"
         >
           {/* Spiral Desk Calendar Card */}
           <Link
