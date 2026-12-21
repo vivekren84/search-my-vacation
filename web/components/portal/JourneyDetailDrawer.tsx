@@ -7,6 +7,7 @@ import { LetterheadModal } from "./LetterheadModal";
 import { VendorPayoutsPanel, ZohoSyncStrip } from "./ZohoAndPayoutsPanel";
 import { TripFinancialControlsPanel } from "./TripFinancialControlsPanel";
 import { FinanceSettingsModal } from "./FinanceSettingsModal";
+import { IntlPassportVisaGuardPanel } from "./IntlPassportVisaGuardPanel";
 import { VENDOR_TAX_TYPE_OPTIONS, type VendorTaxType } from "@/lib/portal/r172-financial-controls";
 import { useDestinationClock } from "@/lib/portal/useDestinationClock";
 import { RELATIONSHIP_OPTIONS, normalizeRelationshipKey } from "@/lib/validations/household";
@@ -1522,6 +1523,14 @@ export function JourneyDetailDrawer({
 
               {activeTab === "travellers" && (
                 <div className="space-y-5">
+                  <IntlPassportVisaGuardPanel
+                    trip={trip}
+                    companions={tripCompanions}
+                    onSaved={async (msg) => {
+                      showToastMsg(msg);
+                      await loadWorkspace();
+                    }}
+                  />
                   <div className="p-4 rounded-xl bg-[#F8FAFC] dark:bg-[#09090B] border border-[#E2E8F0] dark:border-white/10 space-y-3">
                     <h4 className="font-bold uppercase tracking-wider text-[11px] text-[#0F172A] dark:text-white">
                       Co-Traveller Roster ({tripCompanions.length})

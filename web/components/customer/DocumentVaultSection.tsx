@@ -8,6 +8,8 @@ interface VaultDoc {
   doc_label: string;
   masked_number: string;
   expiry_date?: string | null;
+  storage_mode?: "single_trip" | "profile_vault";
+  parental_consent_verified?: boolean;
   uploaded_by_role?: string;
   created_at: string;
 }
@@ -16,6 +18,10 @@ export function DocumentVaultSection() {
   const [docs, setDocs] = useState<VaultDoc[]>([]);
   const [loading, setLoading] = useState(true);
   const [docType, setDocType] = useState<"passport" | "aadhaar" | "pan" | "other">("passport");
+  const [saveToProfileVault, setSaveToProfileVault] = useState(false);
+  const [isMinorTraveler, setIsMinorTraveler] = useState(false);
+  const [parentalConsent, setParentalConsent] = useState(false);
+  const [marketingConsent, setMarketingConsent] = useState<boolean>(false);
   const [docLabel, setDocLabel] = useState("");
   const [docNumber, setDocNumber] = useState("");
   const [expiryDate, setExpiryDate] = useState("");
@@ -33,9 +39,16 @@ export function DocumentVaultSection() {
   const loadDocs = useCallback(async () => {
     setLoading(true);
     try {
-      const res = await fetch("/api/customer/documents", { cache: "no-store" });
+      const [res, consentRes] = await Promise.all([
+        fetch("/api/customer/documents", { cache: "no-store" }),
+        fetch("/api/customer/consents", { cache: "no-store" }),
+      ]);
       const d = await res.json();
       if (d.ok) setDocs(d.documents || []);
+      if (consentRes.ok) {
+        const cd = await consentRes.json();
+        setMarketingConsent(cd?.latestByPurpose?.marketing_updates?.action === "granted");
+      }
     } finally {
       setLoading(false);
     }
@@ -62,6 +75,10 @@ export function DocumentVaultSection() {
   async function handleUpload(e: React.FormEvent) {
     e.preventDefault();
     if (!docNumber.trim()) return;
+    if (isMinorTraveler && !parentalConsent) {
+      setNotice("Parental / guardian consent is required for travelers under 18.");
+      return;
+    }
     setSaving(true);
     setNotice(null);
     try {
@@ -72,6 +89,8 @@ export function DocumentVaultSection() {
           docType,
           documentScope:
             docType === "pan" ? "lead_payer_pan" : docType === "passport" ? "traveler_passport" : "general",
+          storageMode: saveToProfileVault ? "profile_vault" : "single_trip",
+          parentalConsentVerified: isMinorTraveler ? parentalConsent : false,
           docLabel: docLabel || docType.toUpperCase(),
           documentNumber: docNumber,
           expiryDate: expiryDate || null,
@@ -86,7 +105,14 @@ export function DocumentVaultSection() {
         setDocLabel("");
         setExpiryDate("");
         setFileData(null);
-        setNotice("Document saved securely to your Family Travel Vault (never auto-purged).");
+        setSaveToProfileVault(false);
+        setIsMinorTraveler(false);
+        setParentalConsent(false);
+        setNotice(
+          saveToProfileVault
+            ? "Document saved to your Opt-In Profile Vault (you can permanently delete it anytime)."
+            : "Document saved for Single-Trip verification (auto-purged after trip completion & refund window)."
+        );
         await loadDocs();
       } else {
         setNotice(d.message || "Unable to upload document.");
@@ -94,6 +120,20 @@ export function DocumentVaultSection() {
     } finally {
       setSaving(false);
     }
+  }
+
+  async function handleToggleMarketingConsent(nextGranted: boolean) {
+    setMarketingConsent(nextGranted);
+    await fetch("/api/customer/consents", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        purpose: "marketing_updates",
+        noticeVersion: "dpdp-2025-v1",
+        action: nextGranted ? "granted" : "withdrawn",
+        channel: "my_journeys_vault",
+      }),
+    }).catch(() => {});
   }
 
   async function handleDelete(id: string) {
@@ -146,10 +186,10 @@ export function DocumentVaultSection() {
     <div className="rounded-2xl border border-[#2A211C]/10 bg-white p-6 shadow-sm dark:border-white/10 dark:bg-[#161412] space-y-4">
       <div>
         <h3 className="font-[family-name:var(--font-editorial)] text-lg font-bold">
-          Family Travel Document Vault (Encrypted &amp; Persistent)
+          Two-Mode Travel Document Vault (DPDP Rules, 2025 Compliant)
         </h3>
         <p className="text-xs text-[#2A211C]/70 dark:text-white/70">
-          Upload Passports or Aadhaar once—saved securely across trips until you choose to delete them. Numbers stay masked until verified via step-up OTP.
+          By default, uploads are stored strictly for your active trip and auto-purged after trip completion. Opt in below only if you want documents retained in your Profile Vault. Numbers stay masked until verified via step-up OTP.
         </p>
       </div>
 
@@ -199,11 +239,65 @@ export function DocumentVaultSection() {
         >
           {saving ? "Saving..." : "+ Save to Vault"}
         </button>
-        <div className="sm:col-span-5 flex items-center gap-2 text-[11px] text-[#2A211C]/70 dark:text-white/70">
+        <div className="sm:col-span-5 flex flex-wrap items-center gap-4 text-[11px] text-[#2A211C]/70 dark:text-white/70">
           <input type="file" accept=".pdf,image/*" onChange={handleFileSelect} className="text-xs" />
           {fileData && <span>Attached: {fileData.name}</span>}
         </div>
+        <div className="sm:col-span-5 space-y-2 rounded-xl border border-[#e4d2b5] bg-[#FAF7F1] p-3 text-[11px] dark:border-white/10 dark:bg-white/5">
+          <label className="flex items-start gap-2 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={saveToProfileVault}
+              onChange={(e) => setSaveToProfileVault(e.target.checked)}
+              className="mt-0.5 h-3.5 w-3.5 accent-[#F36523]"
+            />
+            <span>
+              <strong>Save this document securely in my profile for faster future bookings</strong> (optional — leave unchecked for single-trip auto-purge post-trip).
+            </span>
+          </label>
+          <label className="flex items-start gap-2 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={isMinorTraveler}
+              onChange={(e) => {
+                setIsMinorTraveler(e.target.checked);
+                if (!e.target.checked) setParentalConsent(false);
+              }}
+              className="mt-0.5 h-3.5 w-3.5 accent-[#F36523]"
+            />
+            <span>This document belongs to a traveler aged under 18 (minor).</span>
+          </label>
+          {isMinorTraveler && (
+            <label className="ml-5 flex items-start gap-2 cursor-pointer text-[#B84B14] dark:text-[#F5951C]">
+              <input
+                type="checkbox"
+                checked={parentalConsent}
+                onChange={(e) => setParentalConsent(e.target.checked)}
+                className="mt-0.5 h-3.5 w-3.5 accent-[#F36523]"
+              />
+              <span>
+                I confirm I am the parent / legal guardian and provide verifiable consent to process this minor’s travel document strictly for trip fulfillment (zero marketing/profiling).
+              </span>
+            </label>
+          )}
+        </div>
       </form>
+
+      {/* DPDP Standalone Marketing Consent & Grievance Notice */}
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#e4d2b5] bg-[#FAF7F1] px-4 py-2.5 text-[11px] dark:border-white/10 dark:bg-white/5">
+        <label className="flex items-center gap-2 cursor-pointer">
+          <input
+            type="checkbox"
+            checked={marketingConsent}
+            onChange={(e) => handleToggleMarketingConsent(e.target.checked)}
+            className="h-3.5 w-3.5 accent-[#F36523]"
+          />
+          <span>Receive curated seasonal travel updates (unchecked by default; withdraw anytime)</span>
+        </label>
+        <span className="text-[#5E524A] dark:text-white/60">
+          Grievance Officer: bookings@searchmyvacation.com
+        </span>
+      </div>
 
       {loading ? (
         <p className="text-xs text-[#2A211C]/60 dark:text-white/60">Loading vault...</p>

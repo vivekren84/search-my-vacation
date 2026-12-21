@@ -43,6 +43,7 @@ export default function PublicFooter() {
             <WhatsAppLink compact/>
             <a href={siteContact.primaryPhoneHref} className="flex min-h-11 items-center leading-6 hover:text-white focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#F5951C]">Phone: {siteContact.phoneDisplay}</a>
             <a href={siteContact.emailHref} className="flex min-h-11 items-center hover:text-white focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#F5951C]">{siteContact.email}</a>
+            <p className="text-xs text-white/70">DPDP Grievance / DPO: {siteContact.email}</p>
             <p>{siteContact.officeHours}</p>
             <SocialLinks className="pt-1" />
           </div>
