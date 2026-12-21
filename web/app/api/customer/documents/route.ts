@@ -66,7 +66,7 @@ export async function GET() {
   const res = await fetch(
     `${config.projectUrl}/rest/v1/customer_identity_documents?customer_id=eq.${encodeURIComponent(
       custId
-    )}&deleted_at=is.null&select=id,companion_id,doc_type,doc_label,masked_number,expiry_date,uploaded_by_role,created_at,workspace_client_companions(full_name)&order=created_at.desc`,
+    )}&deleted_at=is.null&purged_at=is.null&select=id,companion_id,doc_type,doc_label,masked_number,expiry_date,storage_mode,auto_purge_after,parental_consent_verified,uploaded_by_role,created_at,workspace_client_companions(full_name)&order=created_at.desc`,
     { method: "GET", headers, signal: AbortSignal.timeout(5000) }
   );
   const documents = res.ok ? await res.json() : [];
@@ -99,6 +99,8 @@ export async function POST(request: Request) {
     docType?: "passport" | "aadhaar" | "pan" | "other";
     documentScope?: "lead_payer_pan" | "traveler_passport" | "general";
     tripId?: string | null;
+    storageMode?: "single_trip" | "profile_vault";
+    parentalConsentVerified?: boolean;
     docLabel?: string;
     companionId?: string | null;
     documentNumber?: string;
@@ -145,6 +147,12 @@ export async function POST(request: Request) {
     body.documentScope ||
     (docType === "pan" ? "lead_payer_pan" : docType === "passport" ? "traveler_passport" : "general");
 
+  const storageMode = body.storageMode === "profile_vault" ? "profile_vault" : "single_trip";
+  const autoPurgeAfter =
+    storageMode === "single_trip"
+      ? new Date(Date.now() + 90 * 86_400_000).toISOString()
+      : null;
+
   const insRes = await fetch(`${config.projectUrl}/rest/v1/customer_identity_documents`, {
     method: "POST",
     headers,
@@ -154,6 +162,9 @@ export async function POST(request: Request) {
       trip_id: body.tripId || null,
       doc_type: docType,
       document_scope: documentScope,
+      storage_mode: storageMode,
+      auto_purge_after: autoPurgeAfter,
+      parental_consent_verified: Boolean(body.parentalConsentVerified),
       doc_label: (body.docLabel || docType.toUpperCase()).trim(),
       masked_number: maskDocumentNumber(docType, body.documentNumber),
       encrypted_number: encryptDocumentNumber(body.documentNumber),
@@ -272,6 +283,35 @@ export async function DELETE(request: Request) {
     return NextResponse.json({ ok: false, message: "Forbidden" }, { status: 403 });
   }
 
+  // MH-05: 1-click permanent delete removes Storage object, sets purged_at, and logs 1-year audit entry
+  const lookupRes = await fetch(
+    `${config.projectUrl}/rest/v1/customer_identity_documents?id=eq.${encodeURIComponent(docId)}&customer_id=eq.${encodeURIComponent(custId)}&select=id,storage_path`,
+    {
+      method: "GET",
+      headers: {
+        apikey: config.secretKey,
+        Authorization: `Bearer ${config.secretKey}`,
+      },
+      signal: AbortSignal.timeout(4000),
+    }
+  );
+  const existingDocs = lookupRes.ok ? ((await lookupRes.json()) as Array<{ id: string; storage_path?: string }>) : [];
+  const targetDoc = existingDocs[0];
+  if (targetDoc?.storage_path) {
+    await fetch(
+      `${config.projectUrl}/storage/v1/object/trip-documents/${targetDoc.storage_path.split("/").map(encodeURIComponent).join("/")}`,
+      {
+        method: "DELETE",
+        headers: {
+          apikey: config.secretKey,
+          Authorization: `Bearer ${config.secretKey}`,
+        },
+        signal: AbortSignal.timeout(5000),
+      }
+    ).catch(() => {});
+  }
+
+  const nowIso = new Date().toISOString();
   const res = await fetch(
     `${config.projectUrl}/rest/v1/customer_identity_documents?id=eq.${encodeURIComponent(docId)}&customer_id=eq.${encodeURIComponent(custId)}`,
     {
@@ -281,12 +321,30 @@ export async function DELETE(request: Request) {
         Authorization: `Bearer ${config.secretKey}`,
         "Content-Type": "application/json",
       },
-      body: JSON.stringify({ deleted_at: new Date().toISOString() }),
+      body: JSON.stringify({ deleted_at: nowIso, purged_at: nowIso }),
       signal: AbortSignal.timeout(5000),
     }
   );
   if (!res.ok) {
     return NextResponse.json({ ok: false, message: "Failed to delete document" }, { status: 500 });
   }
+
+  await fetch(`${config.projectUrl}/rest/v1/identity_access_audit_logs`, {
+    method: "POST",
+    headers: {
+      apikey: config.secretKey,
+      Authorization: `Bearer ${config.secretKey}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      actor_id: session.customerId,
+      actor_role: "client",
+      document_id: docId,
+      action: "delete",
+      reason: "Client 1-click permanent vault deletion (DPDP MH-05)",
+    }),
+    signal: AbortSignal.timeout(4000),
+  }).catch(() => {});
+
   return NextResponse.json({ ok: true });
 }

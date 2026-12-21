@@ -54,7 +54,7 @@ export async function GET(request: Request) {
 
   const [tripsRes, payoutsRes, annualRes, callbacksRes, deletionsRes, idChangeRes, tripEventsRes] = await Promise.all([
     fetch(
-      `${config.projectUrl}/rest/v1/workspace_trips?deal_stage=in.(Enquiry,In%20Progress,Proposal%20Sent,Booked/Won,In%20Travel,On%20Hold)&select=id,deal_reference_id,destination,deal_stage,lead_owner_id,start_date,quote_expiry_date,quote_status,balance_due,updated_at,workspace_customers(primary_name)&order=updated_at.asc&limit=300`,
+      `${config.projectUrl}/rest/v1/workspace_trips?deal_stage=in.(Enquiry,In%20Progress,Proposal%20Sent,Booked/Won,In%20Travel,On%20Hold)&select=id,deal_reference_id,destination,trip_type,deal_stage,lead_owner_id,start_date,end_date,quote_expiry_date,quote_status,balance_due,visa_status,visa_appointment_date,visa_reminder_enabled,updated_at,workspace_customers(primary_name)&order=updated_at.asc&limit=300`,
       { method: "GET", headers, signal: AbortSignal.timeout(6000) }
     ),
     canViewTeam
@@ -195,6 +195,30 @@ export async function GET(request: Request) {
         bucket: classifyBucket(due, todayIso, plus7Iso),
         ownerUserId: ownerId,
       });
+    }
+
+    // 3b. MH-01 International-only Visa appointment reminders (never fires on Domestic trips)
+    if (
+      String(t.trip_type || "").toLowerCase() === "international" &&
+      Boolean(t.visa_reminder_enabled) &&
+      typeof t.visa_appointment_date === "string" &&
+      t.visa_status !== "Approved"
+    ) {
+      const apptIso = t.visa_appointment_date.slice(0, 10);
+      if (apptIso <= plus30Iso) {
+        tasks.push({
+          id: `visa-${tripId}`,
+          category: "follow_up",
+          title: `Intl Visa (${String(t.visa_status || "Pending")}): ${dealRef}`,
+          subtitle: `${customerName} • ${dest} • Appointment ${apptIso}`,
+          tripId,
+          dealReferenceId: dealRef,
+          customerName,
+          dueDate: apptIso,
+          bucket: classifyBucket(apptIso, todayIso, plus7Iso),
+          ownerUserId: ownerId,
+        });
+      }
     }
 
     // 3. Stale enquiry / active quote follow-up (updated > 3 days ago)
