@@ -54,7 +54,7 @@ export async function GET(request: Request) {
 
   const [tripsRes, payoutsRes, annualRes, callbacksRes, deletionsRes, idChangeRes, tripEventsRes] = await Promise.all([
     fetch(
-      `${config.projectUrl}/rest/v1/workspace_trips?deal_stage=in.(Enquiry,In%20Progress,Proposal%20Sent,Booked/Won,In%20Travel,On%20Hold)&select=id,deal_reference_id,destination,deal_stage,lead_owner_id,start_date,quote_expiry_date,quote_status,balance_due,updated_at,workspace_customers(primary_name)&order=updated_at.asc&limit=300`,
+      `${config.projectUrl}/rest/v1/workspace_trips?deal_stage=in.(Enquiry,In%20Progress,Proposal%20Sent,Booked/Won,In%20Travel,On%20Hold)&select=id,deal_reference_id,destination,trip_type,deal_stage,lead_owner_id,start_date,end_date,quote_expiry_date,quote_status,balance_due,visa_status,visa_appointment_date,visa_reminder_enabled,updated_at,workspace_customers(primary_name)&order=updated_at.asc&limit=300`,
       { method: "GET", headers, signal: AbortSignal.timeout(6000) }
     ),
     canViewTeam
@@ -84,7 +84,7 @@ export async function GET(request: Request) {
         )
       : Promise.resolve(null),
     fetch(
-      `${config.projectUrl}/rest/v1/workspace_trip_events?event_type=in.(TASK_COMPLETED,TASK_SNOOZED)&select=trip_id,event_type,created_at,new_state&order=created_at.desc&limit=500`,
+      `${config.projectUrl}/rest/v1/workspace_trip_events?event_type=in.(TASK_COMPLETED,TASK_SNOOZED,client_intl_document_uploaded,trip_cancellation_credit_note_due,POST_TRIP_LOW_RATING_RECOVERY)&select=id,trip_id,event_type,created_at,new_state,comment&order=created_at.desc&limit=500`,
       { method: "GET", headers, signal: AbortSignal.timeout(5000) }
     ),
   ]);
@@ -117,6 +117,55 @@ export async function GET(request: Request) {
   }
 
   const tasks: UnifiedTaskItem[] = [];
+
+  // Surface MH-03 Intl Document Upload alerts & MH-04 Cancellation Credit Note tasks
+  const tripById = new Map<string, Record<string, unknown>>();
+  for (const t of trips) tripById.set(String(t.id), t);
+
+  for (const ev of tripEvents) {
+    const evType = String(ev.event_type || "");
+    if (
+      evType !== "client_intl_document_uploaded" &&
+      evType !== "trip_cancellation_credit_note_due" &&
+      evType !== "POST_TRIP_LOW_RATING_RECOVERY"
+    )
+      continue;
+    if ((evType === "trip_cancellation_credit_note_due" || evType === "POST_TRIP_LOW_RATING_RECOVERY") && !canViewTeam)
+      continue;
+    const evTripId = typeof ev.trip_id === "string" ? ev.trip_id : null;
+    const matchedTrip = evTripId ? tripById.get(evTripId) : null;
+    const ownerId = typeof matchedTrip?.lead_owner_id === "string" ? matchedTrip.lead_owner_id : null;
+    if (scope === "mine" && caller.userId && ownerId && ownerId !== caller.userId) continue;
+
+    const dealRef = String(matchedTrip?.deal_reference_id || "Trip");
+    const cust = (matchedTrip?.workspace_customers as { primary_name?: string } | null) || null;
+    const dueIso = typeof ev.created_at === "string" ? ev.created_at.slice(0, 10) : todayIso;
+    const isCancel = evType === "trip_cancellation_credit_note_due";
+    const isRecovery = evType === "POST_TRIP_LOW_RATING_RECOVERY";
+    tasks.push({
+      id: `r172-ev-${String(ev.id)}`,
+      category: isCancel ? "client_balance" : "follow_up",
+      title: isCancel
+        ? `Finance Credit Note Due: ${dealRef}`
+        : isRecovery
+          ? `Private Service Recovery: ${dealRef}`
+          : `Intl Document Uploaded: ${dealRef}`,
+      subtitle: String(
+        ev.comment ||
+          (isCancel
+            ? "Issue Zoho Credit Note"
+            : isRecovery
+              ? "Low post-trip rating — follow up privately"
+              : "Client uploaded Passport/PAN")
+      ),
+      tripId: evTripId,
+      dealReferenceId: dealRef,
+      customerName: cust?.primary_name || "Traveller",
+      dueDate: dueIso,
+      bucket: classifyBucket(dueIso, todayIso, plus7Iso),
+      ownerUserId: ownerId,
+    });
+  }
 
   for (const t of trips) {
     const ownerId = typeof t.lead_owner_id === "string" ? t.lead_owner_id : null;
@@ -162,6 +211,30 @@ export async function GET(request: Request) {
         bucket: classifyBucket(due, todayIso, plus7Iso),
         ownerUserId: ownerId,
       });
+    }
+
+    // 3b. MH-01 International-only Visa appointment reminders (never fires on Domestic trips)
+    if (
+      String(t.trip_type || "").toLowerCase() === "international" &&
+      Boolean(t.visa_reminder_enabled) &&
+      typeof t.visa_appointment_date === "string" &&
+      t.visa_status !== "Approved"
+    ) {
+      const apptIso = t.visa_appointment_date.slice(0, 10);
+      if (apptIso <= plus30Iso) {
+        tasks.push({
+          id: `visa-${tripId}`,
+          category: "follow_up",
+          title: `Intl Visa (${String(t.visa_status || "Pending")}): ${dealRef}`,
+          subtitle: `${customerName} • ${dest} • Appointment ${apptIso}`,
+          tripId,
+          dealReferenceId: dealRef,
+          customerName,
+          dueDate: apptIso,
+          bucket: classifyBucket(apptIso, todayIso, plus7Iso),
+          ownerUserId: ownerId,
+        });
+      }
     }
 
     // 3. Stale enquiry / active quote follow-up (updated > 3 days ago)

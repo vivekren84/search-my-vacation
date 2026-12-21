@@ -1,7 +1,9 @@
+import { redirect } from "next/navigation";
 import Header from "@/components/layout/Header";
 import PublicFooter from "@/components/layout/PublicFooter";
 import Container from "@/components/layout/Container";
 import { DealAuditTab } from "@/components/raahi/DealAuditTab";
+import { isRaahiPublicEnabled } from "@/config/raahi.config";
 
 export const metadata = {
   title: "Compare Deals",
@@ -9,6 +11,9 @@ export const metadata = {
 };
 
 export default function DealAuditPage() {
+  if (!isRaahiPublicEnabled()) {
+    redirect("/");
+  }
   return (
     <>
       <Header />
