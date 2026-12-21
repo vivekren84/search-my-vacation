@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 
 interface VaultDoc {
   id: string;
-  doc_type: "passport" | "aadhaar" | "other";
+  doc_type: "passport" | "aadhaar" | "pan" | "other";
   doc_label: string;
   masked_number: string;
   expiry_date?: string | null;
@@ -15,7 +15,7 @@ interface VaultDoc {
 export function DocumentVaultSection() {
   const [docs, setDocs] = useState<VaultDoc[]>([]);
   const [loading, setLoading] = useState(true);
-  const [docType, setDocType] = useState<"passport" | "aadhaar" | "other">("passport");
+  const [docType, setDocType] = useState<"passport" | "aadhaar" | "pan" | "other">("passport");
   const [docLabel, setDocLabel] = useState("");
   const [docNumber, setDocNumber] = useState("");
   const [expiryDate, setExpiryDate] = useState("");
@@ -70,6 +70,8 @@ export function DocumentVaultSection() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           docType,
+          documentScope:
+            docType === "pan" ? "lead_payer_pan" : docType === "passport" ? "traveler_passport" : "general",
           docLabel: docLabel || docType.toUpperCase(),
           documentNumber: docNumber,
           expiryDate: expiryDate || null,
@@ -160,10 +162,11 @@ export function DocumentVaultSection() {
       <form onSubmit={handleUpload} className="grid grid-cols-1 gap-2.5 sm:grid-cols-5 text-xs">
         <select
           value={docType}
-          onChange={(e) => setDocType(e.target.value as "passport" | "aadhaar" | "other")}
+          onChange={(e) => setDocType(e.target.value as "passport" | "aadhaar" | "pan" | "other")}
           className="rounded-xl border border-[#e4d2b5] bg-white px-3 py-2 dark:border-white/15 dark:bg-black/30"
         >
-          <option value="passport">Passport</option>
+          <option value="passport">Passport (All Travelers — Intl)</option>
+          <option value="pan">PAN (Lead Payer — Intl)</option>
           <option value="aadhaar">Aadhaar</option>
           <option value="other">Other ID</option>
         </select>

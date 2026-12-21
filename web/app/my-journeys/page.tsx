@@ -23,7 +23,7 @@ import type {
   FamilyMemberRecord,
 } from "@/lib/customer-journeys/types";
 import { getDefaultSelectedMemberIds } from "@/lib/customer-journeys/service";
-import { STAY_CATEGORY_OPTIONS } from "@/config/raahi.config";
+import { isRaahiPublicEnabled, STAY_CATEGORY_OPTIONS } from "@/config/raahi.config";
 import { AnnualPlannerTab } from "@/components/raahi/AnnualPlannerTab";
 import { MembershipTab } from "@/components/raahi/MembershipTab";
 
@@ -332,12 +332,20 @@ export default function MyJourneysPage() {
     }
   }
 
+  const raahiVisible = isRaahiPublicEnabled();
   const tabs: Array<{ id: WorkspaceTab; label: string; badge?: string }> = [
     { id: "profile", label: "Customer Preferences" },
-    { id: "journeys", label: `My Journeys & Synopses (${wishlist.length + enquiries.length + raahiPlans.length})` },
+    {
+      id: "journeys",
+      label: `My Journeys & Synopses (${wishlist.length + enquiries.length + (raahiVisible ? raahiPlans.length : 0)})`,
+    },
     { id: "board", label: `Family Decision Board (${boards.length})` },
-    { id: "planner", label: "Annual Planner" },
-    { id: "membership", label: "Raahi Trip Pass & Compare Deals" },
+    ...(raahiVisible
+      ? [
+          { id: "planner" as WorkspaceTab, label: "Annual Planner" },
+          { id: "membership" as WorkspaceTab, label: "Raahi Trip Pass & Compare Deals" },
+        ]
+      : []),
   ];
 
   return (
@@ -913,7 +921,8 @@ export default function MyJourneysPage() {
                     )}
                   </div>
 
-                  {/* Saved Raahi TripFit Plans */}
+                  {/* Saved Raahi TripFit Plans (MH-07 gated) */}
+                  {raahiVisible && (
                   <div className="rounded-2xl border border-[#2A211C]/10 bg-white p-6 shadow-sm dark:border-white/10 dark:bg-[#161412]">
                     <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between mb-4">
                       <div>
@@ -953,6 +962,7 @@ export default function MyJourneysPage() {
                       </div>
                     )}
                   </div>
+                  )}
 
                   {/* Past Enquiries & Synopses */}
                   <div className="rounded-2xl border border-[#2A211C]/10 bg-white p-6 shadow-sm dark:border-white/10 dark:bg-[#161412]">
