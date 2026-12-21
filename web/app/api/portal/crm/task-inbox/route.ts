@@ -84,7 +84,7 @@ export async function GET(request: Request) {
         )
       : Promise.resolve(null),
     fetch(
-      `${config.projectUrl}/rest/v1/workspace_trip_events?event_type=in.(TASK_COMPLETED,TASK_SNOOZED,client_intl_document_uploaded,trip_cancellation_credit_note_due)&select=id,trip_id,event_type,created_at,new_state,comment&order=created_at.desc&limit=500`,
+      `${config.projectUrl}/rest/v1/workspace_trip_events?event_type=in.(TASK_COMPLETED,TASK_SNOOZED,client_intl_document_uploaded,trip_cancellation_credit_note_due,POST_TRIP_LOW_RATING_RECOVERY)&select=id,trip_id,event_type,created_at,new_state,comment&order=created_at.desc&limit=500`,
       { method: "GET", headers, signal: AbortSignal.timeout(5000) }
     ),
   ]);
@@ -124,8 +124,14 @@ export async function GET(request: Request) {
 
   for (const ev of tripEvents) {
     const evType = String(ev.event_type || "");
-    if (evType !== "client_intl_document_uploaded" && evType !== "trip_cancellation_credit_note_due") continue;
-    if (evType === "trip_cancellation_credit_note_due" && !canViewTeam) continue;
+    if (
+      evType !== "client_intl_document_uploaded" &&
+      evType !== "trip_cancellation_credit_note_due" &&
+      evType !== "POST_TRIP_LOW_RATING_RECOVERY"
+    )
+      continue;
+    if ((evType === "trip_cancellation_credit_note_due" || evType === "POST_TRIP_LOW_RATING_RECOVERY") && !canViewTeam)
+      continue;
     const evTripId = typeof ev.trip_id === "string" ? ev.trip_id : null;
     const matchedTrip = evTripId ? tripById.get(evTripId) : null;
     const ownerId = typeof matchedTrip?.lead_owner_id === "string" ? matchedTrip.lead_owner_id : null;
@@ -135,13 +141,23 @@ export async function GET(request: Request) {
     const cust = (matchedTrip?.workspace_customers as { primary_name?: string } | null) || null;
     const dueIso = typeof ev.created_at === "string" ? ev.created_at.slice(0, 10) : todayIso;
     const isCancel = evType === "trip_cancellation_credit_note_due";
+    const isRecovery = evType === "POST_TRIP_LOW_RATING_RECOVERY";
     tasks.push({
       id: `r172-ev-${String(ev.id)}`,
       category: isCancel ? "client_balance" : "follow_up",
       title: isCancel
         ? `Finance Credit Note Due: ${dealRef}`
-        : `Intl Document Uploaded: ${dealRef}`,
-      subtitle: String(ev.comment || (isCancel ? "Issue Zoho Credit Note" : "Client uploaded Passport/PAN")),
+        : isRecovery
+          ? `Private Service Recovery: ${dealRef}`
+          : `Intl Document Uploaded: ${dealRef}`,
+      subtitle: String(
+        ev.comment ||
+          (isCancel
+            ? "Issue Zoho Credit Note"
+            : isRecovery
+              ? "Low post-trip rating — follow up privately"
+              : "Client uploaded Passport/PAN")
+      ),
       tripId: evTripId,
       dealReferenceId: dealRef,
       customerName: cust?.primary_name || "Traveller",

@@ -10,6 +10,7 @@ import { FinanceSettingsModal } from "./FinanceSettingsModal";
 import { IntlPassportVisaGuardPanel } from "./IntlPassportVisaGuardPanel";
 import { OnTripQuickSheetPanel } from "./OnTripQuickSheetPanel";
 import { TripFxCostingPanel } from "./TripFxCostingPanel";
+import { QuoteVariantsPanel } from "./QuoteVariantsPanel";
 import { VENDOR_TAX_TYPE_OPTIONS, type VendorTaxType } from "@/lib/portal/r172-financial-controls";
 import { useDestinationClock } from "@/lib/portal/useDestinationClock";
 import { RELATIONSHIP_OPTIONS, normalizeRelationshipKey } from "@/lib/validations/household";
@@ -33,6 +34,7 @@ type DrawerTab =
   | "itinerary"
   | "bookings"
   | "payments"
+  | "variants"
   | "quick_sheet"
   | "fx_costing"
   | "pnl"
@@ -786,6 +788,7 @@ export function JourneyDetailDrawer({
               },
               { id: "bookings", label: `Stays & Transport (${bookings.length})` },
               { id: "payments", label: `Payments (${payments.length})` },
+              { id: "variants", label: "Quote Variants" },
               { id: "quick_sheet", label: "On-Trip Quick Sheet" },
               { id: "fx_costing", label: "FX & Rate Cards" },
               ...(isAdminOrAbove ? [{ id: "pnl", label: "Trip P&L & Variance" }] : []),
@@ -1502,6 +1505,10 @@ export function JourneyDetailDrawer({
               )}
 
               {/* TAB 5: TRAVELLERS & PRIVATE DOCUMENT VAULT (US-154-07) */}
+              {activeTab === "variants" && (
+                <QuoteVariantsPanel trip={trip} onRefresh={loadWorkspace} />
+              )}
+
               {activeTab === "quick_sheet" && (
                 <OnTripQuickSheetPanel
                   trip={trip}
