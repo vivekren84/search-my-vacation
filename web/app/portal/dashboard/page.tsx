@@ -26,6 +26,7 @@ import { RetargetingModal } from "@/components/portal/RetargetingModal";
 import { TaskInboxModal } from "@/components/portal/TaskInboxModal";
 import { NewsletterSubscribersModal } from "@/components/portal/NewsletterSubscribersModal";
 import { MembershipConfigsModal } from "@/components/portal/MembershipConfigsModal";
+import { isRaahiPublicEnabled } from "@/config/raahi.config";
 import { ExecutiveAnalyticsModal } from "@/components/portal/ExecutiveAnalyticsModal";
 import { validateMobileE164, validateSecondaryPhone } from "@/lib/validations/household";
 import type { CountryCode } from "libphonenumber-js/max";
@@ -2077,7 +2078,7 @@ COMMERCIAL & PRICING GOVERNANCE:
               <span className="sm:hidden">Sync</span>
             </Link>
           )}
-          {(session.role === "super_admin" || session.role === "administrator") && (
+          {isRaahiPublicEnabled() && (session.role === "super_admin" || session.role === "administrator") && (
             <button
               onClick={() => setShowMembershipConfigsModal(true)}
               className="flex items-center gap-1.5 rounded-full border border-white/20 bg-white/10 px-2.5 sm:px-3.5 py-1.5 text-[11px] sm:text-xs font-bold uppercase tracking-wider text-white transition shadow-md hover:border-[#F5951C] whitespace-nowrap"
@@ -5941,11 +5942,13 @@ COMMERCIAL & PRICING GOVERNANCE:
         callerEmail={session.email}
         onClose={() => setShowNewsletterModal(false)}
       />
-      <MembershipConfigsModal
-        isOpen={showMembershipConfigsModal}
-        callerEmail={session.email}
-        onClose={() => setShowMembershipConfigsModal(false)}
-      />
+      {isRaahiPublicEnabled() && (
+        <MembershipConfigsModal
+          isOpen={showMembershipConfigsModal}
+          callerEmail={session.email}
+          onClose={() => setShowMembershipConfigsModal(false)}
+        />
+      )}
       <ExecutiveAnalyticsModal
         isOpen={showAnalyticsModal}
         callerEmail={session.email}
