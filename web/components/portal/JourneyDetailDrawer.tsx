@@ -5,6 +5,9 @@ import { StaffOption } from "./EditTripModal";
 import { StageGateModal } from "./StageGateModal";
 import { LetterheadModal } from "./LetterheadModal";
 import { VendorPayoutsPanel, ZohoSyncStrip } from "./ZohoAndPayoutsPanel";
+import { TripFinancialControlsPanel } from "./TripFinancialControlsPanel";
+import { FinanceSettingsModal } from "./FinanceSettingsModal";
+import { VENDOR_TAX_TYPE_OPTIONS, type VendorTaxType } from "@/lib/portal/r172-financial-controls";
 import { useDestinationClock } from "@/lib/portal/useDestinationClock";
 import { RELATIONSHIP_OPTIONS, normalizeRelationshipKey } from "@/lib/validations/household";
 
@@ -27,6 +30,8 @@ type DrawerTab =
   | "itinerary"
   | "bookings"
   | "payments"
+  | "pnl"
+  | "cancellations"
   | "travellers"
   | "activity";
 
@@ -66,6 +71,7 @@ export function JourneyDetailDrawer({
   const [toast, setToast] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [showLetterheadModal, setShowLetterheadModal] = useState(false);
+  const [showFinanceSettingsModal, setShowFinanceSettingsModal] = useState(false);
 
   const [stageGateTarget, setStageGateTarget] = useState<
     "Booked/Won" | "On Hold" | "Lost" | "Cancelled" | "In Progress" | "Complete" | null
@@ -92,6 +98,7 @@ export function JourneyDetailDrawer({
   const [bookingStart, setBookingStart] = useState("");
   const [bookingEnd, setBookingEnd] = useState("");
   const [bookingStatus, setBookingStatus] = useState("Confirmed");
+  const [bookingVendorTaxType, setBookingVendorTaxType] = useState<VendorTaxType>("direct_supplier");
   const [bookingNotes, setBookingNotes] = useState("");
 
   // Companion form state
@@ -426,6 +433,7 @@ export function JourneyDetailDrawer({
         startDate: bookingStart || null,
         endDate: bookingEnd || null,
         bookingStatus,
+        vendorTaxType: bookingVendorTaxType,
         operationalNotes: bookingNotes,
         callerEmail,
         callerName,
@@ -773,6 +781,8 @@ export function JourneyDetailDrawer({
               },
               { id: "bookings", label: `Stays & Transport (${bookings.length})` },
               { id: "payments", label: `Payments (${payments.length})` },
+              ...(isAdminOrAbove ? [{ id: "pnl", label: "Trip P&L & Variance" }] : []),
+              ...(isPrivilegeOrAbove ? [{ id: "cancellations", label: "Cancel / Amend" }] : []),
               { id: "travellers", label: `Travellers & Vault (${tripCompanions.length + documents.length})` },
               { id: "activity", label: `Activity Log (${events.length})` },
             ].map((t) => (
@@ -1281,6 +1291,20 @@ export function JourneyDetailDrawer({
                         <option value="Cancelled">Cancelled</option>
                       </select>
                     </div>
+                    <div>
+                      <select
+                        aria-label="Vendor Tax Type"
+                        value={bookingVendorTaxType}
+                        onChange={(e) => setBookingVendorTaxType(e.target.value as VendorTaxType)}
+                        className="w-full rounded-xl border border-[#CBD5E1] dark:border-white/15 bg-white dark:bg-[#121215] px-3 py-2 text-[#0F172A] dark:text-white"
+                      >
+                        {VENDOR_TAX_TYPE_OPTIONS.map((opt) => (
+                          <option key={opt.value} value={opt.value}>
+                            {opt.label} — {opt.itcEligibleNote}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
                     <div className="flex gap-2">
                       <input
                         type="text"
@@ -1471,6 +1495,31 @@ export function JourneyDetailDrawer({
               )}
 
               {/* TAB 5: TRAVELLERS & PRIVATE DOCUMENT VAULT (US-154-07) */}
+              {activeTab === "pnl" && isAdminOrAbove && (
+                <TripFinancialControlsPanel
+                  mode="pnl"
+                  trip={trip}
+                  bookings={bookings}
+                  payouts={[]}
+                  payments={payments}
+                  callerRole={roleLower}
+                  onRefresh={loadWorkspace}
+                  onOpenFinanceSettings={() => setShowFinanceSettingsModal(true)}
+                />
+              )}
+
+              {activeTab === "cancellations" && isPrivilegeOrAbove && (
+                <TripFinancialControlsPanel
+                  mode="cancellations"
+                  trip={trip}
+                  bookings={bookings}
+                  payouts={[]}
+                  payments={payments}
+                  callerRole={roleLower}
+                  onRefresh={loadWorkspace}
+                />
+              )}
+
               {activeTab === "travellers" && (
                 <div className="space-y-5">
                   <div className="p-4 rounded-xl bg-[#F8FAFC] dark:bg-[#09090B] border border-[#E2E8F0] dark:border-white/10 space-y-3">
@@ -1715,6 +1764,10 @@ export function JourneyDetailDrawer({
           showToastMsg(msg);
           loadWorkspace();
         }}
+      />
+      <FinanceSettingsModal
+        isOpen={showFinanceSettingsModal}
+        onClose={() => setShowFinanceSettingsModal(false)}
       />
     </div>
   );

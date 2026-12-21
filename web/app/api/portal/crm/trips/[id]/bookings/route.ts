@@ -78,6 +78,7 @@ export async function POST(
       endDate,
       bookingStatus = "Pending",
       operationalNotes,
+      vendorTaxType = "direct_supplier",
       callerEmail,
       callerName,
       callerRole,
@@ -107,6 +108,7 @@ export async function POST(
         start_date: startDate || null,
         end_date: endDate || null,
         booking_status: bookingStatus,
+        vendor_tax_type: vendorTaxType,
         operational_notes: operationalNotes?.trim() || null,
       }),
       signal: AbortSignal.timeout(5000),
@@ -148,7 +150,7 @@ export async function PATCH(
       return NextResponse.json({ ok: false, message: "Brand Tone Guardrail: Prohibited terminology detected." }, { status: 400 });
     }
 
-    const { bookingId, bookingStatus, confirmationRef, internalVendorDmc, clientFacingTitle, operationalNotes, callerEmail, callerName, callerRole } = body;
+    const { bookingId, bookingStatus, confirmationRef, internalVendorDmc, clientFacingTitle, operationalNotes, vendorTaxType, callerEmail, callerName, callerRole } = body;
     if (!bookingId) {
       return NextResponse.json({ ok: false, message: "bookingId is required." }, { status: 400 });
     }
@@ -167,6 +169,7 @@ export async function PATCH(
     if (internalVendorDmc !== undefined) patch.internal_vendor_dmc = internalVendorDmc?.trim() || null;
     if (clientFacingTitle !== undefined) patch.client_facing_title = clientFacingTitle?.trim();
     if (operationalNotes !== undefined) patch.operational_notes = operationalNotes?.trim() || null;
+    if (vendorTaxType !== undefined) patch.vendor_tax_type = vendorTaxType;
 
     const res = await fetch(
       `${config.projectUrl}/rest/v1/workspace_trip_bookings?id=eq.${encodeURIComponent(bookingId)}&trip_id=eq.${encodeURIComponent(id)}`,

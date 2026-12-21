@@ -2,6 +2,14 @@ export const PLANNER_BRAND_NAME = "Raahi";
 export const PLANNER_TAGLINE = "Before You Book, Search My Vacation.";
 export const RAAHI_GUEST_FREE_RUN_LIMIT = 2;
 
+/**
+ * MH-07: Master feature flag controlling public visibility of Raahi.
+ * Defaults to false until team relaunch; preserves all components, routes, and DB data.
+ */
+export function isRaahiPublicEnabled(): boolean {
+  return process.env.NEXT_PUBLIC_RAAHI_PUBLIC_ENABLED === "true";
+}
+
 export const RAAHI_MOODS = [
   { id: "relax", label: "Relax", hint: "Unhurried mornings, scenic calm, zero rush" },
   { id: "explore", label: "Explore", hint: "Culture, heritage, local stories & discovery" },

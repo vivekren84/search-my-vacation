@@ -2,21 +2,23 @@
 
 import React, { useEffect } from "react";
 import { useCustomerAuth } from "@/context/CustomerAuthContext";
+import { isRaahiPublicEnabled } from "@/config/raahi.config";
 import { RaahiPlannerExperience } from "./RaahiPlannerExperience";
 
 export function RaahiModalOverlay() {
   const { isRaahiModalOpen, closeRaahiModal } = useCustomerAuth();
+  const raahiVisible = isRaahiPublicEnabled();
 
   useEffect(() => {
-    if (!isRaahiModalOpen) return;
+    if (!isRaahiModalOpen || !raahiVisible) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") closeRaahiModal();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [closeRaahiModal, isRaahiModalOpen]);
+  }, [closeRaahiModal, isRaahiModalOpen, raahiVisible]);
 
-  if (!isRaahiModalOpen) return null;
+  if (!raahiVisible || !isRaahiModalOpen) return null;
 
   return (
     <div

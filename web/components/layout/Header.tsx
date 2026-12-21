@@ -6,6 +6,7 @@ import { usePathname, useRouter } from "next/navigation";
 
 import SiteBrand from "@/components/brand/SiteBrand";
 import { siteConfig } from "@/config/site.config";
+import { isRaahiPublicEnabled } from "@/config/raahi.config";
 import Container from "./Container";
 import { ThemeToggle } from "@/components/theme/ThemeToggle";
 import { HeaderSoundToggle } from "@/components/media/AmbientAudioPlayer";
@@ -36,6 +37,11 @@ export default function Header() {
     } catch {}
   }
 
+  const raahiVisible = isRaahiPublicEnabled();
+  const visibleNavigation = raahiVisible
+    ? siteConfig.navigation
+    : siteConfig.navigation.filter((item) => item.href !== "/plan");
+
   return (
     <header
       className="sticky inset-x-0 top-0 z-50 border-b border-white/10 bg-[#0E0D0C]/95 dark:bg-[#09090B]/95 shadow-[0_4px_18px_rgba(0,0,0,.2)] backdrop-blur-md transition-colors duration-200"
@@ -53,7 +59,7 @@ export default function Header() {
 
         <nav aria-label="Primary navigation" className="hidden min-w-0 flex-1 justify-center xl:flex">
           <ul className="flex items-center gap-3 2xl:gap-5">
-            {siteConfig.navigation.map((item) => (
+            {visibleNavigation.map((item) => (
               <li key={`${item.label}-${item.href}`}>
                 {item.href === "/plan" ? (
                   <button
@@ -258,7 +264,7 @@ export default function Header() {
                       </Link>
                     </li>
                   )}
-                  {siteConfig.navigation.map((item) => (
+                  {visibleNavigation.map((item) => (
                     <li key={`${item.label}-${item.href}`}>
                       {item.href === "/plan" ? (
                         <button

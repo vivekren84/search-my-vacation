@@ -96,7 +96,9 @@ export async function POST(request: Request) {
   }
 
   const body = (await request.json().catch(() => ({}))) as {
-    docType?: "passport" | "aadhaar" | "other";
+    docType?: "passport" | "aadhaar" | "pan" | "other";
+    documentScope?: "lead_payer_pan" | "traveler_passport" | "general";
+    tripId?: string | null;
     docLabel?: string;
     companionId?: string | null;
     documentNumber?: string;
@@ -139,13 +141,19 @@ export async function POST(request: Request) {
     Prefer: "return=representation",
   };
 
+  const documentScope =
+    body.documentScope ||
+    (docType === "pan" ? "lead_payer_pan" : docType === "passport" ? "traveler_passport" : "general");
+
   const insRes = await fetch(`${config.projectUrl}/rest/v1/customer_identity_documents`, {
     method: "POST",
     headers,
     body: JSON.stringify({
       customer_id: custId,
       companion_id: body.companionId || null,
+      trip_id: body.tripId || null,
       doc_type: docType,
+      document_scope: documentScope,
       doc_label: (body.docLabel || docType.toUpperCase()).trim(),
       masked_number: maskDocumentNumber(docType, body.documentNumber),
       encrypted_number: encryptDocumentNumber(body.documentNumber),
@@ -162,6 +170,65 @@ export async function POST(request: Request) {
   }
   const created = (await insRes.json()) as Array<Record<string, unknown>>;
   const row = created[0];
+
+  // MH-03 Part C: Instant advisor intimation when client uploads Passport or PAN
+  if (docType === "passport" || docType === "pan") {
+    try {
+      let targetTripId = body.tripId || null;
+      let targetDealRef = "";
+      if (!targetTripId) {
+        const intlRes = await fetch(
+          `${config.projectUrl}/rest/v1/workspace_trips?customer_id=eq.${encodeURIComponent(custId)}&trip_type=eq.International&deal_stage=in.(Proposal%20Sent,Booked/Won,In%20Travel)&select=id,deal_reference_id&order=created_at.desc&limit=1`,
+          { method: "GET", headers, signal: AbortSignal.timeout(4000) }
+        );
+        if (intlRes.ok) {
+          const intlRows = (await intlRes.json()) as Array<{ id: string; deal_reference_id?: string }>;
+          targetTripId = intlRows[0]?.id ?? null;
+          targetDealRef = intlRows[0]?.deal_reference_id ?? "";
+        }
+      }
+      if (targetTripId) {
+        if (docType === "pan") {
+          await fetch(`${config.projectUrl}/rest/v1/workspace_trips?id=eq.${encodeURIComponent(targetTripId)}`, {
+            method: "PATCH",
+            headers,
+            body: JSON.stringify({ payer_pan_provided: true, updated_at: new Date().toISOString() }),
+            signal: AbortSignal.timeout(4000),
+          });
+        }
+        await fetch(`${config.projectUrl}/rest/v1/workspace_trip_events`, {
+          method: "POST",
+          headers,
+          body: JSON.stringify({
+            trip_id: targetTripId,
+            actor_name: profile.account.fullName || "Client",
+            event_type: "client_intl_document_uploaded",
+            new_state: { doc_type: docType, document_scope: documentScope },
+            comment: `Client uploaded ${docType.toUpperCase()} (${(body.docLabel || docType).trim()})${targetDealRef ? ` for ${targetDealRef}` : ""}.`,
+          }),
+          signal: AbortSignal.timeout(4000),
+        });
+      }
+      if (process.env.RESEND_API_KEY) {
+        await fetch("https://api.resend.com/emails", {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${process.env.RESEND_API_KEY}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            from: "Search My Vacation <bookings@searchmyvacation.com>",
+            to: ["bookings@searchmyvacation.com"],
+            subject: `[MH-03] Client ${docType.toUpperCase()} Uploaded — ${profile.account.fullName}`,
+            text: `Client ${profile.account.fullName} (${profile.account.email || profile.account.mobileE164 || custId}) uploaded ${docType.toUpperCase()} (${documentScope})${targetDealRef ? ` for ${targetDealRef}` : ""}. Please review in CRM.`,
+          }),
+          signal: AbortSignal.timeout(4000),
+        }).catch(() => {});
+      }
+    } catch {
+      // Non-blocking alert
+    }
+  }
   return NextResponse.json({
     ok: true,
     document: row
