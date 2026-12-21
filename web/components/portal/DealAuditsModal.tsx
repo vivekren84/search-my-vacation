@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
+import { isRaahiCrmEnabled } from "@/config/raahi.config";
 import type { DealAuditScorecard } from "@/lib/raahi/milestone4-types";
 
 interface StaffDealAuditItem {
@@ -143,7 +144,7 @@ export function DealAuditsModal({
     }
   }
 
-  if (!isOpen) return null;
+  if (!isOpen || !isRaahiCrmEnabled()) return null;
 
   return (
     <div className="fixed inset-0 z-[95] flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm">

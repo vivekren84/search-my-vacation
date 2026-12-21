@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { isRaahiCrmEnabled } from "@/config/raahi.config";
 import { MultiContactEditor, StructuredContact } from "./MultiContactEditor";
 import { validateEmailWithTypoHint } from "@/lib/validations/household";
 
@@ -58,7 +59,7 @@ export function EditCustomerModal({ customer, callerEmail = "", onClose, onSaved
   } | null>(null);
 
   useEffect(() => {
-    if (!callerEmail) return;
+    if (!callerEmail || !isRaahiCrmEnabled()) return;
     fetch(`/api/portal/crm/customers/${encodeURIComponent(customer.id)}/raahi-context`, {
       headers: { "x-staff-email": callerEmail },
       cache: "no-store",
@@ -218,8 +219,8 @@ export function EditCustomerModal({ customer, callerEmail = "", onClose, onSaved
             <span>Flag as Needs Contact Enrichment</span>
           </label>
 
-          {/* CRM-17-03 & CRM-17-07: Raahi & Travel Preferences Dossier Card */}
-          {raahiCtx && (
+          {/* CRM-17-03 & CRM-17-07: Raahi & Travel Preferences Dossier Card (hidden behind MH-07 CRM flag) */}
+          {isRaahiCrmEnabled() && raahiCtx && (
             <div className="rounded-xl border border-slate-200 bg-slate-50 p-3.5 text-xs space-y-2 dark:border-white/10 dark:bg-white/5">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="font-bold uppercase tracking-wider text-[11px] text-[#0F172A] dark:text-white">

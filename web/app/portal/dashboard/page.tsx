@@ -26,7 +26,7 @@ import { RetargetingModal } from "@/components/portal/RetargetingModal";
 import { TaskInboxModal } from "@/components/portal/TaskInboxModal";
 import { NewsletterSubscribersModal } from "@/components/portal/NewsletterSubscribersModal";
 import { MembershipConfigsModal } from "@/components/portal/MembershipConfigsModal";
-import { isRaahiPublicEnabled } from "@/config/raahi.config";
+import { isRaahiCrmEnabled, isRaahiPublicEnabled } from "@/config/raahi.config";
 import { ExecutiveAnalyticsModal } from "@/components/portal/ExecutiveAnalyticsModal";
 import { validateMobileE164, validateSecondaryPhone } from "@/lib/validations/household";
 import type { CountryCode } from "libphonenumber-js/max";
@@ -2043,19 +2043,21 @@ COMMERCIAL & PRICING GOVERNANCE:
             <span className="sm:hidden">Retarget</span>
           </button>
 
-          {/* Deal Audits Queue Pill (RAAHI-04) */}
-          <button
-            onClick={() => setShowDealAuditsModal(true)}
-            className={`flex items-center gap-1.5 rounded-full px-2.5 sm:px-3.5 py-1.5 text-[11px] sm:text-xs font-bold uppercase tracking-wider transition shadow-md whitespace-nowrap ${
-              pendingDealAuditsCount > 0
-                ? "bg-[#F36523] text-white hover:bg-[#B72027]"
-                : "border border-white/20 bg-white/10 text-white hover:border-[#F5951C]"
-            }`}
-            title="Review Customer Compare Deals (RAAHI-04)"
-          >
-            <span className="hidden sm:inline">Compare Deals ({pendingDealAuditsCount})</span>
-            <span className="sm:hidden">Compare ({pendingDealAuditsCount})</span>
-          </button>
+          {/* Deal Audits Queue Pill (RAAHI-04) — hidden behind MH-07 CRM flag */}
+          {isRaahiCrmEnabled() && (
+            <button
+              onClick={() => setShowDealAuditsModal(true)}
+              className={`flex items-center gap-1.5 rounded-full px-2.5 sm:px-3.5 py-1.5 text-[11px] sm:text-xs font-bold uppercase tracking-wider transition shadow-md whitespace-nowrap ${
+                pendingDealAuditsCount > 0
+                  ? "bg-[#F36523] text-white hover:bg-[#B72027]"
+                  : "border border-white/20 bg-white/10 text-white hover:border-[#F5951C]"
+              }`}
+              title="Review Customer Compare Deals (RAAHI-04)"
+            >
+              <span className="hidden sm:inline">Compare Deals ({pendingDealAuditsCount})</span>
+              <span className="sm:hidden">Compare ({pendingDealAuditsCount})</span>
+            </button>
+          )}
 
           {/* Pending Traveller Reviews Pill (Super Admin Only) */}
           {(session.role === "super_admin" || session.role === "administrator" || session.role === "privilege_user") && (
@@ -5891,45 +5893,47 @@ COMMERCIAL & PRICING GOVERNANCE:
           setShowNewJourneyModal(true);
         }}
       />
-      <DealAuditsModal
-        isOpen={showDealAuditsModal}
-        reviewerName={session.fullName}
-        onClose={() => setShowDealAuditsModal(false)}
-        onPendingCountChange={(count) => setPendingDealAuditsCount(count)}
-        onConvertToJourney={(item) => {
-          setShowDealAuditsModal(false);
-          const email = item.customer_accounts?.email?.toLowerCase();
-          const mobileDigits = item.customer_accounts?.mobile_e164?.replace(/\D/g, "").slice(-10) || "";
-          const matchedCust =
-            crmCustomers.find(
-              (c) =>
-                (mobileDigits && c.primaryMobile?.includes(mobileDigits)) ||
-                (email && c.primaryEmail?.toLowerCase() === email)
-            ) || null;
-          setNewJourneyCustomer(
-            matchedCust
-              ? {
-                  id: matchedCust.id,
-                  customerCode: matchedCust.customerCode,
-                  primaryName: matchedCust.primaryName,
-                  primaryMobile: matchedCust.primaryMobile,
-                  primaryEmail: matchedCust.primaryEmail,
-                }
-              : null
-          );
-          setInboundLeadPrefill({
-            enquiryId: "",
-            travellerName: item.customer_accounts?.full_name || "Compare Deals Traveller",
-            mobileE164: item.customer_accounts?.mobile_e164 || null,
-            email: item.customer_accounts?.email || null,
-            destinationSummary: item.destination_name,
-            travelMonth: item.travel_month,
-            adultsCount: item.customer_preferences?.adults_count ?? 2,
-            childrenCount: item.customer_preferences?.children_count ?? 0,
-          });
-          setShowNewJourneyModal(true);
-        }}
-      />
+      {isRaahiCrmEnabled() && (
+        <DealAuditsModal
+          isOpen={showDealAuditsModal}
+          reviewerName={session.fullName}
+          onClose={() => setShowDealAuditsModal(false)}
+          onPendingCountChange={(count) => setPendingDealAuditsCount(count)}
+          onConvertToJourney={(item) => {
+            setShowDealAuditsModal(false);
+            const email = item.customer_accounts?.email?.toLowerCase();
+            const mobileDigits = item.customer_accounts?.mobile_e164?.replace(/\D/g, "").slice(-10) || "";
+            const matchedCust =
+              crmCustomers.find(
+                (c) =>
+                  (mobileDigits && c.primaryMobile?.includes(mobileDigits)) ||
+                  (email && c.primaryEmail?.toLowerCase() === email)
+              ) || null;
+            setNewJourneyCustomer(
+              matchedCust
+                ? {
+                    id: matchedCust.id,
+                    customerCode: matchedCust.customerCode,
+                    primaryName: matchedCust.primaryName,
+                    primaryMobile: matchedCust.primaryMobile,
+                    primaryEmail: matchedCust.primaryEmail,
+                  }
+                : null
+            );
+            setInboundLeadPrefill({
+              enquiryId: "",
+              travellerName: item.customer_accounts?.full_name || "Compare Deals Traveller",
+              mobileE164: item.customer_accounts?.mobile_e164 || null,
+              email: item.customer_accounts?.email || null,
+              destinationSummary: item.destination_name,
+              travelMonth: item.travel_month,
+              adultsCount: item.customer_preferences?.adults_count ?? 2,
+              childrenCount: item.customer_preferences?.children_count ?? 0,
+            });
+            setShowNewJourneyModal(true);
+          }}
+        />
+      )}
       <TaskInboxModal
         isOpen={showTaskInboxModal}
         callerEmail={session.email}

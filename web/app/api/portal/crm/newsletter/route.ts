@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getSupabaseAdminConfig } from "@/lib/supabase/admin";
 import { DIRECT_FINANCIAL_ROLES, getAdminHeaders, resolveStaffCaller } from "@/lib/portal/trip-helpers";
+import { isExcludedInternalNewsletterEmail } from "@/lib/portal/newsletter-exclusions";
 
 export const runtime = "nodejs";
 
@@ -63,7 +64,7 @@ export async function GET(request: Request) {
       crm_customer_code?: string | null;
     } | null;
     const email = acct?.email?.trim().toLowerCase();
-    if (!email) continue;
+    if (!email || isExcludedInternalNewsletterEmail(email)) continue;
     byEmail.set(email, {
       email,
       fullName: acct?.full_name || email.split("@")[0] || "Traveller",
@@ -78,7 +79,7 @@ export async function GET(request: Request) {
 
   for (const c of crmRows) {
     const email = typeof c.primary_email === "string" ? c.primary_email.trim().toLowerCase() : "";
-    if (!email || !email.includes("@") || byEmail.has(email)) continue;
+    if (!email || !email.includes("@") || isExcludedInternalNewsletterEmail(email) || byEmail.has(email)) continue;
     byEmail.set(email, {
       email,
       fullName: typeof c.primary_name === "string" ? c.primary_name : "Traveller",

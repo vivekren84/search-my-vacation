@@ -10,6 +10,14 @@ export function isRaahiPublicEnabled(): boolean {
   return process.env.NEXT_PUBLIC_RAAHI_PUBLIC_ENABLED === "true";
 }
 
+/**
+ * MH-07: Staff CRM feature flag for Raahi surfaces (Compare Deals, Raahi badges/tasks).
+ * Defaults to false until Raahi requirements are finalized; preserves all code and DB records.
+ */
+export function isRaahiCrmEnabled(): boolean {
+  return process.env.NEXT_PUBLIC_RAAHI_CRM_ENABLED === "true" || isRaahiPublicEnabled();
+}
+
 export const RAAHI_MOODS = [
   { id: "relax", label: "Relax", hint: "Unhurried mornings, scenic calm, zero rush" },
   { id: "explore", label: "Explore", hint: "Culture, heritage, local stories & discovery" },

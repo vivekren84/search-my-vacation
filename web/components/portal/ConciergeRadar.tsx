@@ -9,8 +9,11 @@ export interface RadarTripSummary {
   customerName: string;
   destination: string;
   dealStage: string;
+  tripStatus?: string | null;
   startDate?: string | null;
+  endDate?: string | null;
   followUpDate?: string | null;
+  notes?: string | null;
   readinessCount?: number;
   leadOwnerName?: string;
 }
@@ -188,6 +191,52 @@ export function ConciergeRadar({ trips, onOpenTrip }: ConciergeRadarProps) {
     window.addEventListener("pointerup", onUp);
   }
 
+function isTerminalOrInactiveTrip(t: RadarTripSummary): boolean {
+  const ds = (t.dealStage || "").trim().toLowerCase();
+  const ts = (t.tripStatus || "").trim().toLowerCase();
+  const notes = (t.notes || "").trim().toLowerCase();
+
+  if (
+    ds === "completed" ||
+    ds === "complete" ||
+    ds === "cancelled" ||
+    ds === "canceled" ||
+    ds === "paused" ||
+    ds === "lost" ||
+    ds === "archived" ||
+    ds === "on hold"
+  ) {
+    return true;
+  }
+
+  if (
+    ts.includes("complete") ||
+    ts.includes("returned") ||
+    ts.includes("cancel") ||
+    ts.includes("lost") ||
+    ts.includes("paused") ||
+    ts.includes("archived") ||
+    ts === "on hold"
+  ) {
+    return true;
+  }
+
+  if (notes.includes("trip complete")) {
+    return true;
+  }
+
+  return false;
+}
+
+function normalizeRadarDestinationKey(raw: string): { key: string; label: string } {
+  const trimmed = raw.trim().replace(/\s+/g, " ");
+  const lower = trimmed.toLowerCase();
+  if (lower === "srilanka" || lower === "sri lanka") {
+    return { key: "sri lanka", label: "Sri Lanka" };
+  }
+  return { key: lower, label: trimmed };
+}
+
   const todayIst = getTodayIst();
   const in14Ist = addDaysIso(todayIst, 14);
   const in7Ist = addDaysIso(todayIst, 7);
@@ -195,20 +244,24 @@ export function ConciergeRadar({ trips, onOpenTrip }: ConciergeRadarProps) {
   const liveTrips = useMemo(() => {
     return trips
       .filter((t) => {
-        if (t.dealStage === "In Travel") return true;
-        if (
-          t.dealStage === "Booked/Won" &&
-          t.startDate &&
-          t.startDate >= todayIst &&
-          t.startDate <= in14Ist
-        ) {
+        if (isTerminalOrInactiveTrip(t)) return false;
+
+        const ds = (t.dealStage || "").trim().toLowerCase();
+        const isInTravel = ds === "in travel" || ds === "in travel / active";
+        if (isInTravel) return true;
+
+        const isConfirmed = ds === "booked/won" || ds === "confirmed & booked";
+        const startIso = t.startDate ? t.startDate.slice(0, 10) : "";
+        if (isConfirmed && startIso && startIso >= todayIst && startIso <= in14Ist) {
           return true;
         }
         return false;
       })
       .sort((a, b) => {
-        if (a.dealStage === "In Travel" && b.dealStage !== "In Travel") return -1;
-        if (a.dealStage !== "In Travel" && b.dealStage === "In Travel") return 1;
+        const aInTravel = (a.dealStage || "").trim().toLowerCase().startsWith("in travel");
+        const bInTravel = (b.dealStage || "").trim().toLowerCase().startsWith("in travel");
+        if (aInTravel && !bInTravel) return -1;
+        if (!aInTravel && bInTravel) return 1;
         return (a.startDate || "").localeCompare(b.startDate || "");
       });
   }, [trips, todayIst, in14Ist]);
@@ -219,20 +272,49 @@ export function ConciergeRadar({ trips, onOpenTrip }: ConciergeRadarProps) {
   );
 
   const liveDestinationGroups = useMemo(() => {
-    const map = new Map<string, { destination: string; activeCount: number; upcomingCount: number }>();
+    const map = new Map<
+      string,
+      {
+        destination: string;
+        activeCount: number;
+        upcomingCount: number;
+        tripIds: Array<{ id: string; ref: string }>;
+      }
+    >();
     for (const t of liveTrips) {
-      const dest = (t.destination || "").trim();
-      if (!dest) continue;
-      const existing = map.get(dest) || { destination: dest, activeCount: 0, upcomingCount: 0 };
-      if (t.dealStage === "In Travel") existing.activeCount += 1;
+      const rawDest = (t.destination || "").trim();
+      if (!rawDest) continue;
+      const { key, label } = normalizeRadarDestinationKey(rawDest);
+      const existing = map.get(key) || {
+        destination: label,
+        activeCount: 0,
+        upcomingCount: 0,
+        tripIds: [],
+      };
+      const ds = (t.dealStage || "").trim().toLowerCase();
+      if (ds === "in travel" || ds === "in travel / active") existing.activeCount += 1;
       else existing.upcomingCount += 1;
-      map.set(dest, existing);
+      existing.tripIds.push({ id: t.id, ref: t.dealReferenceId || t.id.slice(0, 8) });
+      map.set(key, existing);
     }
     return Array.from(map.values());
   }, [liveTrips]);
 
   useEffect(() => {
-    if (minimized || liveDestinationGroups.length === 0) return;
+    if (liveDestinationGroups.length === 0) {
+      setLiveWeatherMap({});
+      return;
+    }
+    const activeDestNames = new Set(liveDestinationGroups.map((g) => g.destination));
+    setLiveWeatherMap((prev) => {
+      const pruned: Record<string, DestinationWeatherReport | null> = {};
+      for (const [k, v] of Object.entries(prev)) {
+        if (activeDestNames.has(k)) pruned[k] = v;
+      }
+      return pruned;
+    });
+    if (minimized) return;
+
     const destList = liveDestinationGroups.map((g) => g.destination).join(",");
     setLiveWeatherLoading(true);
     fetch(`/api/portal/radar/weather?destinations=${encodeURIComponent(destList)}`, {
@@ -243,7 +325,9 @@ export function ConciergeRadar({ trips, onOpenTrip }: ConciergeRadarProps) {
         if (data?.ok && Array.isArray(data.reports)) {
           const next: Record<string, DestinationWeatherReport | null> = {};
           for (const item of data.reports) {
-            next[item.destination] = item.weather ?? null;
+            if (activeDestNames.has(item.destination)) {
+              next[item.destination] = item.weather ?? null;
+            }
           }
           setLiveWeatherMap(next);
         }
@@ -310,7 +394,7 @@ export function ConciergeRadar({ trips, onOpenTrip }: ConciergeRadarProps) {
           {/* Draggable Header */}
           <div
             onPointerDown={handlePointerDown}
-            className="p-3 bg-[#0F172A] border-b border-white/10 flex justify-between items-center cursor-grab active:cursor-grabbing"
+            className="p-3 bg-[#1E1A17] border-b border-white/10 flex justify-between items-center cursor-grab active:cursor-grabbing"
           >
             <div className="flex items-center gap-2">
               <span className="relative flex h-2 w-2">
@@ -398,16 +482,31 @@ export function ConciergeRadar({ trips, onOpenTrip }: ConciergeRadarProps) {
                             <div>
                               <p className="font-bold text-[#0F172A] dark:text-white">
                                 {g.destination}
-                                {w?.resolvedName &&
-                                w.resolvedName.toLowerCase() !== g.destination.toLowerCase()
-                                  ? ` (${w.resolvedName})`
-                                  : ""}
+                                {Array.isArray(w?.regionHubs) && w.regionHubs.length > 1
+                                  ? ` (${w.regionHubs.length} Hubs)`
+                                  : w?.resolvedName &&
+                                      w.resolvedName.toLowerCase() !== g.destination.toLowerCase()
+                                    ? ` (${w.resolvedName})`
+                                    : ""}
                               </p>
-                              <p className="text-[10px] text-[#64748B] dark:text-zinc-400">
-                                {g.activeCount > 0 ? `${g.activeCount} active` : ""}
-                                {g.activeCount > 0 && g.upcomingCount > 0 ? " • " : ""}
-                                {g.upcomingCount > 0 ? `${g.upcomingCount} departing ≤14d` : ""}
-                              </p>
+                              <div className="flex flex-wrap items-center gap-1.5 text-[10px] text-[#64748B] dark:text-zinc-400">
+                                <span>
+                                  {g.activeCount > 0 ? `In Travel: ${g.activeCount}` : ""}
+                                  {g.activeCount > 0 && g.upcomingCount > 0 ? " · " : ""}
+                                  {g.upcomingCount > 0 ? `≤14d: ${g.upcomingCount}` : ""}
+                                </span>
+                                {g.tripIds.map((tr) => (
+                                  <button
+                                    key={tr.id}
+                                    type="button"
+                                    onClick={() => onOpenTrip(tr.id)}
+                                    title={`Open trip ${tr.ref}`}
+                                    className="rounded bg-[#F5951C]/15 px-1.5 py-0.5 font-mono text-[9px] font-semibold text-[#B75309] hover:bg-[#F5951C]/30 dark:text-[#F5951C]"
+                                  >
+                                    {tr.ref}
+                                  </button>
+                                ))}
+                              </div>
                             </div>
                             {w && w.temperatureC !== null ? (
                               <div className="text-right">

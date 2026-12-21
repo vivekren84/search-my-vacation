@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { isRaahiCrmEnabled } from "@/config/raahi.config";
 import { getSupabaseAdminConfig } from "@/lib/supabase/admin";
 import { getAuthenticatedCustomerFromCookies } from "@/lib/customer-auth/supabase-server";
 import {
@@ -37,6 +38,16 @@ export async function GET() {
 }
 
 export async function POST(request: Request) {
+  if (!isRaahiCrmEnabled()) {
+    return NextResponse.json(
+      {
+        ok: false,
+        code: "raahi_disabled",
+        message: "Compare Deals is currently disabled while Raahi is being finalized.",
+      },
+      { status: 503 }
+    );
+  }
   const session = await getAuthenticatedCustomerFromCookies();
   if (!session) {
     return NextResponse.json(

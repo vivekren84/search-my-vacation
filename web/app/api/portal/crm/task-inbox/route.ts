@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { isRaahiCrmEnabled } from "@/config/raahi.config";
 import { getSupabaseAdminConfig } from "@/lib/supabase/admin";
 import { DIRECT_FINANCIAL_ROLES, getAdminHeaders, logTripEvent, resolveStaffCaller } from "@/lib/portal/trip-helpers";
 
@@ -286,29 +287,31 @@ export async function GET(request: Request) {
     }
   }
 
-  // 5. 60-90 day Raahi / Annual Planner Retargeting Nudges
-  const m60 = new Date(now.getTime() + 60 * 86_400_000).toLocaleString("en-US", { month: "long" }).toLowerCase();
-  const m90 = new Date(now.getTime() + 90 * 86_400_000).toLocaleString("en-US", { month: "long" }).toLowerCase();
-  for (const ap of annuals) {
-    const acct = ap.customer_accounts as { full_name?: string } | null;
-    const breaks = (ap.breaks as Array<{ month?: string; label?: string; destination?: string }>) || [];
-    for (const br of breaks) {
-      const m = (br.month || "").trim();
-      if (!m) continue;
-      const ml = m.toLowerCase();
-      if (m60.startsWith(ml.slice(0, 3)) || m90.startsWith(ml.slice(0, 3))) {
-        tasks.push({
-          id: `ret-${String(ap.id)}-${m}`,
-          category: "retargeting",
-          title: `60-90d Retarget (${m}): ${acct?.full_name || "Traveller"}`,
-          subtitle: `Annual Planner: ${br.destination || br.label || m}`,
-          tripId: null,
-          dealReferenceId: null,
-          customerName: acct?.full_name || "Traveller",
-          dueDate: todayIso,
-          bucket: "next_7_days",
-          ownerUserId: null,
-        });
+  // 5. 60-90 day Raahi / Annual Planner Retargeting Nudges (suppressed when Raahi CRM flag is off)
+  if (isRaahiCrmEnabled()) {
+    const m60 = new Date(now.getTime() + 60 * 86_400_000).toLocaleString("en-US", { month: "long" }).toLowerCase();
+    const m90 = new Date(now.getTime() + 90 * 86_400_000).toLocaleString("en-US", { month: "long" }).toLowerCase();
+    for (const ap of annuals) {
+      const acct = ap.customer_accounts as { full_name?: string } | null;
+      const breaks = (ap.breaks as Array<{ month?: string; label?: string; destination?: string }>) || [];
+      for (const br of breaks) {
+        const m = (br.month || "").trim();
+        if (!m) continue;
+        const ml = m.toLowerCase();
+        if (m60.startsWith(ml.slice(0, 3)) || m90.startsWith(ml.slice(0, 3))) {
+          tasks.push({
+            id: `ret-${String(ap.id)}-${m}`,
+            category: "retargeting",
+            title: `60-90d Retarget (${m}): ${acct?.full_name || "Traveller"}`,
+            subtitle: `Annual Planner: ${br.destination || br.label || m}`,
+            tripId: null,
+            dealReferenceId: null,
+            customerName: acct?.full_name || "Traveller",
+            dueDate: todayIso,
+            bucket: "next_7_days",
+            ownerUserId: null,
+          });
+        }
       }
     }
   }
