@@ -292,7 +292,7 @@ export function DocumentVaultSection() {
             onChange={(e) => handleToggleMarketingConsent(e.target.checked)}
             className="h-3.5 w-3.5 accent-[#F36523]"
           />
-          <span>Receive curated seasonal travel updates (unchecked by default; withdraw anytime)</span>
+          <span>Receive curated seasonal travel updates (optional; withdraw consent anytime)</span>
         </label>
         <span className="text-[#5E524A] dark:text-white/60">
           Grievance Officer: bookings@searchmyvacation.com
