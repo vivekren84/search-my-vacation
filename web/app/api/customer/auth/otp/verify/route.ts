@@ -1,18 +1,88 @@
 import { NextResponse } from "next/server";
 import { normalizeMobileE164 } from "@/lib/customer-auth/service";
 import {
+  consumeCustomerOtpInSupabase,
   CUSTOMER_SESSION_COOKIE,
   getAuthenticatedCustomerFromCookies,
   getCustomerAccountByEmailOrMobile,
   lookupStaffCandidate,
   signCustomerSessionToken,
-  updateCustomerPasswordInSupabase,
+  updateAuthUserPasswordWithReason,
   verifyCustomerOtpInSupabase,
 } from "@/lib/customer-auth/supabase-server";
 import { getSupabaseAdminConfig } from "@/lib/supabase/admin";
 import type { CustomerOtpChannel, CustomerOtpPurpose } from "@/lib/customer-auth/types";
 
 export const runtime = "nodejs";
+
+async function handleForgotPasswordReset(params: {
+  channel: CustomerOtpChannel;
+  target: string;
+  code: string;
+  newPassword?: string;
+  userId?: string | null;
+  email: string;
+  isStaff: boolean;
+}) {
+  const pwd = typeof params.newPassword === "string" ? params.newPassword : "";
+  if (!pwd || pwd.length < 8) {
+    return NextResponse.json(
+      { ok: false, message: "New password must be at least 8 characters." },
+      { status: 400 }
+    );
+  }
+  if (!pwd.trim()) {
+    return NextResponse.json(
+      { ok: false, message: "New password cannot be only spaces." },
+      { status: 400 }
+    );
+  }
+  if (pwd.length > 72) {
+    return NextResponse.json(
+      { ok: false, message: "New password must be 72 characters or fewer." },
+      { status: 400 }
+    );
+  }
+
+  // Verify OTP without consuming it yet so a password rejection keeps the OTP valid for its full 10-minute window
+  const valid = await verifyCustomerOtpInSupabase({
+    channel: params.channel,
+    target: params.target,
+    purpose: "forgot_password",
+    code: params.code,
+    consume: false,
+  });
+  if (!valid) {
+    return NextResponse.json({ ok: false, message: "Invalid or expired verification code." }, { status: 401 });
+  }
+
+  const updateResult = await updateAuthUserPasswordWithReason({
+    userId: params.userId,
+    email: params.email,
+    newPassword: pwd,
+    isStaff: params.isStaff,
+  });
+
+  if (!updateResult.ok) {
+    return NextResponse.json(
+      { ok: false, message: updateResult.message || "Failed to update password." },
+      { status: updateResult.status || 400 }
+    );
+  }
+
+  await consumeCustomerOtpInSupabase({
+    channel: params.channel,
+    target: params.target,
+    purpose: "forgot_password",
+    code: params.code,
+  });
+
+  return NextResponse.json({
+    ok: true,
+    kind: params.isStaff ? "staff" : "customer",
+    message: params.isStaff ? "Password updated successfully." : "Password updated. You can now sign in.",
+  });
+}
 
 export async function POST(request: Request) {
   try {
@@ -113,6 +183,19 @@ export async function POST(request: Request) {
       }
       const target = resolvedChannel === "sms" && staff.phoneE164 ? staff.phoneE164 : staff.email;
       const actualChannel: CustomerOtpChannel = resolvedChannel === "sms" && staff.phoneE164 ? "sms" : "email";
+
+      if (resolvedPurpose === "forgot_password") {
+        return handleForgotPasswordReset({
+          channel: actualChannel,
+          target,
+          code,
+          newPassword,
+          userId: staff.userId,
+          email: staff.email,
+          isStaff: true,
+        });
+      }
+
       const valid = await verifyCustomerOtpInSupabase({
         channel: actualChannel,
         target,
@@ -121,20 +204,6 @@ export async function POST(request: Request) {
       });
       if (!valid) {
         return NextResponse.json({ ok: false, message: "Invalid or expired verification code." }, { status: 401 });
-      }
-
-      if (resolvedPurpose === "forgot_password") {
-        if (!newPassword || newPassword.length < 8) {
-          return NextResponse.json(
-            { ok: false, message: "New password must be at least 8 characters." },
-            { status: 400 }
-          );
-        }
-        const updated = await updateCustomerPasswordInSupabase(staff.userId, newPassword);
-        if (!updated) {
-          return NextResponse.json({ ok: false, message: "Failed to update password." }, { status: 500 });
-        }
-        return NextResponse.json({ ok: true, kind: "staff", message: "Password updated successfully." });
       }
 
       return NextResponse.json({
@@ -160,6 +229,18 @@ export async function POST(request: Request) {
     const actualChannel: CustomerOtpChannel =
       resolvedChannel === "sms" && customer.mobileE164 ? "sms" : "email";
 
+    if (resolvedPurpose === "forgot_password") {
+      return handleForgotPasswordReset({
+        channel: actualChannel,
+        target,
+        code,
+        newPassword,
+        userId: customer.id,
+        email: customer.email,
+        isStaff: false,
+      });
+    }
+
     const valid = await verifyCustomerOtpInSupabase({
       channel: actualChannel,
       target,
@@ -168,20 +249,6 @@ export async function POST(request: Request) {
     });
     if (!valid) {
       return NextResponse.json({ ok: false, message: "Invalid or expired verification code." }, { status: 401 });
-    }
-
-    if (resolvedPurpose === "forgot_password") {
-      if (!newPassword || newPassword.length < 8) {
-        return NextResponse.json(
-          { ok: false, message: "New password must be at least 8 characters." },
-          { status: 400 }
-        );
-      }
-      const updated = await updateCustomerPasswordInSupabase(customer.id, newPassword);
-      if (!updated) {
-        return NextResponse.json({ ok: false, message: "Failed to update password." }, { status: 500 });
-      }
-      return NextResponse.json({ ok: true, kind: "customer", message: "Password updated. You can now sign in." });
     }
 
     const token = signCustomerSessionToken({

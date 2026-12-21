@@ -176,11 +176,15 @@ export default function ForgotPasswordPage() {
                   type="password"
                   required
                   minLength={8}
+                  maxLength={72}
                   value={newPassword}
                   onChange={(e) => setNewPassword(e.target.value)}
                   placeholder="Create a new password"
                   className="w-full rounded-lg border border-[#2A211C]/20 bg-white px-3.5 py-2.5 text-sm dark:border-white/15 dark:bg-white/5"
                 />
+                <p className="mt-1 text-[11px] text-[#2A211C]/65 dark:text-white/60">
+                  Use at least 8 characters. Avoid common or previously breached passwords.
+                </p>
               </div>
               <button
                 type="submit"
@@ -188,6 +192,14 @@ export default function ForgotPasswordPage() {
                 className="w-full rounded-full bg-[#F36523] py-2.5 text-xs font-bold uppercase tracking-widest text-white hover:bg-[#B72027] disabled:opacity-50"
               >
                 {isLoading ? "Updating..." : "Update Password"}
+              </button>
+              <button
+                type="button"
+                disabled={isLoading}
+                onClick={handleSendOtp}
+                className="w-full text-center text-xs font-semibold text-[#F36523] hover:underline disabled:opacity-50"
+              >
+                Resend Verification Code
               </button>
             </form>
           )}

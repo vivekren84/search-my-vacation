@@ -666,16 +666,141 @@ export async function verifyCustomerPasswordInSupabase(email: string, password: 
   return res.success;
 }
 
-export async function updateCustomerPasswordInSupabase(customerId: string, newPassword: string): Promise<boolean> {
+const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+async function findSupabaseAuthUserByEmail(
+  projectUrl: string,
+  secretKey: string,
+  email: string
+): Promise<{ id: string; user_metadata?: Record<string, unknown> } | null> {
+  const normalized = email.trim().toLowerCase();
+  const headers = adminHeaders(secretKey);
+
+  // Paginate up to 10 pages (2000 users) so we never miss a user beyond page 1
+  for (let page = 1; page <= 10; page += 1) {
+    const res = await fetch(`${projectUrl}/auth/v1/admin/users?page=${page}&per_page=200`, {
+      method: "GET",
+      headers,
+      signal: AbortSignal.timeout(6000),
+    });
+    if (!res.ok) return null;
+    const data = (await res.json().catch(() => ({}))) as {
+      users?: Array<{ id: string; email?: string; user_metadata?: Record<string, unknown> }>;
+    };
+    const users = data.users || [];
+    const match = users.find((u) => u.email?.trim().toLowerCase() === normalized);
+    if (match) return match;
+    if (users.length < 200) break;
+  }
+  return null;
+}
+
+function formatSupabasePasswordError(errJson: Record<string, unknown>, status: number): { message: string; status: number } {
+  const rawMsg =
+    (typeof errJson.msg === "string" && errJson.msg) ||
+    (typeof errJson.message === "string" && errJson.message) ||
+    (typeof errJson.error_description === "string" && errJson.error_description) ||
+    "";
+
+  const weakReasons = Array.isArray((errJson.weak_password as Record<string, unknown> | undefined)?.reasons)
+    ? ((errJson.weak_password as Record<string, unknown>).reasons as string[])
+    : [];
+
+  if (weakReasons.includes("pwned") || /leaked|compromised|pwned/i.test(rawMsg)) {
+    return {
+      message: "This password has appeared in a known data breach and cannot be used. Please choose a different, stronger password.",
+      status: 400,
+    };
+  }
+  if (weakReasons.includes("characters") || weakReasons.includes("length") || /password.*should|at least|characters|weak/i.test(rawMsg)) {
+    return {
+      message: rawMsg || "Password does not meet security requirements. Use at least 8 characters with a mix of letters, numbers, and symbols.",
+      status: 400,
+    };
+  }
+  if (rawMsg) {
+    return { message: rawMsg, status: status >= 400 && status < 500 ? status : 400 };
+  }
+  return { message: "Failed to update password.", status: 500 };
+}
+
+export async function updateAuthUserPasswordWithReason(params: {
+  userId?: string | null;
+  email?: string | null;
+  newPassword: string;
+  isStaff?: boolean;
+}): Promise<{ ok: boolean; message?: string; status?: number }> {
   const config = getSupabaseAdminConfig();
-  if (!config) return false;
-  const res = await fetch(`${config.projectUrl}/auth/v1/admin/users/${encodeURIComponent(customerId)}`, {
+  if (!config) return { ok: false, message: "Database not configured.", status: 500 };
+
+  let targetUserId = params.userId && UUID_REGEX.test(params.userId.trim()) ? params.userId.trim() : null;
+  let existingMeta: Record<string, unknown> | undefined;
+
+  if (!targetUserId && params.email) {
+    const found = await findSupabaseAuthUserByEmail(config.projectUrl, config.secretKey, params.email);
+    if (found) {
+      targetUserId = found.id;
+      existingMeta = found.user_metadata;
+    }
+  }
+
+  if (!targetUserId) {
+    return { ok: false, message: "Account not found in authentication service.", status: 404 };
+  }
+
+  const buildPayload = (meta?: Record<string, unknown>) =>
+    params.isStaff
+      ? {
+          password: params.newPassword,
+          user_metadata: {
+            ...(meta || {}),
+            requires_password_change: false,
+          },
+        }
+      : { password: params.newPassword };
+
+  let res = await fetch(`${config.projectUrl}/auth/v1/admin/users/${encodeURIComponent(targetUserId)}`, {
     method: "PUT",
     headers: adminHeaders(config.secretKey),
-    body: JSON.stringify({ password: newPassword }),
+    body: JSON.stringify(buildPayload(existingMeta)),
     signal: AbortSignal.timeout(6000),
   });
-  return res.ok;
+
+  // Fallback by email if customer_accounts.id did not match auth.users.id directly
+  if (res.status === 404 && params.email) {
+    const found = await findSupabaseAuthUserByEmail(config.projectUrl, config.secretKey, params.email);
+    if (found && found.id !== targetUserId) {
+      targetUserId = found.id;
+      res = await fetch(`${config.projectUrl}/auth/v1/admin/users/${encodeURIComponent(targetUserId)}`, {
+        method: "PUT",
+        headers: adminHeaders(config.secretKey),
+        body: JSON.stringify(buildPayload(found.user_metadata)),
+        signal: AbortSignal.timeout(6000),
+      });
+    }
+  }
+
+  if (!res.ok) {
+    const errJson = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+    const formatted = formatSupabasePasswordError(errJson, res.status);
+    return { ok: false, message: formatted.message, status: formatted.status };
+  }
+
+  if (params.isStaff) {
+    await fetch(`${config.projectUrl}/rest/v1/workspace_users?user_id=eq.${encodeURIComponent(targetUserId)}`, {
+      method: "PATCH",
+      headers: adminHeaders(config.secretKey),
+      body: JSON.stringify({ updated_at: new Date().toISOString() }),
+      signal: AbortSignal.timeout(6000),
+    }).catch(() => {});
+  }
+
+  return { ok: true };
+}
+
+export async function updateCustomerPasswordInSupabase(customerId: string, newPassword: string): Promise<boolean> {
+  const result = await updateAuthUserPasswordWithReason({ userId: customerId, newPassword });
+  return result.ok;
 }
 
 export async function dispatchCustomerOtp(params: {
@@ -774,6 +899,7 @@ export async function verifyCustomerOtpInSupabase(params: {
   target: string;
   purpose: CustomerOtpPurpose;
   code: string;
+  consume?: boolean;
 }): Promise<boolean> {
   const config = getSupabaseAdminConfig();
   if (!config) return false;
@@ -810,10 +936,21 @@ export async function verifyCustomerOtpInSupabase(params: {
     return false;
   }
 
-  await fetch(`${config.projectUrl}/rest/v1/customer_auth_otps?id=eq.${latest.id}`, {
-    method: "PATCH",
-    headers,
-    body: JSON.stringify({ verified_at: new Date().toISOString() }),
-  }).catch(() => {});
+  if (params.consume !== false) {
+    await fetch(`${config.projectUrl}/rest/v1/customer_auth_otps?id=eq.${latest.id}`, {
+      method: "PATCH",
+      headers,
+      body: JSON.stringify({ verified_at: new Date().toISOString() }),
+    }).catch(() => {});
+  }
   return true;
+}
+
+export async function consumeCustomerOtpInSupabase(params: {
+  channel: CustomerOtpChannel;
+  target: string;
+  purpose: CustomerOtpPurpose;
+  code: string;
+}): Promise<void> {
+  await verifyCustomerOtpInSupabase({ ...params, consume: true });
 }
