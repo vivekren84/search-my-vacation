@@ -8,6 +8,8 @@ import { VendorPayoutsPanel, ZohoSyncStrip } from "./ZohoAndPayoutsPanel";
 import { TripFinancialControlsPanel } from "./TripFinancialControlsPanel";
 import { FinanceSettingsModal } from "./FinanceSettingsModal";
 import { IntlPassportVisaGuardPanel } from "./IntlPassportVisaGuardPanel";
+import { OnTripQuickSheetPanel } from "./OnTripQuickSheetPanel";
+import { TripFxCostingPanel } from "./TripFxCostingPanel";
 import { VENDOR_TAX_TYPE_OPTIONS, type VendorTaxType } from "@/lib/portal/r172-financial-controls";
 import { useDestinationClock } from "@/lib/portal/useDestinationClock";
 import { RELATIONSHIP_OPTIONS, normalizeRelationshipKey } from "@/lib/validations/household";
@@ -31,6 +33,8 @@ type DrawerTab =
   | "itinerary"
   | "bookings"
   | "payments"
+  | "quick_sheet"
+  | "fx_costing"
   | "pnl"
   | "cancellations"
   | "travellers"
@@ -782,6 +786,8 @@ export function JourneyDetailDrawer({
               },
               { id: "bookings", label: `Stays & Transport (${bookings.length})` },
               { id: "payments", label: `Payments (${payments.length})` },
+              { id: "quick_sheet", label: "On-Trip Quick Sheet" },
+              { id: "fx_costing", label: "FX & Rate Cards" },
               ...(isAdminOrAbove ? [{ id: "pnl", label: "Trip P&L & Variance" }] : []),
               ...(isPrivilegeOrAbove ? [{ id: "cancellations", label: "Cancel / Amend" }] : []),
               { id: "travellers", label: `Travellers & Vault (${tripCompanions.length + documents.length})` },
@@ -1496,6 +1502,20 @@ export function JourneyDetailDrawer({
               )}
 
               {/* TAB 5: TRAVELLERS & PRIVATE DOCUMENT VAULT (US-154-07) */}
+              {activeTab === "quick_sheet" && (
+                <OnTripQuickSheetPanel
+                  trip={trip}
+                  customer={customer}
+                  bookings={bookings}
+                  balanceDue={balanceDue}
+                  onRefresh={loadWorkspace}
+                />
+              )}
+
+              {activeTab === "fx_costing" && (
+                <TripFxCostingPanel trip={trip} onRefresh={loadWorkspace} />
+              )}
+
               {activeTab === "pnl" && isAdminOrAbove && (
                 <TripFinancialControlsPanel
                   mode="pnl"
