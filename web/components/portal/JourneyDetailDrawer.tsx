@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { uploadTripDocumentDirect } from "@/lib/portal/trip-document-upload";
 import { StaffOption } from "./EditTripModal";
 import { StageGateModal } from "./StageGateModal";
 import { LetterheadModal } from "./LetterheadModal";
@@ -77,6 +78,7 @@ export function JourneyDetailDrawer({
   const destinationClock = useDestinationClock(data?.trip?.destination);
   const [toast, setToast] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [uploadingDoc, setUploadingDoc] = useState(false);
   const [showLetterheadModal, setShowLetterheadModal] = useState(false);
   const [showFinanceSettingsModal, setShowFinanceSettingsModal] = useState(false);
 
@@ -503,28 +505,37 @@ export function JourneyDetailDrawer({
     loadWorkspace();
   }
 
+  async function uploadTripDocumentWithState(category: string, refreshDashboardAfter: boolean) {
+    if (!trip || !docFile || uploadingDoc) return;
+    setUploadingDoc(true);
+    setErrorMsg(null);
+    try {
+      const result = await uploadTripDocumentDirect({
+        tripId: trip.id,
+        file: docFile,
+        category,
+        callerEmail,
+        callerName,
+        callerRole,
+      });
+      setDocFile(null);
+      showToastMsg(
+        category === "Accepted Itinerary"
+          ? `Attached accepted itinerary: ${result.document?.file_name || docFile.name}`
+          : result.message
+      );
+      loadWorkspace();
+      if (refreshDashboardAfter) onRefreshDashboard();
+    } catch (err: unknown) {
+      setErrorMsg(err instanceof Error ? err.message : "Document upload failed.");
+    } finally {
+      setUploadingDoc(false);
+    }
+  }
+
   async function handleUploadDocument(e: React.FormEvent) {
     e.preventDefault();
-    if (!trip || !docFile) return;
-    const fd = new FormData();
-    fd.append("file", docFile);
-    fd.append("category", docCategory);
-    fd.append("callerEmail", callerEmail);
-    fd.append("callerName", callerName);
-    fd.append("callerRole", callerRole);
-
-    const res = await fetch(`/api/portal/crm/trips/${encodeURIComponent(trip.id)}/documents`, {
-      method: "POST",
-      body: fd,
-    });
-    const json = await res.json();
-    if (!res.ok || !json.ok) {
-      setErrorMsg(json.message || "Document upload failed.");
-      return;
-    }
-    setDocFile(null);
-    showToastMsg(json.message);
-    loadWorkspace();
+    await uploadTripDocumentWithState(docCategory, false);
   }
 
   async function handleAddNote(e: React.FormEvent) {
@@ -1126,26 +1137,7 @@ export function JourneyDetailDrawer({
                     <form
                       onSubmit={async (e) => {
                         e.preventDefault();
-                        if (!trip || !docFile) return;
-                        const fd = new FormData();
-                        fd.append("file", docFile);
-                        fd.append("category", "Accepted Itinerary");
-                        fd.append("callerEmail", callerEmail);
-                        fd.append("callerName", callerName);
-                        fd.append("callerRole", callerRole);
-                        const res = await fetch(`/api/portal/crm/trips/${encodeURIComponent(trip.id)}/documents`, {
-                          method: "POST",
-                          body: fd,
-                        });
-                        const json = await res.json();
-                        if (!res.ok || !json.ok) {
-                          setErrorMsg(json.message || "Failed to attach itinerary.");
-                          return;
-                        }
-                        setDocFile(null);
-                        showToastMsg(`Attached accepted itinerary: ${json.document?.file_name || "file"}`);
-                        loadWorkspace();
-                        onRefreshDashboard();
+                        await uploadTripDocumentWithState("Accepted Itinerary", true);
                       }}
                       className="flex flex-col sm:flex-row gap-2 items-stretch sm:items-center"
                     >
@@ -1158,10 +1150,10 @@ export function JourneyDetailDrawer({
                       />
                       <button
                         type="submit"
-                        disabled={!docFile}
+                        disabled={!docFile || uploadingDoc}
                         className="px-3.5 py-2 rounded-xl bg-[#F5951C] text-[#0F172A] font-bold text-[11px] hover:bg-[#e08515] disabled:opacity-40"
                       >
-                        Upload Itinerary
+                        {uploadingDoc ? "Uploading..." : "Upload Itinerary"}
                       </button>
                     </form>
                     {documents.filter((d) => d.category === "Accepted Itinerary").length > 0 && (
@@ -1193,26 +1185,36 @@ export function JourneyDetailDrawer({
                                     View / Download
                                   </a>
                                 )}
-                                <button
-                                  type="button"
-                                  onClick={async () => {
-                                    const res = await fetch(
-                                      `/api/portal/crm/trips/${encodeURIComponent(trip.id)}/documents?docId=${encodeURIComponent(d.id)}&storagePath=${encodeURIComponent(d.storage_path || "")}`,
-                                      { method: "DELETE" }
-                                    );
-                                    if (res.ok) {
-                                      showToastMsg(`Removed ${d.file_name}`);
-                                      void loadWorkspace();
-                                      onRefreshDashboard();
-                                    } else {
-                                      showToastMsg("Failed to remove itinerary attachment.");
-                                    }
-                                  }}
-                                  className="px-2.5 py-1 rounded-lg border border-rose-500/30 bg-rose-500/10 text-[11px] font-semibold text-rose-600 dark:text-rose-400 hover:bg-rose-500/20 transition"
-                                  title="Remove this itinerary PDF"
-                                >
-                                  🗑️ Remove
-                                </button>
+                                {(callerRole === "super_admin" || callerRole === "administrator") && (
+                                  <button
+                                    type="button"
+                                    onClick={async () => {
+                                      if (!window.confirm(`Remove "${d.file_name}" from this trip?`)) return;
+                                      const res = await fetch(
+                                        `/api/portal/crm/trips/${encodeURIComponent(trip.id)}/documents?docId=${encodeURIComponent(d.id)}&storagePath=${encodeURIComponent(d.storage_path || "")}`,
+                                        {
+                                          method: "DELETE",
+                                          headers: {
+                                            "x-staff-email": callerEmail,
+                                            "x-staff-role": callerRole,
+                                          },
+                                        }
+                                      );
+                                      const json = await res.json().catch(() => ({}));
+                                      if (res.ok) {
+                                        showToastMsg(`Removed ${d.file_name}`);
+                                        void loadWorkspace();
+                                        onRefreshDashboard();
+                                      } else {
+                                        setErrorMsg(json.message || "Failed to remove itinerary attachment.");
+                                      }
+                                    }}
+                                    className="px-2.5 py-1 rounded-lg border border-rose-500/30 bg-rose-500/10 text-[11px] font-semibold text-rose-600 dark:text-rose-400 hover:bg-rose-500/20 transition"
+                                    title="Remove this itinerary (Admin & Super Admin only)"
+                                  >
+                                    🗑️ Remove
+                                  </button>
+                                )}
                               </div>
                             </div>
                           ))}
