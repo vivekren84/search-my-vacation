@@ -50,6 +50,7 @@ const READINESS_ITEMS: Array<{ key: string; label: string }> = [
   { key: "itinerary_exported", label: "White-Label Itinerary Exported" },
   { key: "payment_settled", label: "Payment Settled (Balance Due = ₹0)" },
   { key: "voucher_published", label: "Active Voucher Published" },
+  { key: "placard_sent", label: "Placard Sent" },
 ];
 
 export function JourneyDetailDrawer({
@@ -184,6 +185,7 @@ export function JourneyDetailDrawer({
     itinerary_exported: false,
     payment_settled: false,
     voucher_published: false,
+    placard_sent: false,
   };
   const readinessCount = READINESS_ITEMS.filter((i) => Boolean(checklist[i.key])).length;
 
@@ -282,6 +284,27 @@ export function JourneyDetailDrawer({
 
   async function handleToggleChecklist(key: string) {
     if (!trip) return;
+    if (key === "placard_sent") {
+      const nextChecked = !checklist[key];
+      const res = await fetch("/api/portal/crm/trips/placard-reminders", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-staff-email": callerEmail,
+          "x-staff-name": callerName,
+          "x-staff-role": callerRole,
+        },
+        body: JSON.stringify({
+          tripId: trip.id,
+          action: nextChecked ? "sent" : "reset",
+        }),
+      });
+      if (res.ok) {
+        loadWorkspace();
+        onRefreshDashboard();
+      }
+      return;
+    }
     const nextChecklist = { ...checklist, [key]: !checklist[key] };
     const res = await fetch("/api/portal/crm/trips", {
       method: "PATCH",
@@ -1013,13 +1036,13 @@ export function JourneyDetailDrawer({
                     </form>
                   )}
 
-                  {/* 6-Point Pre-Departure Readiness Checklist & Voucher Publisher (US-154-08) */}
+                  {/* 7-Point Pre-Departure Readiness Checklist & Voucher Publisher (US-154-08) */}
                   {(trip.deal_stage === "Booked/Won" || trip.deal_stage === "In Travel") && (
                     <div className="p-4 rounded-2xl border border-[#E2E8F0] dark:border-white/10 bg-[#F8FAFC] dark:bg-[#09090B] space-y-3">
                       <div className="flex justify-between items-center flex-wrap gap-2">
                         <div>
                           <h4 className="font-bold uppercase tracking-wider text-[11px] text-[#0F172A] dark:text-white">
-                            6-Point Pre-Departure Readiness ({readinessCount}/6 Ready)
+                            7-Point Pre-Departure Readiness ({readinessCount}/7 Ready)
                           </h4>
                           <p className="text-[11px] text-[#475569] dark:text-zinc-400">
                             {trip.voucher_published_at

@@ -1,0 +1,91 @@
+import { NextResponse } from "next/server";
+import { getSupabaseAdminConfig } from "@/lib/supabase/admin";
+import { getAdminHeaders } from "@/lib/portal/trip-helpers";
+import {
+  getIstDateIso,
+  resolvePlacardReminderRecipients,
+  sendPlacardBackupEmailForTrip,
+} from "@/lib/portal/placard-reminders";
+
+export const runtime = "nodejs";
+
+function isAuthorizedCron(request: Request): boolean {
+  const secret = process.env.CRON_SECRET?.trim();
+  if (!secret) return true;
+  const auth = request.headers.get("authorization");
+  const xCron = request.headers.get("x-cron-secret");
+  return auth === `Bearer ${secret}` || xCron === secret;
+}
+
+async function runPlacardReminderCron(request: Request) {
+  if (!isAuthorizedCron(request)) {
+    return NextResponse.json({ ok: false, message: "Unauthorized" }, { status: 401 });
+  }
+
+  const config = getSupabaseAdminConfig();
+  if (!config) {
+    return NextResponse.json({ ok: false, message: "Database not configured" }, { status: 500 });
+  }
+
+  const todayIst = getIstDateIso(0);
+  const plus2Ist = getIstDateIso(2);
+  const headers = getAdminHeaders(config.secretKey);
+
+  const [tripsRes, staffRes, recipients] = await Promise.all([
+    fetch(
+      `${config.projectUrl}/rest/v1/workspace_trips?deal_stage=in.(Booked/Won,In%20Travel)&placard_status=eq.pending&placard_t2_email_sent_at=is.null&start_date=gte.${todayIst}&start_date=lte.${plus2Ist}&select=id,deal_reference_id,destination,start_date,lead_owner_id,placard_t2_email_sent_at,workspace_customers(primary_name)`,
+      { method: "GET", headers, signal: AbortSignal.timeout(7000) }
+    ),
+    fetch(`${config.projectUrl}/rest/v1/workspace_users?select=user_id,display_name`, {
+      method: "GET",
+      headers,
+      signal: AbortSignal.timeout(5000),
+    }),
+    resolvePlacardReminderRecipients(config),
+  ]);
+
+  if (!tripsRes.ok) {
+    return NextResponse.json({ ok: false, message: "Failed to query T-2 placard trips" }, { status: 500 });
+  }
+
+  const trips = (await tripsRes.json()) as Array<Record<string, unknown>>;
+  const staffRows = staffRes.ok
+    ? ((await staffRes.json()) as Array<{ user_id?: string; display_name?: string }>)
+    : [];
+  const staffMap = new Map(staffRows.map((s) => [String(s.user_id || ""), s.display_name || "Team"]));
+
+  let sentCount = 0;
+  for (const t of trips) {
+    const cust = t.workspace_customers as { primary_name?: string } | null;
+    const ownerId = t.lead_owner_id ? String(t.lead_owner_id) : "";
+    const ok = await sendPlacardBackupEmailForTrip({
+      config,
+      recipients,
+      trip: {
+        id: String(t.id),
+        dealReferenceId: String(t.deal_reference_id || ""),
+        customerName: cust?.primary_name || "Traveller",
+        destination: String(t.destination || "—"),
+        startDate: String(t.start_date || ""),
+        leadOwnerName: ownerId ? staffMap.get(ownerId) || null : null,
+        placardT2EmailSentAt: t.placard_t2_email_sent_at ? String(t.placard_t2_email_sent_at) : null,
+      },
+    });
+    if (ok) sentCount += 1;
+  }
+
+  return NextResponse.json({
+    ok: true,
+    checkedCount: trips.length,
+    sentCount,
+    recipientCount: recipients.length,
+  });
+}
+
+export async function GET(request: Request) {
+  return runPlacardReminderCron(request);
+}
+
+export async function POST(request: Request) {
+  return runPlacardReminderCron(request);
+}

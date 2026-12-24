@@ -16,6 +16,7 @@ import { InboundLeadsModal } from "@/components/portal/InboundLeadsModal";
 import { JourneyDetailDrawer } from "@/components/portal/JourneyDetailDrawer";
 import { StageGateModal } from "@/components/portal/StageGateModal";
 import { ConciergeRadar } from "@/components/portal/ConciergeRadar";
+import { PlacardReminderModal } from "@/components/portal/PlacardReminderModal";
 import { DestinationAutocomplete } from "@/components/portal/DestinationAutocomplete";
 import { MultiContactEditor, StructuredContact } from "@/components/portal/MultiContactEditor";
 import { ZohoGstImportModal } from "@/components/portal/ZohoGstImportModal";
@@ -2529,7 +2530,7 @@ COMMERCIAL & PRICING GOVERNANCE:
                                         {(trip.dealStage === "Booked/Won" || trip.dealStage === "In Travel") &&
                                           trip.tripStatus !== "Complete" && (
                                           <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-700 dark:text-emerald-300">
-                                            {trip.readinessCount ?? 0}/6 Ready
+                                            {trip.readinessCount ?? 0}/7 Ready
                                           </span>
                                         )}
                                       </div>
@@ -2613,7 +2614,7 @@ COMMERCIAL & PRICING GOVERNANCE:
                               </button>
                               <div className="flex items-center gap-2">
                                 <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-700 dark:text-emerald-300">
-                                  {trip.readinessCount ?? 0}/6 Ready
+                                  {trip.readinessCount ?? 0}/7 Ready
                                 </span>
                                 <span className="text-emerald-600 dark:text-emerald-400 text-[10px]">● {trip.paymentStatus}</span>
                                 <button
@@ -3018,7 +3019,7 @@ COMMERCIAL & PRICING GOVERNANCE:
                             )}
                             {trip.dealStage === "Booked/Won" && (
                               <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30">
-                                {trip.readinessCount ?? 0}/6 Ready
+                                {trip.readinessCount ?? 0}/7 Ready
                               </span>
                             )}
                             <span className="text-xs font-bold text-[#0F172A] dark:text-white">
@@ -5645,6 +5646,15 @@ COMMERCIAL & PRICING GOVERNANCE:
       {/* PERSISTENT CONCIERGE INTELLIGENCE RADAR (R1.5.5 EPIC 2)                   */}
       {/* ========================================================================= */}
       <ConciergeRadar trips={crmTrips} onOpenTrip={(id) => setDrawerTripId(id)} />
+      {session && (
+        <PlacardReminderModal
+          callerEmail={session.email}
+          callerName={session.fullName}
+          callerRole={session.role}
+          onOpenTrip={(id) => setDrawerTripId(id)}
+          onUpdated={() => refreshCrmData()}
+        />
+      )}
 
       {/* Release 1.5.5 Milestone 4: Excel Export & Zoho GST Sync Modals */}
       {showExportModal && session && (
