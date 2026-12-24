@@ -16,6 +16,9 @@ export interface RadarTripSummary {
   notes?: string | null;
   readinessCount?: number;
   leadOwnerName?: string;
+  placardStatus?: string | null;
+  placardSnoozedUntil?: string | null;
+  placardSnoozedBy?: string | null;
 }
 
 interface ConciergeRadarProps {
@@ -271,6 +274,21 @@ function normalizeRadarDestinationKey(raw: string): { key: string; label: string
     [trips, in7Ist]
   );
 
+function formatPlacardStatus(t: RadarTripSummary): string {
+  if (t.placardStatus === "sent") return "Placard Sent";
+  if (t.placardStatus === "na") return "Placard N/A";
+  if (t.placardSnoozedUntil && Date.parse(t.placardSnoozedUntil) > Date.now()) {
+    const istTime = new Intl.DateTimeFormat("en-IN", {
+      timeZone: "Asia/Kolkata",
+      hour: "2-digit",
+      minute: "2-digit",
+      hour12: false,
+    }).format(new Date(t.placardSnoozedUntil));
+    return `Snoozed by ${t.placardSnoozedBy || "Team"} until ${istTime} IST`;
+  }
+  return "Placard Pending";
+}
+
   const liveDestinationGroups = useMemo(() => {
     const map = new Map<
       string,
@@ -278,7 +296,7 @@ function normalizeRadarDestinationKey(raw: string): { key: string; label: string
         destination: string;
         activeCount: number;
         upcomingCount: number;
-        tripIds: Array<{ id: string; ref: string }>;
+        tripIds: Array<{ id: string; ref: string; placardNote: string }>;
       }
     >();
     for (const t of liveTrips) {
@@ -294,7 +312,11 @@ function normalizeRadarDestinationKey(raw: string): { key: string; label: string
       const ds = (t.dealStage || "").trim().toLowerCase();
       if (ds === "in travel" || ds === "in travel / active") existing.activeCount += 1;
       else existing.upcomingCount += 1;
-      existing.tripIds.push({ id: t.id, ref: t.dealReferenceId || t.id.slice(0, 8) });
+      existing.tripIds.push({
+        id: t.id,
+        ref: t.dealReferenceId || t.id.slice(0, 8),
+        placardNote: formatPlacardStatus(t),
+      });
       map.set(key, existing);
     }
     return Array.from(map.values());
@@ -500,10 +522,10 @@ function normalizeRadarDestinationKey(raw: string): { key: string; label: string
                                     key={tr.id}
                                     type="button"
                                     onClick={() => onOpenTrip(tr.id)}
-                                    title={`Open trip ${tr.ref}`}
+                                    title={`Open trip ${tr.ref} • ${tr.placardNote}`}
                                     className="rounded bg-[#F5951C]/15 px-1.5 py-0.5 font-mono text-[9px] font-semibold text-[#B75309] hover:bg-[#F5951C]/30 dark:text-[#F5951C]"
                                   >
-                                    {tr.ref}
+                                    {tr.ref} · {tr.placardNote}
                                   </button>
                                 ))}
                               </div>

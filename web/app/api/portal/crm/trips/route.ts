@@ -9,6 +9,13 @@ import {
   resolveStaffCaller,
 } from "@/lib/portal/trip-helpers";
 import { normalizeDestinationServer } from "@/lib/portal/destination-normalize";
+import {
+  countChecklistReady,
+  DEFAULT_READINESS_CHECKLIST,
+  isTripEligibleForT2Placard,
+  resolvePlacardReminderRecipients,
+  sendPlacardBackupEmailForTrip,
+} from "@/lib/portal/placard-reminders";
 
 export const runtime = "nodejs";
 
@@ -38,19 +45,6 @@ const VALID_TRIP_STATUSES = new Set([
   "Cancelled",
 ]);
 const VALID_PARTY_TYPES = new Set(["Solo", "Family", "Group", "Corporate", "Other"]);
-
-function countChecklistReady(checklist: Record<string, any> | null | undefined): number {
-  if (!checklist || typeof checklist !== "object") return 0;
-  const keys = [
-    "stays_confirmed",
-    "transport_assigned",
-    "roster_verified",
-    "itinerary_exported",
-    "payment_settled",
-    "voucher_published",
-  ];
-  return keys.filter((k) => Boolean(checklist[k])).length;
-}
 
 /**
  * GET /api/portal/crm/trips
@@ -177,15 +171,17 @@ export async function GET(request: Request) {
         refundAmount: Number(t.refund_amount || 0),
         followUpDate: t.follow_up_date || null,
         clonedFromTripId: t.cloned_from_trip_id || null,
-        readinessChecklist: t.readiness_checklist || {
-          stays_confirmed: false,
-          transport_assigned: false,
-          roster_verified: false,
-          itinerary_exported: false,
-          payment_settled: false,
-          voucher_published: false,
+        readinessChecklist: {
+          ...DEFAULT_READINESS_CHECKLIST,
+          ...(t.readiness_checklist || {}),
         },
         readinessCount: countChecklistReady(t.readiness_checklist),
+        placardStatus: t.placard_status || "pending",
+        placardSnoozedUntil: t.placard_snoozed_until || null,
+        placardSnoozeCount: Number(t.placard_snooze_count || 0),
+        placardSnoozedBy: t.placard_snoozed_by || null,
+        placardSentAt: t.placard_sent_at || null,
+        placardSentBy: t.placard_sent_by || null,
         pinnedNotes: Array.isArray(t.pinned_notes) ? t.pinned_notes : [],
         isArchived: Boolean(t.is_archived),
         voucherPublishedAt: t.voucher_published_at || null,
@@ -401,6 +397,35 @@ export async function POST(request: Request) {
     }
 
     const result = await rpcRes.json();
+
+    // Immediate T-2 backup email if a Booked/Won trip is created already within 2 days of travel
+    if (
+      isTripEligibleForT2Placard({
+        dealStage: body.dealStage || "Enquiry",
+        startDate: body.startDate || null,
+        placardStatus: "pending",
+      })
+    ) {
+      const cfg = getSupabaseAdminConfig();
+      if (cfg) {
+        resolvePlacardReminderRecipients(cfg)
+          .then((recipients) =>
+            sendPlacardBackupEmailForTrip({
+              config: cfg,
+              recipients,
+              trip: {
+                id: String(result.trip_id),
+                dealReferenceId: String(result.deal_reference_id || ""),
+                customerName: String(body.customerName || "Traveller"),
+                destination: String(body.destination || "—"),
+                startDate: String(body.startDate || "").slice(0, 10),
+                leadOwnerName: caller.displayName,
+              },
+            })
+          )
+          .catch(() => {});
+      }
+    }
 
     return NextResponse.json({
       ok: true,
@@ -726,14 +751,7 @@ export async function PATCH(request: Request) {
           );
         }
         if (!existingTrip.readiness_checklist && !readinessChecklist) {
-          tripPatch.readiness_checklist = {
-            stays_confirmed: false,
-            transport_assigned: false,
-            roster_verified: false,
-            itinerary_exported: false,
-            payment_settled: false,
-            voucher_published: false,
-          };
+          tripPatch.readiness_checklist = { ...DEFAULT_READINESS_CHECKLIST };
         }
       } else if (nextStage === "On Hold") {
         const effectiveHold = tripPatch.hold_reason ?? existingTrip.hold_reason;
@@ -899,6 +917,36 @@ export async function PATCH(request: Request) {
         newState: { is_archived: updatedTrip.is_archived },
         comment: updatedTrip.is_archived ? "Journey archived" : "Journey restored from archive",
       });
+    }
+
+    // Immediate T-2 backup email if a Booked/Won or Active trip enters T-2 window with placard pending
+    if (
+      !updatedTrip.placard_t2_email_sent_at &&
+      isTripEligibleForT2Placard({
+        dealStage: updatedTrip.deal_stage,
+        startDate: updatedTrip.start_date,
+        placardStatus: updatedTrip.placard_status,
+      })
+    ) {
+      const cfg = getSupabaseAdminConfig();
+      if (cfg) {
+        resolvePlacardReminderRecipients(cfg)
+          .then((recipients) =>
+            sendPlacardBackupEmailForTrip({
+              config: cfg,
+              recipients,
+              trip: {
+                id: String(updatedTrip.id),
+                dealReferenceId: String(updatedTrip.deal_reference_id || ""),
+                customerName: String(existingTrip.workspace_customers?.primary_name || "Traveller"),
+                destination: String(updatedTrip.destination || "—"),
+                startDate: String(updatedTrip.start_date || "").slice(0, 10),
+                leadOwnerName: caller.displayName,
+              },
+            })
+          )
+          .catch(() => {});
+      }
     }
 
     return NextResponse.json({
