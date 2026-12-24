@@ -475,6 +475,7 @@ export async function PATCH(request: Request) {
       refundAmount,
       followUpDate,
       readinessChecklist,
+      placardStatus,
       pinnedNotes,
       isArchived,
       reopenReason,
@@ -654,6 +655,20 @@ export async function PATCH(request: Request) {
     if (refundAmount !== undefined) tripPatch.refund_amount = Number(refundAmount) || 0;
     if (followUpDate !== undefined) tripPatch.follow_up_date = followUpDate?.trim() || null;
     if (readinessChecklist !== undefined) tripPatch.readiness_checklist = readinessChecklist;
+    if (placardStatus === "na" || placardStatus === "sent" || placardStatus === "pending") {
+      tripPatch.placard_status = placardStatus;
+      if (placardStatus === "na" || placardStatus === "sent") {
+        tripPatch.placard_sent_at = existingTrip.placard_sent_at || nowIso;
+        tripPatch.placard_sent_by = existingTrip.placard_sent_by || caller.displayName || caller.email;
+        tripPatch.placard_snoozed_until = null;
+        if (readinessChecklist !== undefined) {
+          tripPatch.readiness_checklist = { ...readinessChecklist, placard_sent: true };
+        }
+      } else {
+        tripPatch.placard_sent_at = null;
+        tripPatch.placard_sent_by = null;
+      }
+    }
     if (pinnedNotes !== undefined) tripPatch.pinned_notes = Array.isArray(pinnedNotes) ? pinnedNotes.slice(0, 2) : [];
 
     // Financials & RBAC

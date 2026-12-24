@@ -48,6 +48,7 @@ export interface EditableTrip {
   gstAmount: number | null;
   profit: number | null;
   isFinancialRestricted: boolean;
+  placardStatus?: string | null;
   readinessChecklist?: Record<string, boolean>;
 }
 
@@ -183,6 +184,9 @@ export function EditTripModal({
     voucher_published: Boolean(trip.readinessChecklist?.voucher_published),
     placard_sent: Boolean(trip.readinessChecklist?.placard_sent),
   });
+  const [placardStatus, setPlacardStatus] = useState<"pending" | "sent" | "na">(
+    trip.placardStatus === "na" ? "na" : trip.placardStatus === "sent" ? "sent" : "pending"
+  );
 
   const [quotePrice, setQuotePrice] = useState(String(trip.quotePrice || 0));
   const [actualCost, setActualCost] = useState(String(trip.actualCost ?? 0));
@@ -252,6 +256,8 @@ export function EditTripModal({
           notes,
           readinessChecklist:
             dealStage === "Booked/Won" || dealStage === "In Travel" ? readinessChecklist : undefined,
+          placardStatus:
+            dealStage === "Booked/Won" || dealStage === "In Travel" ? placardStatus : undefined,
           quotePrice: Number(quotePrice) || 0,
           actualCost: Number(actualCost) || 0,
           preTaxAmount: Number(preTaxAmount) || 0,
@@ -703,22 +709,55 @@ export function EditTripModal({
                     { key: "payment_settled", label: "Payment Settled (Balance = ₹0)" },
                     { key: "voucher_published", label: "Active Voucher Published" },
                     { key: "placard_sent", label: "Placard Sent" },
-                  ].map((item) => (
-                    <label
-                      key={item.key}
-                      className="flex items-center gap-2 p-2 rounded-lg bg-white dark:bg-[#121215] border border-[#E2E8F0] dark:border-white/10 cursor-pointer text-[11px]"
-                    >
-                      <input
-                        type="checkbox"
-                        checked={Boolean(readinessChecklist[item.key])}
-                        onChange={() =>
-                          setReadinessChecklist((prev) => ({ ...prev, [item.key]: !prev[item.key] }))
-                        }
-                        className="accent-[#F5951C]"
-                      />
-                      <span className="font-medium text-[#0F172A] dark:text-white">{item.label}</span>
-                    </label>
-                  ))}
+                  ].map((item) => {
+                    const isPlacard = item.key === "placard_sent";
+                    const isPlacardNa = isPlacard && placardStatus === "na";
+                    return (
+                      <label
+                        key={item.key}
+                        className="flex items-center justify-between gap-2 p-2 rounded-lg bg-white dark:bg-[#121215] border border-[#E2E8F0] dark:border-white/10 cursor-pointer text-[11px]"
+                      >
+                        <span className="flex items-center gap-2 min-w-0">
+                          <input
+                            type="checkbox"
+                            checked={Boolean(readinessChecklist[item.key])}
+                            onChange={() => {
+                              const nextVal = !readinessChecklist[item.key];
+                              setReadinessChecklist((prev) => ({ ...prev, [item.key]: nextVal }));
+                              if (isPlacard) {
+                                setPlacardStatus(nextVal ? "sent" : "pending");
+                              }
+                            }}
+                            className="accent-[#F5951C] shrink-0"
+                          />
+                          <span className="font-medium text-[#0F172A] dark:text-white truncate">
+                            {isPlacardNa ? "Placard (N/A — Own Vehicle)" : item.label}
+                          </span>
+                        </span>
+                        {isPlacard && (
+                          isPlacardNa ? (
+                            <span className="shrink-0 px-1.5 py-0.5 rounded text-[10px] font-bold bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30">
+                              N/A
+                            </span>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.preventDefault();
+                                e.stopPropagation();
+                                setPlacardStatus("na");
+                                setReadinessChecklist((prev) => ({ ...prev, placard_sent: true }));
+                              }}
+                              title="Client using own vehicle / no pickup needed — mark Placard N/A"
+                              className="shrink-0 px-1.5 py-0.5 rounded text-[10px] font-bold bg-[#F5951C]/15 text-[#F5951C] border border-[#F5951C]/30 hover:bg-[#F5951C]/25 transition"
+                            >
+                              Mark N/A
+                            </button>
+                          )
+                        )}
+                      </label>
+                    );
+                  })}
                 </div>
               </div>
             )}

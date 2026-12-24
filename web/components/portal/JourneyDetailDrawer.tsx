@@ -327,6 +327,27 @@ export function JourneyDetailDrawer({
     }
   }
 
+  async function handleMarkPlacardNa() {
+    if (!trip) return;
+    const res = await fetch("/api/portal/crm/trips/placard-reminders", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "x-staff-email": callerEmail,
+        "x-staff-name": callerName,
+        "x-staff-role": callerRole,
+      },
+      body: JSON.stringify({
+        tripId: trip.id,
+        action: "na",
+      }),
+    });
+    if (res.ok) {
+      loadWorkspace();
+      onRefreshDashboard();
+    }
+  }
+
   async function handlePublishVoucher() {
     if (!trip) return;
     const res = await fetch(`/api/portal/crm/trips/${encodeURIComponent(trip.id)}`, {
@@ -1059,28 +1080,54 @@ export function JourneyDetailDrawer({
                         </button>
                       </div>
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                        {READINESS_ITEMS.map((item) => (
-                          <label
-                            key={item.key}
-                            className="flex items-center gap-2.5 p-2.5 rounded-xl bg-white dark:bg-[#121215] border border-[#E2E8F0] dark:border-white/10 cursor-pointer"
-                          >
-                            <input
-                              type="checkbox"
-                              checked={Boolean(checklist[item.key])}
-                              onChange={() => handleToggleChecklist(item.key)}
-                              className="accent-[#F5951C] w-4 h-4"
-                            />
-                            <span
-                              className={`font-semibold ${
-                                checklist[item.key]
-                                  ? "text-emerald-700 dark:text-emerald-300 line-through"
-                                  : "text-[#0F172A] dark:text-white"
-                              }`}
+                        {READINESS_ITEMS.map((item) => {
+                          const isPlacard = item.key === "placard_sent";
+                          const isPlacardNa = isPlacard && trip.placard_status === "na";
+                          return (
+                            <label
+                              key={item.key}
+                              className="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-white dark:bg-[#121215] border border-[#E2E8F0] dark:border-white/10 cursor-pointer"
                             >
-                              {item.label}
-                            </span>
-                          </label>
-                        ))}
+                              <span className="flex items-center gap-2.5 min-w-0">
+                                <input
+                                  type="checkbox"
+                                  checked={Boolean(checklist[item.key])}
+                                  onChange={() => handleToggleChecklist(item.key)}
+                                  className="accent-[#F5951C] w-4 h-4 shrink-0"
+                                />
+                                <span
+                                  className={`font-semibold truncate ${
+                                    checklist[item.key]
+                                      ? "text-emerald-700 dark:text-emerald-300 line-through"
+                                      : "text-[#0F172A] dark:text-white"
+                                  }`}
+                                >
+                                  {isPlacardNa ? "Placard (N/A — Own Vehicle)" : item.label}
+                                </span>
+                              </span>
+                              {isPlacard && (
+                                isPlacardNa ? (
+                                  <span className="shrink-0 px-2 py-0.5 rounded-md text-[10px] font-bold bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30">
+                                    N/A
+                                  </span>
+                                ) : (
+                                  <button
+                                    type="button"
+                                    onClick={(e) => {
+                                      e.preventDefault();
+                                      e.stopPropagation();
+                                      handleMarkPlacardNa();
+                                    }}
+                                    title="Client using own vehicle / no pickup needed — mark Placard N/A"
+                                    className="shrink-0 px-2 py-0.5 rounded-md text-[10px] font-bold bg-[#F5951C]/15 text-[#F5951C] border border-[#F5951C]/30 hover:bg-[#F5951C]/25 transition"
+                                  >
+                                    Mark N/A
+                                  </button>
+                                )
+                              )}
+                            </label>
+                          );
+                        })}
                       </div>
                     </div>
                   )}
