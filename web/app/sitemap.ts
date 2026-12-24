@@ -1,4 +1,6 @@
 import type { MetadataRoute } from "next";
+import { DESTINATION_GUIDES } from "@/config/destination-guides.config";
+import { INSPIRATION_GUIDES } from "@/config/inspiration-guides.config";
 import { getApprovedTravellerJourneys } from "@/lib/traveller-stories/getTravellerJourneys";
 
 const SITE_ORIGIN = "https://www.searchmyvacation.com";
@@ -44,6 +46,20 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     { url: `${SITE_ORIGIN}/terms-and-conditions`, lastModified: legalLastMod, changeFrequency: "yearly", priority: 0.3 },
   ];
 
+  const destinationEntries: MetadataRoute.Sitemap = DESTINATION_GUIDES.map((dest) => ({
+    url: `${SITE_ORIGIN}/destinations/${dest.slug}`,
+    lastModified: coreLastMod,
+    changeFrequency: "weekly",
+    priority: 0.85,
+  }));
+
+  const inspirationEntries: MetadataRoute.Sitemap = INSPIRATION_GUIDES.map((guide) => ({
+    url: `${SITE_ORIGIN}/travel-inspiration/${guide.slug}`,
+    lastModified: new Date(`${guide.publishedIso}T00:00:00.000Z`),
+    changeFrequency: "monthly",
+    priority: 0.75,
+  }));
+
   const stories = await getApprovedTravellerJourneys().catch(() => []);
   const storyEntries: MetadataRoute.Sitemap = stories.map((story) => ({
     url: `${SITE_ORIGIN}/traveller-stories/${story.slug}`,
@@ -52,5 +68,5 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     priority: 0.75,
   }));
 
-  return [...staticEntries, ...storyEntries];
+  return [...staticEntries, ...destinationEntries, ...inspirationEntries, ...storyEntries];
 }

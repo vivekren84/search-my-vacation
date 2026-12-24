@@ -13,6 +13,7 @@ import { initialsFor } from "@/components/discovery/TravellerStoryCards";
 import { getApprovedTravellerJourneys, getTravellerJourneyBySlug } from "@/lib/traveller-stories/getTravellerJourneys";
 import { getTestimonialForJourney } from "@/lib/traveller-stories/getTestimonial";
 import { getRelatedJourneys } from "@/lib/traveller-stories/relatedJourneys";
+import { DESTINATION_GUIDES } from "@/config/destination-guides.config";
 
 /**
  * Traveller Stories — journey detail page
@@ -243,7 +244,41 @@ export default async function TravellerStoryDetailPage({ params }: PageParams) {
           </div>
         </section>
 
-        {/* 7. Related Stories */}
+        {/* 7. Matching Destination Guides */}
+        {(() => {
+          const destLower = (journey.destination || "").toLowerCase();
+          const matchingGuides = DESTINATION_GUIDES.filter(
+            (g) => destLower.includes(g.title.toLowerCase()) || destLower.includes(g.slug)
+          );
+          if (matchingGuides.length === 0) return null;
+          return (
+            <section className="layout-section pb-0 pt-6">
+              <div className="layout-container layout-container--reading">
+                <div className="mx-auto max-w-2xl rounded-2xl border border-[#e4d2b5] bg-white p-6 shadow-sm">
+                  <p className="text-xs font-bold uppercase tracking-[0.14em] text-[#F36523]">
+                    Destination Guides
+                  </p>
+                  <p className="mt-1 font-serif text-xl text-[#2A211C]">
+                    Explore our curated planning guides
+                  </p>
+                  <div className="mt-4 flex flex-wrap gap-2.5">
+                    {matchingGuides.map((g) => (
+                      <Link
+                        key={g.slug}
+                        href={`/destinations/${g.slug}`}
+                        className="inline-flex items-center rounded-full border border-[#F5951C] bg-[#FAF7F1] px-4 py-2 text-xs font-bold text-[#2A211C] transition hover:bg-[#F5951C]"
+                      >
+                        {g.title} Holiday Guide <span aria-hidden="true" className="ml-1.5">→</span>
+                      </Link>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            </section>
+          );
+        })()}
+
+        {/* 8. Related Stories */}
         <RelatedStories journeys={relatedJourneys} />
 
         {/* 8. Plan My Experience CTA */}

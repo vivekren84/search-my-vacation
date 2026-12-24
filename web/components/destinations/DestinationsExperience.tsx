@@ -4,6 +4,7 @@ import { Fragment, useCallback, useEffect, useState } from "react";
 
 import { EditorialCardGrid, type EditorialCardItem } from "@/components/discovery/EditorialCards";
 import Container from "@/components/layout/Container";
+import { ACTIVE_DESTINATION_SLUGS } from "@/config/destination-guides.config";
 import { journeyCanonicalImage } from "@/config/destination-images.config";
 import { publicDestinationGroups, type PublicDestinationCard, type PublicDestinationGroup } from "@/config/public-destinations.config";
 
@@ -11,6 +12,7 @@ import DestinationItineraryModal from "./DestinationItineraryModal";
 
 function editorialCard(card: PublicDestinationCard): EditorialCardItem {
   const presentation = journeyCanonicalImage(card.imageKey);
+  const hasGuide = ACTIVE_DESTINATION_SLUGS.has(card.destinationId);
   return {
     destinationId: card.destinationId,
     title: card.title,
@@ -18,6 +20,12 @@ function editorialCard(card: PublicDestinationCard): EditorialCardItem {
     copy: card.copy,
     image: presentation.heroImage,
     alt: presentation.heroImageAlt,
+    ...(hasGuide
+      ? {
+          passportHref: `/destinations/${card.destinationId}`,
+          passportLabel: `Explore ${card.title} Guide`,
+        }
+      : {}),
   };
 }
 
