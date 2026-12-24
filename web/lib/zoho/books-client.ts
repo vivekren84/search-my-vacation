@@ -205,3 +205,152 @@ export async function enqueueZohoSyncJob(params: {
     signal: AbortSignal.timeout(4000),
   }).catch(() => {});
 }
+
+export interface ZohoPrimaryBankSummary {
+  ok: boolean;
+  dryRun?: boolean;
+  accountId?: string;
+  accountName?: string;
+  bankBalanceInr: number;
+  zohoBooksBalanceInr: number;
+  uncategorizedTransactions: number;
+  feedsLastRefreshDate: string | null;
+  syncedAtIso: string;
+  warning?: string;
+}
+
+export async function fetchPrimaryZohoBankAccount(): Promise<ZohoPrimaryBankSummary> {
+  const syncedAtIso = new Date().toISOString();
+  const res = await zohoBooksRequest<{ bankaccounts?: Array<Record<string, unknown>> }>(
+    "GET",
+    "/bankaccounts"
+  );
+
+  if (!res.ok) {
+    return {
+      ok: false,
+      dryRun: res.dryRun,
+      bankBalanceInr: 0,
+      zohoBooksBalanceInr: 0,
+      uncategorizedTransactions: 0,
+      feedsLastRefreshDate: null,
+      syncedAtIso,
+      warning: res.error || "Unable to fetch Zoho Books bank accounts.",
+    };
+  }
+
+  const allAccounts = Array.isArray(res.data?.bankaccounts) ? res.data.bankaccounts : [];
+  const activeBankAccounts = allAccounts.filter(
+    (a) => a.is_active === true && String(a.account_type || "").toLowerCase() === "bank"
+  );
+
+  const envId = process.env.ZOHO_PRIMARY_BANK_ACCOUNT_ID?.trim();
+  const envName = process.env.ZOHO_PRIMARY_BANK_ACCOUNT_NAME?.trim().toLowerCase();
+
+  let selected: Record<string, unknown> | undefined;
+  if (envId) {
+    selected = activeBankAccounts.find((a) => String(a.account_id || "") === envId);
+  }
+  if (!selected && envName) {
+    selected = activeBankAccounts.find(
+      (a) => String(a.account_name || "").trim().toLowerCase() === envName
+    );
+  }
+  if (!selected) {
+    selected = activeBankAccounts.find((a) => a.is_primary_account === true);
+  }
+  if (!selected && activeBankAccounts.length === 1) {
+    selected = activeBankAccounts[0];
+  }
+
+  if (!selected) {
+    return {
+      ok: false,
+      bankBalanceInr: 0,
+      zohoBooksBalanceInr: 0,
+      uncategorizedTransactions: 0,
+      feedsLastRefreshDate: null,
+      syncedAtIso,
+      warning:
+        activeBankAccounts.length === 0
+          ? "No active Zoho bank account found."
+          : `Multiple active Zoho bank accounts (${activeBankAccounts.length}) found; set ZOHO_PRIMARY_BANK_ACCOUNT_ID.`,
+    };
+  }
+
+  return {
+    ok: true,
+    accountId: String(selected.account_id || ""),
+    accountName: String(selected.account_name || "SEARCHMYVACATION"),
+    bankBalanceInr: Number(selected.bank_balance ?? 0),
+    zohoBooksBalanceInr: Number(selected.bcy_balance ?? selected.balance ?? 0),
+    uncategorizedTransactions: Number(selected.uncategorized_transactions ?? 0),
+    feedsLastRefreshDate:
+      typeof selected.feeds_last_refresh_date === "string" && selected.feeds_last_refresh_date
+        ? selected.feeds_last_refresh_date
+        : null,
+    syncedAtIso,
+  };
+}
+
+export interface PaidInvoiceOutputGstItem {
+  invoiceId: string;
+  invoiceNumber: string;
+  date: string;
+  status: string;
+  totalInr: number;
+  outputGstInr: number;
+}
+
+/**
+ * CF-173-07: Output GST payable to government strictly from Zoho Books invoices
+ * with status === "paid" (excludes draft, void, sent, partially_paid, overdue).
+ */
+export async function fetchPaidInvoiceOutputGst(): Promise<{
+  ok: boolean;
+  dryRun?: boolean;
+  byInvoiceId: Record<string, PaidInvoiceOutputGstItem>;
+  items: PaidInvoiceOutputGstItem[];
+  error?: string;
+}> {
+  const res = await fetchZohoList<Record<string, unknown>>(
+    "/invoices",
+    "invoices",
+    { status: "paid" },
+    5
+  );
+  if (!res.ok) {
+    return { ok: false, dryRun: res.dryRun, byInvoiceId: {}, items: [], error: res.error };
+  }
+
+  const byInvoiceId: Record<string, PaidInvoiceOutputGstItem> = {};
+  const items: PaidInvoiceOutputGstItem[] = [];
+
+  for (const inv of res.items) {
+    const status = String(inv.status || "").trim().toLowerCase();
+    if (status !== "paid") continue;
+
+    const invoiceId = String(inv.invoice_id || "");
+    if (!invoiceId) continue;
+
+    const totalInr = Number(inv.total ?? 0);
+    const rawTax =
+      inv.tax_total !== undefined && inv.tax_total !== null
+        ? Number(inv.tax_total)
+        : Math.max(0, totalInr - Number(inv.sub_total ?? totalInr));
+    const outputGstInr = Math.max(0, Math.round(rawTax * 100) / 100);
+
+    const item: PaidInvoiceOutputGstItem = {
+      invoiceId,
+      invoiceNumber: String(inv.invoice_number || ""),
+      date: String(inv.date || ""),
+      status,
+      totalInr,
+      outputGstInr,
+    };
+    byInvoiceId[invoiceId] = item;
+    items.push(item);
+  }
+
+  return { ok: true, dryRun: res.dryRun, byInvoiceId, items };
+}
