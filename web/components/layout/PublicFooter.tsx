@@ -2,6 +2,7 @@ import Link from "next/link";
 
 import SiteBrand from "@/components/brand/SiteBrand";
 import SocialLinks from "@/components/contact/SocialLinks";
+import TrackedContactLink from "@/components/contact/TrackedContactLink";
 import WhatsAppLink from "@/components/contact/WhatsAppLink";
 import { siteBrand } from "@/config/brand.config";
 import { siteContact } from "@/config/contact.config";
@@ -41,8 +42,8 @@ export default function PublicFooter() {
           <h2 className="text-sm font-bold uppercase tracking-[0.12em] text-[#F5951C]">Connect</h2>
           <div className="mt-4 space-y-4 text-sm text-white/75">
             <WhatsAppLink compact/>
-            <a href={siteContact.primaryPhoneHref} className="flex min-h-11 items-center leading-6 hover:text-white focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#F5951C]">Phone: {siteContact.phoneDisplay}</a>
-            <a href={siteContact.emailHref} className="flex min-h-11 items-center hover:text-white focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#F5951C]">{siteContact.email}</a>
+            <TrackedContactLink channel="phone" href={siteContact.primaryPhoneHref} className="flex min-h-11 items-center leading-6 hover:text-white focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#F5951C]">Phone: {siteContact.phoneDisplay}</TrackedContactLink>
+            <TrackedContactLink channel="email" href={siteContact.emailHref} className="flex min-h-11 items-center hover:text-white focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#F5951C]">{siteContact.email}</TrackedContactLink>
             <p className="text-xs text-white/70">DPDP Grievance / DPO: {siteContact.email}</p>
             <p>{siteContact.officeHours}</p>
             <SocialLinks className="pt-1" />

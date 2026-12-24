@@ -34,7 +34,7 @@ This policy applies to personal information that Search My Vacation receives dir
 
 When you create an account, your profile stores your travel preferences (such as preferred departure city, stay category, pace, dietary/mobility notes, and optional household co-traveller details) so we can personalize future itineraries. Identity documents uploaded to your **Document Vault** are stored encrypted, masked by default, protected by step-up OTP verification, and retained only until you delete them. You may request account closure and data deletion from **My Profile** (reviewed within seven business days, subject to statutory Indian GST and accounting retention for completed financial transactions).
 
-It does not describe services that Search My Vacation does not currently provide, such as customer accounts, stored payment cards or online self-service bookings.
+It also covers registered traveller accounts (`/my-journeys`), Document Vault uploads, and personalised journey planning requests submitted through Search My Vacation.
 
 ## 3. Information we collect
 

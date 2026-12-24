@@ -60,6 +60,7 @@
     "verify:bootstrap-workbook": "npm run build:bootstrap-workbook-generator && node node_modules/.cache/smv-bootstrap-workbook/scripts/bootstrap-workbook/verify/verifyBootstrapGenerator.js"
   },
   "dependencies": {
+    "@next/third-parties": "^16.5.3",
     "exceljs": "^4.4.0",
     "libphonenumber-js": "^1.13.11",
     "next": "16.2.10",

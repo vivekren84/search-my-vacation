@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useCustomerAuth } from "@/context/CustomerAuthContext";
+import { trackGa4GenerateLead } from "@/lib/analytics/ga4";
 
 import {
   callbackDateValidationMessage,
@@ -70,6 +71,7 @@ export default function CallbackRequest() {
         setSubmitError(data.message || "Unable to submit callback request. Please try again.");
         return;
       }
+      trackGa4GenerateLead({ source: "callback_request" });
       setSubmittedMessage(
         data.message || "Callback request received! Our travel concierge will reach out shortly."
       );

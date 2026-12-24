@@ -45,7 +45,7 @@ export const publicDestinationGroups: PublicDestinationGroup[] = [
     id: "international",
     eyebrow: "International",
     title: "A world worth exploring thoughtfully.",
-    copy: "These are Release 1 starting points for travellers ready to see somewhere new with confidence.",
+    copy: "Thoughtfully curated international starting points for travellers ready to see somewhere new with confidence.",
     cards: [
       ["bali", "Bali", "Indonesia · Ritual & renewal", "For warm light, generous culture and moments of quiet discovery.", "bali"],
       ["dubai", "Dubai", "United Arab Emirates · City & desert", "For polished stays, striking contrasts and celebratory energy.", "dubai"],

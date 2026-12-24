@@ -77,8 +77,13 @@ export default function HeroJourney() {
           YOUR JOURNEY, YOUR FEELING
         </p>
 
-        {/* Primary Headline */}
-        <h1 className="mt-4 font-serif text-4xl font-semibold leading-[1.04] tracking-[-0.02em] text-[#FAF6F0] sm:mt-5 sm:text-5xl md:text-6xl lg:text-[4rem]">
+        {/* Semantic SEO H1 */}
+        <h1 className="mt-3 text-xs font-semibold uppercase tracking-[0.14em] text-[#F5C26B] sm:text-sm">
+          Customised Domestic &amp; International Holiday Packages
+        </h1>
+
+        {/* Primary Visual Headline */}
+        <p className="mt-2 font-serif text-4xl font-semibold leading-[1.04] tracking-[-0.02em] text-[#FAF6F0] sm:mt-3 sm:text-5xl md:text-6xl lg:text-[4rem]">
           How do you want to{" "}
           <span className="relative inline-block">
             feel?
@@ -97,7 +102,7 @@ export default function HeroJourney() {
               />
             </svg>
           </span>
-        </h1>
+        </p>
 
         {/* Subheadline */}
         <p className="mt-4 max-w-xl text-sm leading-relaxed text-[#FAF6F0]/90 sm:mt-5 sm:text-base md:text-lg">

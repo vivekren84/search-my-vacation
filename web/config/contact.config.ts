@@ -1,5 +1,12 @@
 export const siteContact = {
-  phoneDisplay: "+91 89258 38541 / 42 / 43",
+  phoneDisplay: "+91 89258 38541 / 42 / 43 / 44",
+  phoneNumbers: [
+    "+91 89258 38541",
+    "+91 89258 38542",
+    "+91 89258 38543",
+    "+91 89258 38544",
+  ] as const,
+  primaryPhoneSchema: "+91-89258-38541",
   primaryPhoneHref: "tel:+918925838541",
   whatsappHref: "https://wa.me/918925838541",
   email: "bookings@searchmyvacation.com",
@@ -17,21 +24,23 @@ export const siteContact = {
     youtube: "https://www.youtube.com/@SearchMyVacation",
   },
   address: {
-    line1: "Plot No. 1, First Floor, No. 2",
+    line1: "No.2, First Floor, Plot No.1",
     line2: "Ponniamman Koil Street",
-    line3: "Madipakkam, Chennai – 600091",
+    line3: "Madipakkam, Chennai - 600091",
     country: "India",
     streetAddress:
-      "Plot No. 1, First Floor, No. 2, Ponniamman Koil Street",
+      "No.2, First Floor, Plot No.1, Ponniamman Koil Street",
     locality: "Madipakkam",
     city: "Chennai",
     region: "Tamil Nadu",
     postalCode: "600091",
     countryCode: "IN",
+    fullDisplay:
+      "No.2, First Floor, Plot No.1, Ponniamman Koil Street, Madipakkam, Chennai - 600091",
     displayLines: [
-      "Plot No. 1, First Floor, No. 2",
+      "No.2, First Floor, Plot No.1",
       "Ponniamman Koil Street",
-      "Madipakkam, Chennai – 600091",
+      "Madipakkam, Chennai - 600091",
       "India",
     ],
   },

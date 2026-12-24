@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Inter, Poppins } from "next/font/google";
 import localFont from "next/font/local";
 import Script from "next/script";
+import { GoogleAnalytics } from "@next/third-parties/google";
 
 import { siteBrand } from "@/config/brand.config";
 import { siteContact } from "@/config/contact.config";
@@ -84,9 +85,11 @@ const organizationSchema = {
   "@context": "https://schema.org",
   "@type": "TravelAgency",
   name: siteBrand.name,
+  url: "https://www.searchmyvacation.com",
+  logo: "https://www.searchmyvacation.com/brand/official/logo/original-supplied-lockup-espresso-bg.png",
   description: siteBrand.tagline,
   email: siteContact.email,
-  telephone: "+91 89258 38541",
+  telephone: siteContact.primaryPhoneSchema,
   address: {
     "@type": "PostalAddress",
     streetAddress: siteContact.address.streetAddress,
@@ -95,10 +98,19 @@ const organizationSchema = {
     postalCode: siteContact.address.postalCode,
     addressCountry: siteContact.address.countryCode,
   },
+  openingHoursSpecification: [
+    {
+      "@type": "OpeningHoursSpecification",
+      dayOfWeek: ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"],
+      opens: "10:00",
+      closes: "19:00",
+    },
+  ],
 };
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   const googleAdsId = process.env.NEXT_PUBLIC_GOOGLE_ADS_ID?.trim();
+  const gaId = process.env.NEXT_PUBLIC_GA_ID?.trim();
 
   return (
     <html lang="en" suppressHydrationWarning data-scroll-behavior="smooth" className={`${inter.variable} ${poppins.variable} ${editorial.variable} h-full antialiased`}>
@@ -110,6 +122,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
         />
       </head>
       <body className="min-h-screen bg-background text-foreground">
+        {gaId ? <GoogleAnalytics gaId={gaId} /> : null}
         {googleAdsId ? (
           <>
             <Script

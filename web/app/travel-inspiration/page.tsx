@@ -3,7 +3,11 @@ import PublicPage from "@/components/layout/PublicPage";
 import { EditorialCardGrid, EditorialContinuation, type EditorialCardItem } from "@/components/discovery/EditorialCards";
 import InspirationSurface from "@/components/discovery/InspirationSurface";
 import SeasonalDiscoverySection from "@/components/discovery/SeasonalDiscoverySection";
-export const metadata: Metadata = { title: "Travel Inspiration", description: "Thoughtful ideas for journeys that feel personal." };
+export const metadata: Metadata = {
+  title: "Travel Inspiration",
+  description: "Thoughtful ideas for journeys that feel personal.",
+  alternates: { canonical: "/travel-inspiration" },
+};
 const themes: EditorialCardItem[] = [
   // EBC-030: every entry now carries its governed stable ID as the
   // `?inspiration=` query param (even the two with no pre-population), so

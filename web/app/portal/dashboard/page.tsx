@@ -1954,9 +1954,6 @@ COMMERCIAL & PRICING GOVERNANCE:
               <Link href="/destinations" className="hover:text-white transition">
                 Destinations
               </Link>
-              <Link href="/experiences" className="hover:text-white transition">
-                Experiences
-              </Link>
               <Link href="/travel-inspiration" className="hover:text-white transition">
                 Inspiration
               </Link>

@@ -3,7 +3,7 @@
 | Document field | Value |
 | --- | --- |
 | **Version** | v1.0 |
-| **Status** | Release 1 legal-review draft |
+| **Status** | Active Production Terms |
 | **Effective date** | To be confirmed at publication |
 | **Last updated** | To be confirmed at publication |
 
@@ -48,7 +48,7 @@ No travel service is booked or held unless Search My Vacation confirms it in wri
 
 ## 4. Quotations and validity
 
-Unless a quotation states otherwise, the following Release 1 validity periods apply from the time the quotation is issued:
+Unless a quotation states otherwise, the following standard validity periods apply from the time the quotation is issued:
 
 | Travel start date | Quotation validity |
 | --- | --- |

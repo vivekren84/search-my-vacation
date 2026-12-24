@@ -1,9 +1,9 @@
 export const siteBrand = {
   name: "Search My Vacation",
   shortName: "SMV",
-  tagline: "More than a trip, it's an Experience",
+  tagline: "More than a trip, It’s an Experience.",
   accessibleLabel:
-    "Search My Vacation — More than a trip, it's an Experience",
+    "Search My Vacation — More than a trip, It’s an Experience.",
   colours: {
     fuchsia: "#B41D8E",
     crimson: "#B72027",

@@ -31,6 +31,7 @@ import {
   type JourneyPassportState,
 } from "@/types/journey-passport.types";
 import { trackGoogleAdsLeadConversion } from "@/lib/analytics/google-ads";
+import { trackGa4GenerateLead } from "@/lib/analytics/ga4";
 import { maskPhoneForDisplay } from "@/lib/phone/phone-normalization";
 
 import { JourneyChapterProgress } from "./JourneyChapterProgress";
@@ -384,6 +385,10 @@ export default function JourneyPassport() {
       passport.clearDraft();
       try {
         trackGoogleAdsLeadConversion(passportId);
+        trackGa4GenerateLead({
+          source: "journey_passport",
+          destinationSlug: completedState.preferredDestinations?.[0]?.canonicalName,
+        });
       } catch {
         // Analytics degradation fails safe without blocking traveller progression
       }

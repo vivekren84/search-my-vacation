@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 
 import CallbackRequest from "@/components/contact/CallbackRequest";
 import SiteAddress from "@/components/contact/SiteAddress";
+import TrackedContactLink from "@/components/contact/TrackedContactLink";
 import WhatsAppLink from "@/components/contact/WhatsAppLink";
 import PublicPage from "@/components/layout/PublicPage";
 import { siteContact } from "@/config/contact.config";
@@ -27,11 +28,11 @@ export default function ContactPage() {
             <div className="mt-10 space-y-8 text-[#2A211C] dark:text-[#F5EFEA]">
               <div>
                 <h2 className="font-semibold text-[#2A211C] dark:text-white">Phone</h2>
-                <a className="mt-2 inline-flex min-h-11 items-center font-semibold text-[#2A211C] underline decoration-[#F5951C] underline-offset-4 dark:text-white" href={siteContact.primaryPhoneHref}>{siteContact.phoneDisplay}</a>
+                <TrackedContactLink channel="phone" className="mt-2 inline-flex min-h-11 items-center font-semibold text-[#2A211C] underline decoration-[#F5951C] underline-offset-4 dark:text-white" href={siteContact.primaryPhoneHref}>{siteContact.phoneDisplay}</TrackedContactLink>
               </div>
               <div className="min-w-0">
                 <h2 className="font-semibold text-[#2A211C] dark:text-white">Email</h2>
-                <a className="mt-2 inline-flex min-h-11 max-w-full items-center break-all underline [overflow-wrap:anywhere] dark:text-white" href={siteContact.emailHref}>{siteContact.email}</a>
+                <TrackedContactLink channel="email" className="mt-2 inline-flex min-h-11 max-w-full items-center break-all underline [overflow-wrap:anywhere] dark:text-white" href={siteContact.emailHref}>{siteContact.email}</TrackedContactLink>
                 <p className="mt-3 leading-7 dark:text-white/75">We usually respond within four business hours.</p>
               </div>
               <div>
