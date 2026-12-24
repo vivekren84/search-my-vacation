@@ -2077,6 +2077,16 @@ COMMERCIAL & PRICING GOVERNANCE:
               <span className="sm:hidden">Sync</span>
             </Link>
           )}
+          {(session.role === "super_admin" || session.role === "administrator") && (
+            <Link
+              href="/portal/cashflow"
+              className="flex items-center gap-1.5 rounded-full border border-[#F5951C]/50 bg-white/10 px-2.5 sm:px-3.5 py-1.5 text-[11px] sm:text-xs font-bold uppercase tracking-wider text-[#F5951C] transition shadow-md hover:bg-[#F5951C] hover:text-[#1F1A17] whitespace-nowrap"
+              title="Cashflow & Foreseen Expenses (R1.7.3)"
+            >
+              <span className="hidden sm:inline">Cashflow</span>
+              <span className="sm:hidden">Cash</span>
+            </Link>
+          )}
           {isRaahiPublicEnabled() && (session.role === "super_admin" || session.role === "administrator") && (
             <button
               onClick={() => setShowMembershipConfigsModal(true)}
