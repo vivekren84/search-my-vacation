@@ -19,6 +19,7 @@ export interface RadarTripSummary {
   placardStatus?: string | null;
   placardSnoozedUntil?: string | null;
   placardSnoozedBy?: string | null;
+  guestDepartedAt?: string | null;
 }
 
 interface ConciergeRadarProps {
@@ -251,7 +252,10 @@ function normalizeRadarDestinationKey(raw: string): { key: string; label: string
 
         const ds = (t.dealStage || "").trim().toLowerCase();
         const isInTravel = ds === "in travel" || ds === "in travel / active";
-        if (isInTravel) return true;
+        if (isInTravel) {
+          if (t.guestDepartedAt) return false;
+          return true;
+        }
 
         const isConfirmed = ds === "booked/won" || ds === "confirmed & booked";
         const startIso = t.startDate ? t.startDate.slice(0, 10) : "";

@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { getSupabaseAdminConfig } from "@/lib/supabase/admin";
 import { getAdminHeaders, logTripEvent, resolveStaffCaller } from "@/lib/portal/trip-helpers";
 import { getIstDateIso } from "@/lib/portal/placard-reminders";
+import { fetchActiveAdvisorWhatsAppContacts } from "@/lib/portal/advisor-whatsapp";
 
 export const runtime = "nodejs";
 
@@ -21,7 +22,7 @@ export async function GET(request: Request) {
   const nowIso = new Date().toISOString();
   const headers = getAdminHeaders(config.secretKey);
 
-  const [tripsRes, staffRes] = await Promise.all([
+  const [tripsRes, staffRes, advisors] = await Promise.all([
     fetch(
       `${config.projectUrl}/rest/v1/workspace_trips?deal_stage=in.(Booked/Won,In%20Travel)&placard_status=eq.pending&start_date=gte.${todayIst}&start_date=lte.${plus2Ist}&or=(placard_snoozed_until.is.null,placard_snoozed_until.lte.${encodeURIComponent(
         nowIso
@@ -33,6 +34,7 @@ export async function GET(request: Request) {
       headers,
       signal: AbortSignal.timeout(5000),
     }),
+    fetchActiveAdvisorWhatsAppContacts(config),
   ]);
 
   if (!tripsRes.ok) {
@@ -61,7 +63,7 @@ export async function GET(request: Request) {
     };
   });
 
-  return NextResponse.json({ ok: true, reminders });
+  return NextResponse.json({ ok: true, reminders, advisors });
 }
 
 export async function POST(request: Request) {

@@ -1,6 +1,11 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import {
+  type AdvisorWhatsAppContact,
+  buildPlacardWhatsAppText,
+  buildWaMeUrl,
+} from "@/lib/portal/advisor-whatsapp";
 
 export interface DuePlacardReminder {
   tripId: string;
@@ -30,6 +35,7 @@ export function PlacardReminderModal({
   onUpdated,
 }: PlacardReminderModalProps) {
   const [reminders, setReminders] = useState<DuePlacardReminder[]>([]);
+  const [advisors, setAdvisors] = useState<AdvisorWhatsAppContact[]>([]);
   const [index, setIndex] = useState(0);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -45,10 +51,17 @@ export function PlacardReminderModal({
         cache: "no-store",
       });
       if (!res.ok) return;
-      const data = (await res.json()) as { ok?: boolean; reminders?: DuePlacardReminder[] };
+      const data = (await res.json()) as {
+        ok?: boolean;
+        reminders?: DuePlacardReminder[];
+        advisors?: AdvisorWhatsAppContact[];
+      };
       if (data.ok && Array.isArray(data.reminders)) {
         setReminders(data.reminders);
         setIndex(0);
+      }
+      if (data.ok && Array.isArray(data.advisors)) {
+        setAdvisors(data.advisors);
       }
     } catch {
       // Non-blocking poll
@@ -168,6 +181,37 @@ export function PlacardReminderModal({
               No — Snooze 3 hrs
             </button>
           </div>
+
+          {advisors.length > 0 && (
+            <div className="rounded-xl border border-[#e4d2b5] bg-[#FAF7F1] p-3 space-y-2 dark:border-white/10 dark:bg-[#0E0D0C]">
+              <p className="text-[10px] font-bold uppercase tracking-wider text-[#5B3712]/80 dark:text-white/60">
+                WhatsApp Team (1-Tap per Advisor)
+              </p>
+              <div className="flex flex-wrap gap-1.5">
+                {advisors.map((adv) => (
+                  <a
+                    key={adv.userId}
+                    href={buildWaMeUrl(
+                      adv.phoneE164,
+                      buildPlacardWhatsAppText({
+                        dealReferenceId: current.dealReferenceId,
+                        customerName: current.customerName,
+                        destination: current.destination,
+                        startDate: current.startDate,
+                        leadOwnerName: current.leadOwnerName,
+                      })
+                    )}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 rounded-lg border border-emerald-600/30 bg-emerald-600/10 px-2.5 py-1 text-[11px] font-semibold text-emerald-700 transition hover:bg-emerald-600/20 dark:text-emerald-300"
+                  >
+                    <span>💬</span>
+                    <span>{adv.displayName}</span>
+                  </a>
+                ))}
+              </div>
+            </div>
+          )}
 
           <div className="flex items-center justify-between pt-1">
             <button

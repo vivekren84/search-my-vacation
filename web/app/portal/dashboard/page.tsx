@@ -17,6 +17,7 @@ import { JourneyDetailDrawer } from "@/components/portal/JourneyDetailDrawer";
 import { StageGateModal } from "@/components/portal/StageGateModal";
 import { ConciergeRadar } from "@/components/portal/ConciergeRadar";
 import { PlacardReminderModal } from "@/components/portal/PlacardReminderModal";
+import { DepartureCheckModal } from "@/components/portal/DepartureCheckModal";
 import { DestinationAutocomplete } from "@/components/portal/DestinationAutocomplete";
 import { MultiContactEditor, StructuredContact } from "@/components/portal/MultiContactEditor";
 import { ZohoGstImportModal } from "@/components/portal/ZohoGstImportModal";
@@ -5647,13 +5648,22 @@ COMMERCIAL & PRICING GOVERNANCE:
       {/* ========================================================================= */}
       <ConciergeRadar trips={crmTrips} onOpenTrip={(id) => setDrawerTripId(id)} />
       {session && (
-        <PlacardReminderModal
-          callerEmail={session.email}
-          callerName={session.fullName}
-          callerRole={session.role}
-          onOpenTrip={(id) => setDrawerTripId(id)}
-          onUpdated={() => refreshCrmData()}
-        />
+        <>
+          <PlacardReminderModal
+            callerEmail={session.email}
+            callerName={session.fullName}
+            callerRole={session.role}
+            onOpenTrip={(id) => setDrawerTripId(id)}
+            onUpdated={() => refreshCrmData()}
+          />
+          <DepartureCheckModal
+            callerEmail={session.email}
+            callerName={session.fullName}
+            callerRole={session.role}
+            onOpenTrip={(id) => setDrawerTripId(id)}
+            onUpdated={() => refreshCrmData()}
+          />
+        </>
       )}
 
       {/* Release 1.5.5 Milestone 4: Excel Export & Zoho GST Sync Modals */}
