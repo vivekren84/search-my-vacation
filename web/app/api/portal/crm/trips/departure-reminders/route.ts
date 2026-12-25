@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { getSupabaseAdminConfig } from "@/lib/supabase/admin";
 import { getAdminHeaders, logTripEvent, resolveStaffCaller } from "@/lib/portal/trip-helpers";
-import { getIstDateIso } from "@/lib/portal/placard-reminders";
+import { getIstDateIso, isTerminalTripRecord } from "@/lib/portal/placard-reminders";
 import { fetchActiveAdvisorWhatsAppContacts } from "@/lib/portal/advisor-whatsapp";
 
 export const runtime = "nodejs";
@@ -25,7 +25,7 @@ export async function GET(request: Request) {
     fetch(
       `${config.projectUrl}/rest/v1/workspace_trips?is_archived=eq.false&deal_stage=in.(In%20Travel,In%20Travel%20/%20Active)&guest_departed_at=is.null&end_date=not.is.null&end_date=lte.${todayIst}&or=(departure_check_snoozed_until.is.null,departure_check_snoozed_until.lte.${encodeURIComponent(
         nowIso
-      )})&select=id,deal_reference_id,destination,start_date,end_date,deal_stage,lead_owner_id,departure_check_snooze_count,departure_check_snoozed_by,departure_check_snoozed_until,workspace_customers(primary_name)&order=end_date.asc`,
+      )})&select=id,deal_reference_id,destination,start_date,end_date,deal_stage,trip_status,notes,is_archived,lead_owner_id,departure_check_snooze_count,departure_check_snoozed_by,departure_check_snoozed_until,workspace_customers(primary_name)&order=end_date.asc`,
       { method: "GET", headers, signal: AbortSignal.timeout(6000) }
     ),
     fetch(`${config.projectUrl}/rest/v1/workspace_users?deactivated_at=is.null&select=user_id,display_name`, {
@@ -40,7 +40,15 @@ export async function GET(request: Request) {
     return NextResponse.json({ ok: false, message: "Failed to load departure reminders." }, { status: 500 });
   }
 
-  const rows = (await tripsRes.json()) as Array<Record<string, unknown>>;
+  const rows = ((await tripsRes.json()) as Array<Record<string, unknown>>).filter(
+    (r) =>
+      !isTerminalTripRecord({
+        dealStage: r.deal_stage ? String(r.deal_stage) : null,
+        tripStatus: r.trip_status ? String(r.trip_status) : null,
+        notes: r.notes ? String(r.notes) : null,
+        isArchived: Boolean(r.is_archived),
+      })
+  );
   const staffRows = staffRes.ok
     ? ((await staffRes.json()) as Array<{ user_id?: string; display_name?: string }>)
     : [];

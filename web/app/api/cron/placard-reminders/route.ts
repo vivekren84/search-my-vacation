@@ -3,6 +3,7 @@ import { getSupabaseAdminConfig } from "@/lib/supabase/admin";
 import { getAdminHeaders } from "@/lib/portal/trip-helpers";
 import {
   getIstDateIso,
+  isTerminalTripRecord,
   resolvePlacardReminderRecipients,
   sendPlacardBackupEmailForTrip,
 } from "@/lib/portal/placard-reminders";
@@ -33,7 +34,7 @@ async function runPlacardReminderCron(request: Request) {
 
   const [tripsRes, staffRes, recipients] = await Promise.all([
     fetch(
-      `${config.projectUrl}/rest/v1/workspace_trips?deal_stage=in.(Booked/Won,In%20Travel)&placard_status=eq.pending&placard_t2_email_sent_at=is.null&start_date=gte.${todayIst}&start_date=lte.${plus2Ist}&select=id,deal_reference_id,destination,start_date,lead_owner_id,placard_t2_email_sent_at,workspace_customers(primary_name)`,
+      `${config.projectUrl}/rest/v1/workspace_trips?is_archived=eq.false&deal_stage=in.(Booked/Won,In%20Travel,In%20Travel%20/%20Active)&placard_status=eq.pending&placard_t2_email_sent_at=is.null&start_date=gte.${todayIst}&start_date=lte.${plus2Ist}&select=id,deal_reference_id,destination,start_date,deal_stage,trip_status,notes,is_archived,lead_owner_id,placard_t2_email_sent_at,workspace_customers(primary_name)`,
       { method: "GET", headers, signal: AbortSignal.timeout(7000) }
     ),
     fetch(`${config.projectUrl}/rest/v1/workspace_users?select=user_id,display_name`, {
@@ -48,7 +49,15 @@ async function runPlacardReminderCron(request: Request) {
     return NextResponse.json({ ok: false, message: "Failed to query T-2 placard trips" }, { status: 500 });
   }
 
-  const trips = (await tripsRes.json()) as Array<Record<string, unknown>>;
+  const trips = ((await tripsRes.json()) as Array<Record<string, unknown>>).filter(
+    (r) =>
+      !isTerminalTripRecord({
+        dealStage: r.deal_stage ? String(r.deal_stage) : null,
+        tripStatus: r.trip_status ? String(r.trip_status) : null,
+        notes: r.notes ? String(r.notes) : null,
+        isArchived: Boolean(r.is_archived),
+      })
+  );
   const staffRows = staffRes.ok
     ? ((await staffRes.json()) as Array<{ user_id?: string; display_name?: string }>)
     : [];

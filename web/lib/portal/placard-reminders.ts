@@ -33,13 +33,60 @@ export function getIstDateIso(offsetDays = 0): string {
   return d.toISOString().slice(0, 10);
 }
 
+export function isTerminalTripRecord(trip: {
+  dealStage?: string | null;
+  tripStatus?: string | null;
+  notes?: string | null;
+  isArchived?: boolean | null;
+}): boolean {
+  if (trip.isArchived) return true;
+  const ds = (trip.dealStage || "").trim().toLowerCase();
+  const ts = (trip.tripStatus || "").trim().toLowerCase();
+  const notes = (trip.notes || "").trim().toLowerCase();
+
+  if (
+    ds === "completed" ||
+    ds === "complete" ||
+    ds === "cancelled" ||
+    ds === "canceled" ||
+    ds === "paused" ||
+    ds === "lost" ||
+    ds === "archived" ||
+    ds === "on hold"
+  ) {
+    return true;
+  }
+
+  if (
+    ts.includes("complete") ||
+    ts.includes("returned") ||
+    ts.includes("cancel") ||
+    ts.includes("lost") ||
+    ts.includes("paused") ||
+    ts.includes("archived") ||
+    ts === "on hold"
+  ) {
+    return true;
+  }
+
+  if (notes.includes("trip complete")) {
+    return true;
+  }
+
+  return false;
+}
+
 export function isTripEligibleForT2Placard(params: {
   dealStage?: string | null;
+  tripStatus?: string | null;
+  notes?: string | null;
+  isArchived?: boolean | null;
   startDate?: string | null;
   placardStatus?: string | null;
 }): boolean {
+  if (isTerminalTripRecord(params)) return false;
   const ds = (params.dealStage || "").trim();
-  if (ds !== "Booked/Won" && ds !== "In Travel") return false;
+  if (ds !== "Booked/Won" && ds !== "In Travel" && ds !== "In Travel / Active") return false;
   if ((params.placardStatus || "pending") !== "pending") return false;
   const startIso = params.startDate ? params.startDate.slice(0, 10) : "";
   if (!startIso) return false;

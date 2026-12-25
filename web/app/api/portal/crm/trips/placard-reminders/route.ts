@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { getSupabaseAdminConfig } from "@/lib/supabase/admin";
 import { getAdminHeaders, logTripEvent, resolveStaffCaller } from "@/lib/portal/trip-helpers";
-import { getIstDateIso } from "@/lib/portal/placard-reminders";
+import { getIstDateIso, isTerminalTripRecord } from "@/lib/portal/placard-reminders";
 import { fetchActiveAdvisorWhatsAppContacts } from "@/lib/portal/advisor-whatsapp";
 
 export const runtime = "nodejs";
@@ -24,9 +24,9 @@ export async function GET(request: Request) {
 
   const [tripsRes, staffRes, advisors] = await Promise.all([
     fetch(
-      `${config.projectUrl}/rest/v1/workspace_trips?deal_stage=in.(Booked/Won,In%20Travel)&placard_status=eq.pending&start_date=gte.${todayIst}&start_date=lte.${plus2Ist}&or=(placard_snoozed_until.is.null,placard_snoozed_until.lte.${encodeURIComponent(
+      `${config.projectUrl}/rest/v1/workspace_trips?is_archived=eq.false&deal_stage=in.(Booked/Won,In%20Travel,In%20Travel%20/%20Active)&placard_status=eq.pending&start_date=gte.${todayIst}&start_date=lte.${plus2Ist}&or=(placard_snoozed_until.is.null,placard_snoozed_until.lte.${encodeURIComponent(
         nowIso
-      )})&select=id,deal_reference_id,destination,start_date,deal_stage,lead_owner_id,placard_snooze_count,placard_snoozed_by,placard_snoozed_until,workspace_customers(primary_name)&order=start_date.asc`,
+      )})&select=id,deal_reference_id,destination,start_date,deal_stage,trip_status,notes,is_archived,lead_owner_id,placard_snooze_count,placard_snoozed_by,placard_snoozed_until,workspace_customers(primary_name)&order=start_date.asc`,
       { method: "GET", headers, signal: AbortSignal.timeout(6000) }
     ),
     fetch(`${config.projectUrl}/rest/v1/workspace_users?select=user_id,display_name`, {
@@ -41,7 +41,15 @@ export async function GET(request: Request) {
     return NextResponse.json({ ok: false, message: "Failed to load placard reminders." }, { status: 500 });
   }
 
-  const rows = (await tripsRes.json()) as Array<Record<string, unknown>>;
+  const rows = ((await tripsRes.json()) as Array<Record<string, unknown>>).filter(
+    (r) =>
+      !isTerminalTripRecord({
+        dealStage: r.deal_stage ? String(r.deal_stage) : null,
+        tripStatus: r.trip_status ? String(r.trip_status) : null,
+        notes: r.notes ? String(r.notes) : null,
+        isArchived: Boolean(r.is_archived),
+      })
+  );
   const staffRows = staffRes.ok
     ? ((await staffRes.json()) as Array<{ user_id?: string; display_name?: string }>)
     : [];
