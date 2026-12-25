@@ -21,7 +21,7 @@ export async function fetchActiveAdvisorWhatsAppContacts(config: {
   try {
     const [wuRes, authRes] = await Promise.all([
       fetch(
-        `${config.projectUrl}/rest/v1/workspace_users?deactivated_at=is.null&select=user_id,display_name,role,phone_e164`,
+        `${config.projectUrl}/rest/v1/workspace_users?deactivated_at=is.null&select=user_id,display_name,role,registered_mobile`,
         { method: "GET", headers, signal: AbortSignal.timeout(5000) }
       ),
       fetch(`${config.projectUrl}/auth/v1/admin/users?per_page=200`, {
@@ -36,7 +36,7 @@ export async function fetchActiveAdvisorWhatsAppContacts(config: {
       user_id?: string;
       display_name?: string;
       role?: string;
-      phone_e164?: string | null;
+      registered_mobile?: string | null;
     }>;
     const authData = (await authRes.json()) as {
       users?: Array<{
@@ -45,6 +45,7 @@ export async function fetchActiveAdvisorWhatsAppContacts(config: {
         phone?: string | null;
         deleted_at?: string | null;
         banned_until?: string | null;
+        user_metadata?: { registered_mobile?: string | null; full_name?: string | null };
       }>;
     };
 
@@ -58,7 +59,13 @@ export async function fetchActiveAdvisorWhatsAppContacts(config: {
           if (email.startsWith("qa-") && email.endsWith("@searchmyvacation.com")) return false;
           return true;
         })
-        .map((u) => [u.id!, { email: u.email!.trim().toLowerCase(), phone: u.phone || null }])
+        .map((u) => [
+          u.id!,
+          {
+            email: u.email!.trim().toLowerCase(),
+            phone: u.user_metadata?.registered_mobile || u.phone || null,
+          },
+        ])
     );
 
     const contacts: AdvisorWhatsAppContact[] = [];
@@ -66,7 +73,7 @@ export async function fetchActiveAdvisorWhatsAppContacts(config: {
       const uid = String(row.user_id || "");
       const auth = authMap.get(uid);
       if (!auth) continue;
-      const rawPhone = (row.phone_e164 || auth.phone || "").trim();
+      const rawPhone = (row.registered_mobile || auth.phone || "").trim();
       const digits = rawPhone.replace(/\D/g, "");
       if (digits.length < 10) continue;
       const normalizedE164 = rawPhone.startsWith("+")
