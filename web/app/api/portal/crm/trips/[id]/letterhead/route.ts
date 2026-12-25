@@ -39,7 +39,7 @@ export async function POST(
   const headers = getAdminHeaders(config.secretKey);
   const [tripRes, payRes] = await Promise.all([
     fetch(
-      `${config.projectUrl}/rest/v1/workspace_trips?id=eq.${encodeURIComponent(id)}&select=*,workspace_customers(primary_name,primary_mobile,primary_email)&limit=1`,
+      `${config.projectUrl}/rest/v1/workspace_trips?id=eq.${encodeURIComponent(id)}&select=*,workspace_customers(primary_name,primary_mobile,primary_email,is_archived)&limit=1`,
       { method: "GET", headers, signal: AbortSignal.timeout(5000) }
     ),
     fetch(
@@ -61,6 +61,7 @@ export async function POST(
     primary_name?: string;
     primary_mobile?: string | null;
     primary_email?: string | null;
+    is_archived?: boolean | null;
   } | null;
   const pays = payRes.ok ? ((await payRes.json()) as Array<Record<string, unknown>>) : [];
   const latestPay = pays[0];
@@ -99,6 +100,12 @@ export async function POST(
   });
 
   if (action === "send_email") {
+    if (trip.is_archived || cust?.is_archived) {
+      return NextResponse.json(
+        { ok: false, message: "Cannot send email to an archived client or journey." },
+        { status: 400 }
+      );
+    }
     if (!cust?.primary_email) {
       return NextResponse.json({ ok: false, message: "Client email is missing on this dossier." }, { status: 400 });
     }

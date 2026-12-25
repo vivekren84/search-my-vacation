@@ -91,14 +91,35 @@ export async function deleteSupabaseUserByEmail(email: string): Promise<{
       console.warn("Supabase auth.users query warning:", e.message);
     }
 
-    // 2. Delete from public.workspace_users
+    // 2. Delete from public.workspace_users (reassign audit log FK if needed)
     if (authUserId) {
       try {
-        await fetch(`${projectUrl}/rest/v1/workspace_users?user_id=eq.${authUserId}`, {
+        const delWuRes = await fetch(`${projectUrl}/rest/v1/workspace_users?user_id=eq.${authUserId}`, {
           method: "DELETE",
           headers,
           signal: AbortSignal.timeout(6000),
         });
+        if (delWuRes.status === 409) {
+          const saRes = await fetch(
+            `${projectUrl}/rest/v1/workspace_users?role=eq.super_admin&deactivated_at=is.null&select=user_id&limit=1`,
+            { method: "GET", headers, signal: AbortSignal.timeout(4000) }
+          );
+          const saRows = saRes.ok ? ((await saRes.json()) as Array<{ user_id?: string }>) : [];
+          const fallbackActorId = saRows[0]?.user_id;
+          if (fallbackActorId && fallbackActorId !== authUserId) {
+            await fetch(`${projectUrl}/rest/v1/workspace_audit_log?actor_id=eq.${authUserId}`, {
+              method: "PATCH",
+              headers,
+              body: JSON.stringify({ actor_id: fallbackActorId }),
+              signal: AbortSignal.timeout(5000),
+            });
+            await fetch(`${projectUrl}/rest/v1/workspace_users?user_id=eq.${authUserId}`, {
+              method: "DELETE",
+              headers,
+              signal: AbortSignal.timeout(6000),
+            });
+          }
+        }
       } catch (e: any) {
         console.warn("Supabase workspace_users delete warning:", e.message);
       }

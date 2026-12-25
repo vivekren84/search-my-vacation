@@ -83,10 +83,14 @@ export async function resolvePlacardReminderRecipients(config: {
 
     if (wuRes.ok && authRes.ok) {
       const wuRows = (await wuRes.json()) as Array<{ user_id?: string }>;
-      const authData = (await authRes.json()) as { users?: Array<{ id?: string; email?: string }> };
+      const authData = (await authRes.json()) as {
+        users?: Array<{ id?: string; email?: string; deleted_at?: string | null; banned_until?: string | null }>;
+      };
       const activeIds = new Set(wuRows.map((r) => String(r.user_id || "")).filter(Boolean));
       for (const u of authData.users || []) {
         if (!u.id || !activeIds.has(u.id) || !u.email) continue;
+        if (u.deleted_at) continue;
+        if (u.banned_until && new Date(u.banned_until).getTime() > Date.now()) continue;
         const email = u.email.trim().toLowerCase();
         // Exclude QA test accounts; only real active internal staff + bookings@
         if (email.startsWith("qa-") && email.endsWith("@searchmyvacation.com")) continue;

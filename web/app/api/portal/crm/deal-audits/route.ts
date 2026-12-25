@@ -102,12 +102,17 @@ export async function PATCH(request: Request) {
   if ((body.status || "completed") === "completed" && audit?.customer_id && process.env.RESEND_API_KEY) {
     try {
       const acctRes = await fetch(
-        `${config.projectUrl}/rest/v1/customer_accounts?id=eq.${encodeURIComponent(String(audit.customer_id))}&select=full_name,email&limit=1`,
+        `${config.projectUrl}/rest/v1/customer_accounts?id=eq.${encodeURIComponent(String(audit.customer_id))}&select=full_name,email,account_deletion_status&limit=1`,
         { method: "GET", headers: headers(config.secretKey), signal: AbortSignal.timeout(4000) }
       );
       if (acctRes.ok) {
-        const accts = (await acctRes.json()) as Array<{ full_name?: string; email?: string }>;
-        const clientEmail = accts[0]?.email;
+        const accts = (await acctRes.json()) as Array<{
+          full_name?: string;
+          email?: string;
+          account_deletion_status?: string | null;
+        }>;
+        const delStatus = String(accts[0]?.account_deletion_status || "none");
+        const clientEmail = delStatus === "pending" || delStatus === "completed" ? undefined : accts[0]?.email;
         const clientName = accts[0]?.full_name || "Traveller";
         if (clientEmail) {
           const siteUrl = process.env.VERCEL_PROJECT_PRODUCTION_URL

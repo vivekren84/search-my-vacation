@@ -20,7 +20,7 @@ export async function GET(request: Request) {
 
   const cutoffIso = new Date(Date.now() - 48 * 3_600_000).toISOString().slice(0, 10);
   const res = await fetch(
-    `${config.projectUrl}/rest/v1/workspace_trips?deal_stage=eq.Completed&feedback_prompt_sent_at=is.null&end_date=lte.${cutoffIso}&select=id,deal_reference_id,destination,end_date,workspace_customers(primary_name,primary_email)&order=end_date.asc&limit=50`,
+    `${config.projectUrl}/rest/v1/workspace_trips?is_archived=eq.false&deal_stage=eq.Completed&feedback_prompt_sent_at=is.null&end_date=lte.${cutoffIso}&select=id,deal_reference_id,destination,end_date,workspace_customers(primary_name,primary_email,is_archived)&order=end_date.asc&limit=50`,
     { headers: getAdminHeaders(config.secretKey), signal: AbortSignal.timeout(5000) }
   );
   const eligible = res.ok ? await res.json() : [];
@@ -42,7 +42,7 @@ export async function POST(request: Request) {
   const origin = new URL(request.url).origin;
 
   const res = await fetch(
-    `${config.projectUrl}/rest/v1/workspace_trips?deal_stage=eq.Completed&feedback_prompt_sent_at=is.null&end_date=lte.${cutoffIso}&select=id,deal_reference_id,destination,end_date,workspace_customers(primary_name,primary_email)&limit=25`,
+    `${config.projectUrl}/rest/v1/workspace_trips?is_archived=eq.false&deal_stage=eq.Completed&feedback_prompt_sent_at=is.null&end_date=lte.${cutoffIso}&select=id,deal_reference_id,destination,end_date,workspace_customers(primary_name,primary_email,is_archived)&limit=25`,
     { headers, signal: AbortSignal.timeout(5000) }
   );
   const eligible: Array<Record<string, any>> = res.ok ? await res.json() : [];
@@ -50,6 +50,7 @@ export async function POST(request: Request) {
 
   for (const t of eligible) {
     const cust = t.workspace_customers || {};
+    if (cust.is_archived) continue;
     const email = cust.primary_email;
     const nowIso = new Date().toISOString();
 

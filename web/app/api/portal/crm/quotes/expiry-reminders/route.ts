@@ -29,7 +29,7 @@ export async function POST(request: Request) {
   const plus2Iso = new Date(now.getTime() + 2 * 86_400_000).toISOString().slice(0, 10);
 
   const res = await fetch(
-    `${config.projectUrl}/rest/v1/workspace_trips?quote_status=eq.Sent&quote_48h_reminder_sent_at=is.null&quote_expiry_date=gte.${todayIso}&quote_expiry_date=lte.${plus2Iso}&select=id,deal_reference_id,destination,quote_price,quote_expiry_date,workspace_customers(primary_name,primary_email,primary_mobile)`,
+    `${config.projectUrl}/rest/v1/workspace_trips?is_archived=eq.false&quote_status=eq.Sent&quote_48h_reminder_sent_at=is.null&quote_expiry_date=gte.${todayIso}&quote_expiry_date=lte.${plus2Iso}&select=id,deal_reference_id,destination,quote_price,quote_expiry_date,workspace_customers(primary_name,primary_email,primary_mobile,is_archived)`,
     { method: "GET", headers, signal: AbortSignal.timeout(6000) }
   );
 
@@ -56,7 +56,10 @@ export async function POST(request: Request) {
       primary_name?: string;
       primary_email?: string | null;
       primary_mobile?: string | null;
+      is_archived?: boolean | null;
     } | null;
+
+    if (cust?.is_archived) continue;
 
     const clientName = cust?.primary_name || "Traveller";
     let emailSent = false;
