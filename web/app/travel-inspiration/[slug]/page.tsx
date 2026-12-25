@@ -6,6 +6,7 @@ import { notFound } from "next/navigation";
 import Header from "@/components/layout/Header";
 import PublicFooter from "@/components/layout/PublicFooter";
 import Container from "@/components/layout/Container";
+import { siteBrand } from "@/config/brand.config";
 import {
   INSPIRATION_GUIDES,
   getInspirationGuideBySlug,
@@ -30,9 +31,10 @@ export async function generateMetadata({ params }: PageParams): Promise<Metadata
     description: guide.metaDescription,
     alternates: { canonical: canonicalPath },
     openGraph: {
-      title: guide.metaTitle,
+      title: `${guide.metaTitle} | ${siteBrand.name}`,
       description: guide.metaDescription,
       url: fullUrl,
+      siteName: siteBrand.name,
       type: "article",
       images: [{ url: guide.heroImage, alt: guide.heroAlt }],
     },

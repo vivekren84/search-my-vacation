@@ -21,6 +21,7 @@ export const metadata: Metadata = {
     title: `${PAGE_TITLE} | ${siteBrand.name}`,
     description: PAGE_DESCRIPTION,
     url: "/traveller-stories",
+    siteName: siteBrand.name,
     type: "website",
     images: [{ url: siteBrand.assets.openGraphImage, width: 1200, height: 630, alt: siteBrand.accessibleLabel }],
   },

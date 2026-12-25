@@ -1,9 +1,19 @@
+import type { Metadata } from "next";
 import Header from "@/components/layout/Header";
 import PublicFooter from "@/components/layout/PublicFooter";
 import HeroJourney from "@/components/sections/HeroJourney/HeroJourney";
 import { HomeJourneyHub } from "@/components/sections/HomeJourneyHub/HomeJourneyHub";
 import HomepageExperience from "@/components/sections/HomepageExperience/HomepageExperience";
 import { getHomepageTravellerStories } from "@/lib/traveller-stories/getHomepageTravellerStories";
+
+export const metadata: Metadata = {
+  title: {
+    absolute: "Customised Holidays in India & Abroad | Search My Vacation",
+  },
+  description:
+    "Customised domestic and international holidays for families, couples and solo travellers. Thoughtfully planned itineraries by Search My Vacation.",
+  alternates: { canonical: "/" },
+};
 
 export default async function Home() {
   // Homepage Traveller Stories Curated Preview (Release 1.1): fetched here,

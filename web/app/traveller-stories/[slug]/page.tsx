@@ -14,6 +14,7 @@ import { getApprovedTravellerJourneys, getTravellerJourneyBySlug } from "@/lib/t
 import { getTestimonialForJourney } from "@/lib/traveller-stories/getTestimonial";
 import { getRelatedJourneys } from "@/lib/traveller-stories/relatedJourneys";
 import { DESTINATION_GUIDES } from "@/config/destination-guides.config";
+import { siteBrand } from "@/config/brand.config";
 
 /**
  * Traveller Stories — journey detail page
@@ -52,10 +53,22 @@ export async function generateMetadata({ params }: PageParams): Promise<Metadata
     return { title: "Traveller Story" };
   }
 
+  const description = `${journey.travellerName}'s ${journey.destination} journey with Search My Vacation.`;
+  const ogImage = journey.heroImage?.src || siteBrand.assets.openGraphImage;
+  const fullUrl = `https://www.searchmyvacation.com/traveller-stories/${journey.slug}`;
+
   return {
     title: journey.title,
-    description: `${journey.travellerName}'s ${journey.destination} journey with Search My Vacation.`,
+    description,
     alternates: { canonical: `/traveller-stories/${journey.slug}` },
+    openGraph: {
+      title: `${journey.title} | ${siteBrand.name}`,
+      description,
+      url: fullUrl,
+      siteName: siteBrand.name,
+      type: "article",
+      images: [{ url: ogImage, alt: journey.title }],
+    },
   };
 }
 
@@ -280,6 +293,32 @@ export default async function TravellerStoryDetailPage({ params }: PageParams) {
 
         {/* 8. Related Stories */}
         <RelatedStories journeys={relatedJourneys} />
+
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{
+            __html: JSON.stringify([
+              {
+                "@context": "https://schema.org",
+                "@type": "BreadcrumbList",
+                itemListElement: [
+                  { "@type": "ListItem", position: 1, name: "Home", item: "https://www.searchmyvacation.com/" },
+                  { "@type": "ListItem", position: 2, name: "Traveller Stories", item: "https://www.searchmyvacation.com/traveller-stories" },
+                  { "@type": "ListItem", position: 3, name: journey.title, item: `https://www.searchmyvacation.com/traveller-stories/${journey.slug}` },
+                ],
+              },
+              {
+                "@context": "https://schema.org",
+                "@type": "Article",
+                headline: journey.title,
+                description: `${journey.travellerName}'s ${journey.destination} journey with Search My Vacation.`,
+                author: { "@type": "Person", name: journey.travellerName },
+                publisher: { "@type": "Organization", name: siteBrand.name, url: "https://www.searchmyvacation.com" },
+                mainEntityOfPage: `https://www.searchmyvacation.com/traveller-stories/${journey.slug}`,
+              },
+            ]),
+          }}
+        />
 
         {/* 8. Plan My Experience CTA */}
         <section className="layout-section pt-0">

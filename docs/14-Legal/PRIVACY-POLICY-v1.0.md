@@ -4,8 +4,8 @@
 | --- | --- |
 | **Version** | v1.0 |
 | **Status** | Active Client Workspace & Legal Baseline |
-| **Effective date** | To be confirmed at publication |
-| **Last updated** | To be confirmed at publication |
+| **Effective date** | 13 November 2026 |
+| **Last updated** | 25 December 2026 |
 
 ## Table of Contents
 

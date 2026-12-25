@@ -7,6 +7,7 @@ import Header from "@/components/layout/Header";
 import PublicFooter from "@/components/layout/PublicFooter";
 import Container from "@/components/layout/Container";
 import WhatsAppLink from "@/components/contact/WhatsAppLink";
+import { siteBrand } from "@/config/brand.config";
 import { siteContact } from "@/config/contact.config";
 import {
   DESTINATION_GUIDES,
@@ -32,9 +33,10 @@ export async function generateMetadata({ params }: PageParams): Promise<Metadata
     description: guide.metaDescription,
     alternates: { canonical: canonicalPath },
     openGraph: {
-      title: guide.metaTitle,
+      title: `${guide.metaTitle} | ${siteBrand.name}`,
       description: guide.metaDescription,
       url: fullUrl,
+      siteName: siteBrand.name,
       type: "website",
       images: [{ url: guide.heroImage, alt: guide.heroAlt }],
     },
