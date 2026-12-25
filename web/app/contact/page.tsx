@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 
 import CallbackRequest from "@/components/contact/CallbackRequest";
+import PhoneLinks from "@/components/contact/PhoneLinks";
 import SiteAddress from "@/components/contact/SiteAddress";
 import TrackedContactLink from "@/components/contact/TrackedContactLink";
 import WhatsAppLink from "@/components/contact/WhatsAppLink";
@@ -10,6 +11,7 @@ import { siteContact } from "@/config/contact.config";
 export const metadata: Metadata = {
   title: "Contact",
   description: "Tell us where you are in your travel planning, and we will help you take the next step.",
+  alternates: { canonical: "/contact" },
 };
 
 export default function ContactPage() {
@@ -28,7 +30,10 @@ export default function ContactPage() {
             <div className="mt-10 space-y-8 text-[#2A211C] dark:text-[#F5EFEA]">
               <div>
                 <h2 className="font-semibold text-[#2A211C] dark:text-white">Phone</h2>
-                <TrackedContactLink channel="phone" className="mt-2 inline-flex min-h-11 items-center font-semibold text-[#2A211C] underline decoration-[#F5951C] underline-offset-4 dark:text-white" href={siteContact.primaryPhoneHref}>{siteContact.phoneDisplay}</TrackedContactLink>
+                <PhoneLinks
+                  className="mt-2 flex flex-wrap items-center justify-center gap-x-2.5 gap-y-1 font-semibold text-[#2A211C] dark:text-white"
+                  linkClassName="inline-flex min-h-11 items-center font-semibold text-[#2A211C] underline decoration-[#F5951C] underline-offset-4 dark:text-white"
+                />
               </div>
               <div className="min-w-0">
                 <h2 className="font-semibold text-[#2A211C] dark:text-white">Email</h2>

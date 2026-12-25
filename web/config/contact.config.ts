@@ -6,6 +6,12 @@ export const siteContact = {
     "+91 89258 38543",
     "+91 89258 38544",
   ] as const,
+  phoneEntries: [
+    { fullDisplay: "+91 89258 38541", shortDisplay: "+91 89258 38541", href: "tel:+918925838541" },
+    { fullDisplay: "+91 89258 38542", shortDisplay: "38542", href: "tel:+918925838542" },
+    { fullDisplay: "+91 89258 38543", shortDisplay: "38543", href: "tel:+918925838543" },
+    { fullDisplay: "+91 89258 38544", shortDisplay: "38544", href: "tel:+918925838544" },
+  ] as const,
   primaryPhoneSchema: "+91-89258-38541",
   primaryPhoneHref: "tel:+918925838541",
   whatsappHref: "https://wa.me/918925838541",

@@ -785,6 +785,35 @@ export default function HolidayCalendarPreviewClient({
         </footer>
       )}
 
+      {isLive && (
+        <div className="mx-auto mt-6 max-w-6xl px-4 pb-8 sm:px-6">
+          <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-[#EADFD2] bg-white p-5 dark:border-white/10 dark:bg-[#161413]">
+            <div>
+              <p className="text-xs font-bold uppercase tracking-[0.14em] text-[#F36523]">
+                Ready to plan around these dates?
+              </p>
+              <p className="mt-1 text-sm text-[#5E524A] dark:text-[#B8B0A8]">
+                Browse 45+ domestic &amp; international destinations or share your preferred window with our Journey Directors.
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-3">
+              <Link
+                href="/destinations"
+                className="inline-flex min-h-[42px] items-center rounded-full border border-[#F5951C] px-5 py-2 text-xs font-semibold text-[#231F1D] transition hover:bg-[#F5951C]/15 dark:text-[#FAF7F1]"
+              >
+                Explore 45+ destinations we customise →
+              </Link>
+              <Link
+                href="/journey-passport"
+                className="inline-flex min-h-[42px] items-center rounded-full bg-[#F36523] px-5 py-2 text-xs font-semibold text-white shadow-sm transition hover:bg-[#DF5616]"
+              >
+                Plan My Experience →
+              </Link>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Date / Holiday Detail Modal Drawer */}
       {selectedDateDetails && (
         <div
@@ -887,12 +916,20 @@ export default function HolidayCalendarPreviewClient({
 
             <div className="mt-5 flex flex-wrap items-center justify-end gap-2">
               {isLive ? (
-                <Link
-                  href="/journey-passport"
-                  className="inline-flex min-h-[42px] items-center rounded-full bg-[#F36523] px-5 py-2 text-xs font-semibold text-white shadow-sm transition hover:bg-[#DF5616]"
-                >
-                  Plan This Getaway &rarr;
-                </Link>
+                <>
+                  <Link
+                    href="/destinations"
+                    className="inline-flex min-h-[42px] items-center rounded-full border border-[#F5951C] px-4 py-2 text-xs font-semibold text-[#231F1D] transition hover:bg-[#F5951C]/15 dark:text-[#FAF7F1]"
+                  >
+                    Explore Destinations
+                  </Link>
+                  <Link
+                    href="/journey-passport"
+                    className="inline-flex min-h-[42px] items-center rounded-full bg-[#F36523] px-5 py-2 text-xs font-semibold text-white shadow-sm transition hover:bg-[#DF5616]"
+                  >
+                    Plan This Getaway &rarr;
+                  </Link>
+                </>
               ) : (
                 <button
                   type="button"

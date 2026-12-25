@@ -53,7 +53,7 @@ export const DESTINATION_GUIDES: readonly DestinationGuide[] = [
     isInternational: false,
     heroImage: "/images/journey-director/kashmir.webp",
     heroAlt: "Sunlit alpine valley and lake views in Kashmir",
-    metaTitle: "Customised Kashmir Holiday Packages | Search My Vacation",
+    metaTitle: "Customised Kashmir Holiday Packages",
     metaDescription:
       "Plan a thoughtfully paced Kashmir family or couple journey across Srinagar, Gulmarg, and Pahalgam with private transfers and curated stays.",
     headline: "Customised Kashmir Holiday Packages",
@@ -88,7 +88,7 @@ export const DESTINATION_GUIDES: readonly DestinationGuide[] = [
     isInternational: false,
     heroImage: "/images/journey-director/kerala.webp",
     heroAlt: "Misty green tea estates and tranquil waters in Kerala",
-    metaTitle: "Customised Kerala & Munnar Holiday Packages | Search My Vacation",
+    metaTitle: "Customised Kerala & Munnar Holiday Packages",
     metaDescription:
       "Bespoke Kerala and Munnar holidays with tea-estate walks, backwater cruises, and private chauffeur-driven comfort.",
     headline: "Customised Kerala Holiday Packages",
@@ -127,7 +127,7 @@ export const DESTINATION_GUIDES: readonly DestinationGuide[] = [
     isInternational: false,
     heroImage: "/images/journey-director/rajasthan.webp",
     heroAlt: "Golden sandstone fort and heritage architecture in Rajasthan",
-    metaTitle: "Customised Rajasthan Holiday Packages | Search My Vacation",
+    metaTitle: "Customised Rajasthan Holiday Packages",
     metaDescription:
       "Curated Jaipur, Jodhpur, and Udaipur journeys with heritage stays, private drivers, and unhurried cultural discovery.",
     headline: "Customised Rajasthan Holiday Packages",
@@ -160,7 +160,7 @@ export const DESTINATION_GUIDES: readonly DestinationGuide[] = [
     isInternational: false,
     heroImage: "/images/journey-director/andaman.webp",
     heroAlt: "Turquoise water and white sandy beach in the Andaman Islands",
-    metaTitle: "Customised Andaman Holiday Packages | Search My Vacation",
+    metaTitle: "Customised Andaman Holiday Packages",
     metaDescription:
       "Plan a seamless Andaman Islands getaway across Port Blair, Havelock, and Neil Island with pre-booked ferries and beachfront stays.",
     headline: "Customised Andaman Holiday Packages",
@@ -200,7 +200,7 @@ export const DESTINATION_GUIDES: readonly DestinationGuide[] = [
     isInternational: true,
     heroImage: "/images/journey-director/bali.webp",
     heroAlt: "Golden hour rice terraces and temple architecture in Bali",
-    metaTitle: "Customised Bali Holiday Packages | Search My Vacation",
+    metaTitle: "Customised Bali Holiday Packages",
     metaDescription:
       "Bespoke Bali itineraries pairing Ubud’s jungle calm with Seminyak, Uluwatu, or Nusa Penida coastal days—guided by private drivers.",
     headline: "Customised Bali Holiday Packages",
@@ -234,7 +234,7 @@ export const DESTINATION_GUIDES: readonly DestinationGuide[] = [
     isInternational: true,
     heroImage: "/images/journey-director/dubai.webp",
     heroAlt: "Dubai skyline and golden desert dunes at sunset",
-    metaTitle: "Customised Dubai Holiday Packages | Search My Vacation",
+    metaTitle: "Customised Dubai Holiday Packages",
     metaDescription:
       "Tailored Dubai & Abu Dhabi family holidays with Burj Khalifa, desert safaris, Dubai Frame, and seamless visa + transfer support.",
     headline: "Customised Dubai Holiday Packages",
@@ -269,7 +269,7 @@ export const DESTINATION_GUIDES: readonly DestinationGuide[] = [
     isInternational: true,
     heroImage: "/images/journey-director/singapore.webp",
     heroAlt: "Gardens by the Bay supertrees and waterfront skyline in Singapore",
-    metaTitle: "Customised Singapore Holiday Packages | Search My Vacation",
+    metaTitle: "Customised Singapore Holiday Packages",
     metaDescription:
       "Smooth 2N/3D short breaks and family Singapore holidays covering Marina Bay, Gardens by the Bay, Sentosa, and Night Safari.",
     headline: "Customised Singapore Holiday Packages",
@@ -308,7 +308,7 @@ export const DESTINATION_GUIDES: readonly DestinationGuide[] = [
     isInternational: true,
     heroImage: "/images/journey-director/malaysia.webp",
     heroAlt: "Petronas Twin Towers illuminated at twilight in Kuala Lumpur, Malaysia",
-    metaTitle: "Customised Malaysia Holiday Packages | Search My Vacation",
+    metaTitle: "Customised Malaysia Holiday Packages",
     metaDescription:
       "Curated 3N/4D Kuala Lumpur and Malacca day-trip holidays—plus custom Genting Highlands or multi-country Singapore extensions.",
     headline: "Customised Malaysia Holiday Packages",
@@ -348,7 +348,7 @@ export const DESTINATION_GUIDES: readonly DestinationGuide[] = [
     isInternational: true,
     heroImage: "/images/journey-director/vietnam.webp",
     heroAlt: "Emerald limestone karsts and wooden boats in Ha Long Bay, Vietnam",
-    metaTitle: "Customised Vietnam Holiday Packages | Search My Vacation",
+    metaTitle: "Customised Vietnam Holiday Packages",
     metaDescription:
       "Bespoke Vietnam itineraries across Hanoi, Ha Long Bay, Da Nang, Hoi An, and Ho Chi Minh City with private guides and boutique comfort.",
     headline: "Customised Vietnam Holiday Packages",
@@ -383,7 +383,7 @@ export const DESTINATION_GUIDES: readonly DestinationGuide[] = [
     isInternational: true,
     heroImage: "/images/journey-director/sri-lanka.webp",
     heroAlt: "Golden coastline and palm-lined fort ramparts in Sri Lanka",
-    metaTitle: "Customised Sri Lanka Holiday Packages | Search My Vacation",
+    metaTitle: "Customised Sri Lanka Holiday Packages",
     metaDescription:
       "Multi-generational Sri Lanka journeys across Sigiriya, Kandy, Nuwara Eliya, Bentota, and Colombo with dedicated private chauffeur-guides.",
     headline: "Customised Sri Lanka Holiday Packages",

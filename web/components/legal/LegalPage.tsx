@@ -1,6 +1,7 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 
+import PhoneLinks from "@/components/contact/PhoneLinks";
 import WhatsAppLink from "@/components/contact/WhatsAppLink";
 import PublicPage from "@/components/layout/PublicPage";
 import { siteBrand } from "@/config/brand.config";
@@ -21,12 +22,10 @@ function LegalContact() {
         {siteContact.email}
       </a>
 
-      <a
-        className="max-w-full break-words underline underline-offset-4"
-        href={siteContact.primaryPhoneHref}
-      >
-        {siteContact.phoneDisplay}
-      </a>
+      <PhoneLinks
+        className="flex flex-wrap items-center gap-x-2.5 gap-y-1"
+        linkClassName="inline-flex min-h-11 items-center underline underline-offset-4"
+      />
 
       <WhatsAppLink compact />
     </div>
@@ -130,6 +129,11 @@ export default async function LegalPage({ file, title }: { file: string; title: 
         !block.startsWith("| Document field | Value |"),
     );
 
+  const effectiveMatch = source.match(/\|\s*\*\*Effective date\*\*\s*\|\s*([^|\n]+)\|/i);
+  const updatedMatch = source.match(/\|\s*\*\*Last updated\*\*\s*\|\s*([^|\n]+)\|/i);
+  const effectiveDate = effectiveMatch?.[1]?.trim() || "13 November 2026";
+  const lastUpdated = updatedMatch?.[1]?.trim() || "25 December 2026";
+
   return (
     <PublicPage
       eyebrow="Legal"
@@ -137,6 +141,10 @@ export default async function LegalPage({ file, title }: { file: string; title: 
       intro="Please read this information carefully. For questions about these terms or your information, contact Search My Vacation."
     >
       <article className="layout-container layout-container--reading layout-section min-w-0 text-[1.025rem]">
+        <div className="mb-8 flex flex-wrap items-center gap-x-6 gap-y-2 rounded-xl border border-[#e1ceb0] bg-[#FAF7F1] px-4 py-3 text-xs font-semibold text-[#2A211C] dark:border-white/10 dark:bg-[#161412] dark:text-[#F5EFEA]">
+          <span>Effective Date: <strong>{effectiveDate}</strong></span>
+          <span>Last Updated: <strong>{lastUpdated}</strong></span>
+        </div>
         {blocks.map(renderBlock)}
       </article>
     </PublicPage>
