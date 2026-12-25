@@ -731,7 +731,7 @@ export function EditTripModal({
                             className="accent-[#F5951C] shrink-0"
                           />
                           <span className="font-medium text-[#0F172A] dark:text-white truncate">
-                            {isPlacardNa ? "Placard (N/A — Own Vehicle)" : item.label}
+                            {isPlacardNa ? "Placard (N/A)" : item.label}
                           </span>
                         </span>
                         {isPlacard && (
@@ -748,7 +748,7 @@ export function EditTripModal({
                                 setPlacardStatus("na");
                                 setReadinessChecklist((prev) => ({ ...prev, placard_sent: true }));
                               }}
-                              title="Client using own vehicle / no pickup needed — mark Placard N/A"
+                              title="Mark Placard as Not Applicable (N/A)"
                               className="shrink-0 px-1.5 py-0.5 rounded text-[10px] font-bold bg-[#F5951C]/15 text-[#F5951C] border border-[#F5951C]/30 hover:bg-[#F5951C]/25 transition"
                             >
                               Mark N/A
