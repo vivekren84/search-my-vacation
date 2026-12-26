@@ -240,20 +240,12 @@ export function TaskInboxModal({
                         </button>
                       </>
                     ) : (
-                      <>
-                        <button
-                          onClick={() => handleTaskAction(task, "snooze")}
-                          className="rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-50 dark:border-slate-600 dark:text-slate-300"
-                        >
-                          Snooze 3d
-                        </button>
-                        <button
-                          onClick={() => handleTaskAction(task, "done")}
-                          className="rounded-lg border border-emerald-600 px-2.5 py-1.5 text-xs font-bold text-emerald-700 hover:bg-emerald-50 dark:text-emerald-300"
-                        >
-                          Done
-                        </button>
-                      </>
+                      <button
+                        onClick={() => handleTaskAction(task, "snooze")}
+                        className="rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-50 dark:border-slate-600 dark:text-slate-300"
+                      >
+                        Snooze 3d
+                      </button>
                     )}
                   </div>
                 </div>
