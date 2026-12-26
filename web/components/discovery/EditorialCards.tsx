@@ -25,7 +25,7 @@ export function EditorialCardGrid({ items, tone = "light", selectedId, onSelect,
   const dark = tone === "dark";
   return (
     <div className="mx-auto grid max-w-[72rem] items-stretch gap-6 sm:grid-cols-2 lg:grid-cols-3">
-      {items.map((item) => {
+      {items.map((item, idx) => {
         const isSelected = Boolean(item.destinationId && selectedId === item.destinationId);
         const anchor = getTripAnchorForDestination(item.destinationId);
         const comfortSignals = getComfortSignalsForDestination(item.destinationId);
@@ -46,6 +46,10 @@ export function EditorialCardGrid({ items, tone = "light", selectedId, onSelect,
                 src={item.image}
                 alt={item.alt}
                 fill
+                priority={idx < 2}
+                fetchPriority={idx === 0 ? "high" : undefined}
+                loading={idx >= 3 ? "lazy" : undefined}
+                quality={75}
                 sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw"
                 className="object-cover transition duration-700 group-hover:scale-105 motion-reduce:transition-none motion-reduce:group-hover:scale-100"
               />
