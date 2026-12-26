@@ -244,7 +244,7 @@ export function AmbientAudioProvider({ children }: { children: React.ReactNode }
       <audio
         ref={audioRef}
         src="/audio/smv-ambient-journey.mp3"
-        preload="metadata"
+        preload="none"
         loop
         onEnded={() => setIsPlaying(false)}
         onError={() => setIsPlaying(false)}

@@ -83,6 +83,8 @@ export default async function DestinationDetailPage({ params }: PageParams) {
             alt={guide.heroAlt}
             fill
             priority
+            fetchPriority="high"
+            quality={75}
             sizes="100vw"
             className="object-cover opacity-55"
           />
@@ -275,6 +277,8 @@ export default async function DestinationDetailPage({ params }: PageParams) {
                         src={rel.heroImage}
                         alt={rel.heroAlt}
                         fill
+                        loading="lazy"
+                        quality={75}
                         sizes="(max-width: 640px) 100vw, 33vw"
                         className="object-cover transition duration-500 group-hover:scale-105"
                       />

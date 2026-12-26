@@ -48,7 +48,7 @@ export function AmbientAudioPlayer() {
     <aside aria-label="Ambient soundscape player" className="hidden" aria-hidden="true">
       <audio
         src="/audio/smv-ambient-journey.mp3"
-        preload="metadata"
+        preload="none"
         className="hidden"
         aria-hidden="true"
       />

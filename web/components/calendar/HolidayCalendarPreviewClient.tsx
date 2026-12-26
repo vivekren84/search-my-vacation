@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useMemo, useRef, useState } from "react";
+import Image from "next/image";
 import Link from "next/link";
 import SiteBrand from "@/components/brand/SiteBrand";
 import { siteContact } from "@/config/contact.config";
@@ -163,10 +164,14 @@ export default function HolidayCalendarPreviewClient({
       >
         {/* Month Photo Banner */}
         <div className="relative h-24 w-full overflow-hidden bg-[#231F1D]">
-          <img
+          <Image
             src={idea.bannerImage}
             alt={`${idea.monthName} 2027 travel inspiration`}
-            className="h-full w-full object-cover opacity-90"
+            fill
+            sizes="(max-width: 768px) 100vw, (max-width: 1280px) 50vw, 25vw"
+            loading={isMobileSingle || idea.month <= 4 ? "eager" : "lazy"}
+            quality={75}
+            className="object-cover opacity-90"
           />
           <div className="absolute inset-0 bg-gradient-to-t from-[#231F1D]/85 via-[#231F1D]/25 to-transparent" />
           <div className="absolute inset-x-0 bottom-0 flex items-end justify-between px-4 pb-2.5">
