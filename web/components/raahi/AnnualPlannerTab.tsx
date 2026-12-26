@@ -1,9 +1,9 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { ANNUAL_QUARTERS, getPeakDestinationsForMonth } from "@/lib/raahi/milestone4-service";
+import { ANNUAL_QUARTERS, getPeakDestinationsForMonth } from "@/lib/raahi/annual-planner-helpers";
 import type { AnnualQuarter, AnnualVacationBreak } from "@/lib/raahi/milestone4-types";
-import { getDefaultSelectedMemberIds } from "@/lib/customer-journeys/service";
+import { getDefaultSelectedMemberIds } from "@/lib/customer-journeys/party-helpers";
 import type { FamilyMemberRecord } from "@/lib/customer-journeys/types";
 
 interface AnnualPlannerTabProps {

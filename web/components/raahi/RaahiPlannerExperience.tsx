@@ -22,7 +22,7 @@ import type { EffectiveMembershipSummary } from "@/lib/raahi/membership-service"
 import { journeyCanonicalImage } from "@/config/destination-images.config";
 import { useCustomerAuth } from "@/context/CustomerAuthContext";
 import { WishlistHeartButton } from "@/components/discovery/WishlistHeartButton";
-import { computePartyMixFromMembers, getDefaultSelectedMemberIds } from "@/lib/customer-journeys/service";
+import { computePartyMixFromMembers, getDefaultSelectedMemberIds } from "@/lib/customer-journeys/party-helpers";
 import type { FamilyMemberRecord } from "@/lib/customer-journeys/types";
 import type { TripFitResultItem } from "@/lib/raahi/types";
 import Container from "@/components/layout/Container";
