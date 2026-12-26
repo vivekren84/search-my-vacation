@@ -51,7 +51,7 @@ export async function GET(request: Request) {
     fetchPrimaryZohoBankAccount(),
     fetchPaidInvoiceOutputGst(),
     fetch(
-      `${config.projectUrl}/rest/v1/workspace_trips?select=id,deal_reference_id,destination,deal_stage,trip_status,payment_status,booking_probability,start_date,end_date,quote_price,actual_cost,balance_due,zoho_salesorder_id,zoho_invoice_id,zoho_invoice_number,created_at,workspace_customers(primary_name)&order=start_date.asc.nullslast&limit=1000`,
+      `${config.projectUrl}/rest/v1/workspace_trips?select=*,workspace_customers(primary_name)&order=start_date.asc.nullslast&limit=1000`,
       { method: "GET", headers, signal: AbortSignal.timeout(7000) }
     ),
     fetch(
@@ -84,7 +84,9 @@ export async function GET(request: Request) {
     ),
   ]);
 
-  const tripsWarning = !tripsRes.ok ? `Trips query failed (HTTP ${tripsRes.status})` : null;
+  const tripsWarning = !tripsRes.ok
+    ? `Trips query failed (HTTP ${tripsRes.status}): ${(await tripsRes.text().catch(() => "")).slice(0, 180)}`
+    : null;
   const trips = tripsRes.ok ? ((await tripsRes.json()) as Array<Record<string, unknown>>) : [];
   const payments = paymentsRes.ok ? ((await paymentsRes.json()) as Array<Record<string, unknown>>) : [];
   const bookings = bookingsRes.ok ? ((await bookingsRes.json()) as Array<Record<string, unknown>>) : [];
