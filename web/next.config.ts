@@ -6,7 +6,7 @@ const cspReportOnlyDirectives = [
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data: blob: https://*.googletagmanager.com https://*.google-analytics.com https://*.supabase.co",
   "font-src 'self' data:",
-  "connect-src 'self' https://*.googletagmanager.com https://*.google-analytics.com https://*.analytics.google.com https://*.supabase.co wss://*.supabase.co https://api.cashfree.com https://sandbox.cashfree.com https://payments.cashfree.com https://payments-test.cashfree.com https://geocoding-api.open-meteo.com https://api.open-meteo.com",
+  "connect-src 'self' https://*.googletagmanager.com https://*.google-analytics.com https://*.analytics.google.com https://*.google.com https://*.supabase.co wss://*.supabase.co https://api.cashfree.com https://sandbox.cashfree.com https://payments.cashfree.com https://payments-test.cashfree.com https://geocoding-api.open-meteo.com https://api.open-meteo.com",
   "frame-src 'self' https://sdk.cashfree.com https://payments.cashfree.com https://payments-test.cashfree.com",
   "form-action 'self' https://payments.cashfree.com https://payments-test.cashfree.com",
   "object-src 'none'",

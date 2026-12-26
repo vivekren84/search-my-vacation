@@ -5,7 +5,7 @@
 | **Version** | v1.0 |
 | **Status** | Active Client Workspace & Legal Baseline |
 | **Effective date** | 13 November 2026 |
-| **Last updated** | 25 December 2026 |
+| **Last updated** | 26 December 2026 |
 
 ## Table of Contents
 
@@ -28,13 +28,17 @@ SearchMyVacation, trading as **Search My Vacation**, helps travellers plan, coor
 
 ## 2. What this policy covers
 
-This policy applies to personal information that Search My Vacation receives directly from you or in connection with a travel enquiry or confirmed travel service. It covers our public website, Journey Passport, Raahi planning workspace, Client Profile, and self-service Document Vault.
+This policy applies to personal information that Search My Vacation receives directly from you or in connection with a travel enquiry or confirmed travel service. It covers our public website, Journey Passport, Client Profile, self-service Document Vault, and optional future planning features (if and when enabled).
 
 ## Client Profile Preferences & Self-Service Document Vault
 
 When you create an account, your profile stores your travel preferences (such as preferred departure city, stay category, pace, dietary/mobility notes, and optional household co-traveller details) so we can personalize future itineraries. Identity documents uploaded to your **Document Vault** are stored encrypted, masked by default, protected by step-up OTP verification, and retained only until you delete them. You may request account closure and data deletion from **My Profile** (reviewed within seven business days, subject to statutory Indian GST and accounting retention for completed financial transactions).
 
 It also covers registered traveller accounts (`/my-journeys`), Document Vault uploads, and personalised journey planning requests submitted through Search My Vacation.
+
+## Analytics & Cookies (Google Analytics 4)
+
+We use Google Analytics 4 (`G-BFFP65TK4T`) to understand aggregate website traffic, page performance, and general enquiry conversion events so we can improve how travellers discover destinations. We do not send personal form details (such as your name, email address, or phone number) in Google Analytics event payloads. You can block or clear analytics cookies anytime through your browser settings or standard tracking-protection controls.
 
 ## 3. Information we collect
 

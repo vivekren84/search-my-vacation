@@ -132,7 +132,7 @@ export default async function LegalPage({ file, title }: { file: string; title: 
   const effectiveMatch = source.match(/\|\s*\*\*Effective date\*\*\s*\|\s*([^|\n]+)\|/i);
   const updatedMatch = source.match(/\|\s*\*\*Last updated\*\*\s*\|\s*([^|\n]+)\|/i);
   const effectiveDate = effectiveMatch?.[1]?.trim() || "13 November 2026";
-  const lastUpdated = updatedMatch?.[1]?.trim() || "25 December 2026";
+  const lastUpdated = updatedMatch?.[1]?.trim() || "26 December 2026";
 
   return (
     <PublicPage
