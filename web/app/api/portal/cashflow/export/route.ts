@@ -35,7 +35,9 @@ export async function GET(request: Request) {
     { metric: "Financial Year", amount: payload.fy.label },
     { metric: "Bank Balance (Zoho / Effective)", amount: payload.kpis.effectiveBankBalanceInr },
     { metric: "Confirmed Client Due", amount: payload.kpis.confirmedClientDueInr },
-    { metric: "Confirmed Vendor Due", amount: payload.kpis.confirmedVendorDueInr },
+    { metric: "Confirmed Vendor Due (Gross)", amount: payload.kpis.confirmedVendorDueInr },
+    { metric: "Vendor Covered by Forex Card", amount: payload.kpis.confirmedVendorForexCoveredInr ?? 0 },
+    { metric: "Net Vendor Due (From Bank)", amount: payload.kpis.netVendorDueInr ?? payload.kpis.confirmedVendorDueInr },
     { metric: "Pending Output GST (PAID Invoices)", amount: payload.kpis.pendingOutputGstInr },
     { metric: "Committed Cash", amount: payload.kpis.committedCashInr },
     { metric: "Total Foreseen Expenses", amount: payload.kpis.totalForeseenExpensesInr },
@@ -73,8 +75,12 @@ export async function GET(request: Request) {
     { header: "Destination", key: "dest", width: 20 },
     { header: "Start Date", key: "start", width: 14 },
     { header: "Stage", key: "stage", width: 14 },
+    { header: "Total Quote", key: "quote", width: 14 },
+    { header: "Part Paid (In Bank)", key: "received", width: 18 },
     { header: "Client Due", key: "clientDue", width: 14 },
-    { header: "Vendor Due", key: "vendorDue", width: 14 },
+    { header: "Vendor Due (Gross)", key: "vendorDue", width: 18 },
+    { header: "Forex Card Covered", key: "forexCovered", width: 18 },
+    { header: "Net Vendor Due", key: "netVendorDue", width: 16 },
     { header: "Output GST Due", key: "gstDue", width: 16 },
   ];
   for (const t of payload.committedTrips) {
@@ -84,8 +90,12 @@ export async function GET(request: Request) {
       dest: t.destination,
       start: t.startDate ?? "",
       stage: t.displayStage,
+      quote: Number(t.quotePriceInr ?? 0),
+      received: Number(t.amountReceivedInr ?? 0),
       clientDue: Number(t.clientDueInr ?? 0),
       vendorDue: Number(t.vendorDueInr ?? 0),
+      forexCovered: Number(t.forexCoveredInr ?? 0),
+      netVendorDue: Number(t.netVendorDueInr ?? t.vendorDueInr ?? 0),
       gstDue: Number(t.outputGstDueInr ?? 0),
     });
   }

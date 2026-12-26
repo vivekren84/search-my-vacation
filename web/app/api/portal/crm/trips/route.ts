@@ -186,6 +186,8 @@ export async function GET(request: Request) {
         guestDepartedBy: t.guest_departed_by || null,
         departureCheckSnoozedUntil: t.departure_check_snoozed_until || null,
         departureCheckSnoozedBy: t.departure_check_snoozed_by || null,
+        bookingProbability: Number(t.booking_probability || 0),
+        quote45dAlertDoneAt: t.quote_45d_alert_done_at || null,
         pinnedNotes: Array.isArray(t.pinned_notes) ? t.pinned_notes : [],
         isArchived: Boolean(t.is_archived),
         voucherPublishedAt: t.voucher_published_at || null,
@@ -495,6 +497,7 @@ export async function PATCH(request: Request) {
       gstAmount,
       profit,
       financialJustification,
+      bookingProbability,
       callerEmail,
       callerName,
       callerRole,
@@ -809,6 +812,46 @@ export async function PATCH(request: Request) {
     if (dealStage !== undefined) tripPatch.deal_stage = dealStage;
     if (paymentStatus !== undefined && !tripPatch.payment_status) tripPatch.payment_status = paymentStatus;
     if (tripStatus !== undefined && !tripPatch.trip_status) tripPatch.trip_status = tripStatus;
+
+    // Booking probability rules:
+    // - Valid options: 0 (legacy unset), 20, 40, 60, 80, 100
+    // - Mandatory (20-100) when moving into Curation & Quotes (Proposal Sent / In Progress)
+    // - Auto-100% when moving to Confirmed & Booked (Booked/Won)
+    // - Setting 100% in Curation & Quotes does NOT auto-move to Confirmed & Booked
+    if (bookingProbability !== undefined) {
+      const probNum = Number(bookingProbability);
+      if (![0, 20, 40, 60, 80, 100].includes(probNum)) {
+        return NextResponse.json(
+          { ok: false, message: "Invalid booking probability. Allowed values: 20, 40, 60, 80, 100." },
+          { status: 400 }
+        );
+      }
+      tripPatch.booking_probability = probNum;
+    }
+
+    const effectiveStage = dealStage ?? existingTrip.deal_stage;
+    const movingIntoCuration =
+      (dealStage === "Proposal Sent" || dealStage === "In Progress") &&
+      existingTrip.deal_stage !== dealStage;
+    if (movingIntoCuration) {
+      const effectiveProb =
+        tripPatch.booking_probability !== undefined
+          ? Number(tripPatch.booking_probability)
+          : Number(existingTrip.booking_probability || 0);
+      if (effectiveProb <= 0) {
+        return NextResponse.json(
+          {
+            ok: false,
+            message: "Booking probability (20%–100%) is required when moving a trip to Curation & Quotes.",
+          },
+          { status: 400 }
+        );
+      }
+    }
+
+    if (effectiveStage === "Booked/Won" || effectiveStage === "Confirmed & Booked") {
+      tripPatch.booking_probability = 100;
+    }
 
     let pendingFinancialApproval = false;
 

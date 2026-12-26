@@ -5,6 +5,7 @@ import { fetchPaidInvoiceOutputGst, fetchPrimaryZohoBankAccount } from "@/lib/zo
 import {
   classifyCashflowTripStage,
   computeCashflowKpis,
+  computePipelineProjectedNet,
   getAvailableFyOptions,
   getDefaultFyCode,
   isTripInFy,
@@ -49,7 +50,7 @@ export async function GET(request: Request) {
     fetchPrimaryZohoBankAccount(),
     fetchPaidInvoiceOutputGst(),
     fetch(
-      `${config.projectUrl}/rest/v1/workspace_trips?select=id,deal_reference_id,destination,deal_stage,trip_status,start_date,end_date,quote_price,actual_cost,balance_due,zoho_salesorder_id,zoho_invoice_id,zoho_invoice_number,created_at,workspace_customers(primary_name)&order=start_date.asc.nullslast&limit=1000`,
+      `${config.projectUrl}/rest/v1/workspace_trips?select=id,deal_reference_id,destination,deal_stage,trip_status,payment_status,booking_probability,start_date,end_date,quote_price,actual_cost,amount_received,balance_due,zoho_salesorder_id,zoho_invoice_id,zoho_invoice_number,created_at,workspace_customers(primary_name)&order=start_date.asc.nullslast&limit=1000`,
       { method: "GET", headers, signal: AbortSignal.timeout(7000) }
     ),
     fetch(
@@ -78,6 +79,7 @@ export async function GET(request: Request) {
     ),
   ]);
 
+  const tripsWarning = !tripsRes.ok ? `Trips query failed (HTTP ${tripsRes.status})` : null;
   const trips = tripsRes.ok ? ((await tripsRes.json()) as Array<Record<string, unknown>>) : [];
   const bookings = bookingsRes.ok ? ((await bookingsRes.json()) as Array<Record<string, unknown>>) : [];
   const expenses = expensesRes.ok ? ((await expensesRes.json()) as Array<Record<string, unknown>>) : [];
@@ -118,12 +120,16 @@ export async function GET(request: Request) {
 
     const { bucket, displayStage } = classifyCashflowTripStage(
       typeof t.deal_stage === "string" ? t.deal_stage : null,
-      typeof t.trip_status === "string" ? t.trip_status : null
+      typeof t.trip_status === "string" ? t.trip_status : null,
+      typeof t.payment_status === "string" ? t.payment_status : null
     );
     if (bucket === "excluded") continue;
 
     const tripId = String(t.id);
     const cust = t.workspace_customers as { primary_name?: string } | null;
+    const quotePrice = Number(t.quote_price ?? 0);
+    const actualCost = Number(t.actual_cost ?? 0);
+    const amountReceivedInr = Math.max(0, Number(t.amount_received ?? 0));
     const syncedClientDue = Math.max(0, Number(t.balance_due ?? 0));
     const tripBookings = bookingsByTrip.get(tripId) || [];
     const syncedVendorDue = tripBookings.reduce((s, b) => s + b.balancePayableInr, 0);
@@ -134,11 +140,17 @@ export async function GET(request: Request) {
 
     const clientOv = overrideMap.get(`trip_client_due:${tripId}`);
     const vendorOv = overrideMap.get(`trip_vendor_due:${tripId}`);
+    const forexOv = overrideMap.get(`trip_forex_covered:${tripId}`);
     const gstOv = overrideMap.get(`trip_gst_due:${tripId}`);
     const gstRemitted = overrideMap.get(`gst_remitted:${tripId}`);
 
     const clientDueInr = clientOv ? Number(clientOv.override_value_inr ?? 0) : syncedClientDue;
     const vendorDueInr = vendorOv ? Number(vendorOv.override_value_inr ?? 0) : syncedVendorDue;
+    const forexCoveredInr = Math.min(
+      vendorDueInr,
+      Math.max(0, forexOv ? Number(forexOv.override_value_inr ?? 0) : 0)
+    );
+    const netVendorDueInr = Math.max(0, vendorDueInr - forexCoveredInr);
     const outputGstDueInr = gstRemitted
       ? 0
       : gstOv
@@ -146,9 +158,9 @@ export async function GET(request: Request) {
         : syncedGstDue;
 
     const isUnsynced = !t.zoho_salesorder_id && !t.zoho_invoice_id;
-    const quotePrice = Number(t.quote_price ?? 0);
-    const actualCost = Number(t.actual_cost ?? 0);
+    const bookingProbability = Number(t.booking_probability ?? 0);
     const estimatedNetInr = Math.max(0, quotePrice - actualCost);
+    const projectedNetInr = computePipelineProjectedNet(quotePrice, actualCost, bookingProbability);
 
     const row = {
       id: tripId,
@@ -159,17 +171,23 @@ export async function GET(request: Request) {
       displayStage,
       isUnsynced,
       zohoInvoiceNumber: typeof t.zoho_invoice_number === "string" ? t.zoho_invoice_number : null,
+      quotePriceInr: quotePrice,
+      amountReceivedInr,
       syncedClientDueInr: syncedClientDue,
       clientDueInr,
       hasClientOverride: Boolean(clientOv),
       syncedVendorDueInr: syncedVendorDue,
       vendorDueInr,
+      forexCoveredInr,
+      netVendorDueInr,
       hasVendorOverride: Boolean(vendorOv),
       syncedOutputGstInr: syncedGstDue,
       outputGstDueInr,
       hasGstOverride: Boolean(gstOv),
       isGstRemitted: Boolean(gstRemitted),
+      bookingProbability,
       estimatedNetInr,
+      projectedNetInr,
       categories: tripBookings,
     };
 
@@ -197,13 +215,15 @@ export async function GET(request: Request) {
   const totalForeseenExpensesInr = expenses.reduce((s, e) => s + Number(e.amount_inr ?? 0), 0);
   const confirmedClientDueInr = committedTrips.reduce((s, r) => s + Number(r.clientDueInr ?? 0), 0);
   const confirmedVendorDueInr = committedTrips.reduce((s, r) => s + Number(r.vendorDueInr ?? 0), 0);
+  const confirmedVendorForexCoveredInr = committedTrips.reduce((s, r) => s + Number(r.forexCoveredInr ?? 0), 0);
   const pendingOutputGstInr = committedTrips.reduce((s, r) => s + Number(r.outputGstDueInr ?? 0), 0);
-  const pipelineEstimatedNetInr = pipelineTrips.reduce((s, r) => s + Number(r.estimatedNetInr ?? 0), 0);
+  const pipelineEstimatedNetInr = pipelineTrips.reduce((s, r) => s + Number(r.projectedNetInr ?? 0), 0);
 
   const kpis = computeCashflowKpis({
     effectiveBankBalanceInr,
     confirmedClientDueInr,
     confirmedVendorDueInr,
+    confirmedVendorForexCoveredInr,
     pendingOutputGstInr,
     totalForeseenExpensesInr,
     pipelineEstimatedNetInr,
@@ -213,6 +233,7 @@ export async function GET(request: Request) {
     ok: true,
     callerRole: caller.role,
     fy,
+    tripsWarning,
     availableFys: getAvailableFyOptions(),
     zohoBank: {
       ...zohoBank,
@@ -224,6 +245,7 @@ export async function GET(request: Request) {
       ...kpis,
       confirmedClientDueInr,
       confirmedVendorDueInr,
+      confirmedVendorForexCoveredInr,
       pendingOutputGstInr,
       totalForeseenExpensesInr,
       pipelineEstimatedNetInr,
@@ -367,10 +389,16 @@ export async function POST(request: Request) {
   }
 
   if (action === "upsert_reserve") {
+    const entryType =
+      body.entryType === "partner_advance"
+        ? "partner_advance"
+        : body.entryType === "forex_card"
+          ? "forex_card"
+          : "fd";
     const payload = {
       fy_code: String(body.fyCode || getDefaultFyCode()),
-      entry_type: body.entryType === "partner_advance" ? "partner_advance" : "fd",
-      partner_name: typeof body.partnerName === "string" ? body.partnerName.trim() : null,
+      entry_type: entryType,
+      partner_name: entryType === "partner_advance" && typeof body.partnerName === "string" ? body.partnerName.trim() : null,
       amount_inr: Number(body.amountInr ?? 0),
       notes: typeof body.notes === "string" ? body.notes.trim() : null,
       updated_at: new Date().toISOString(),

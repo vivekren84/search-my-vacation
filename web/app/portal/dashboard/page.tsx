@@ -18,6 +18,7 @@ import { StageGateModal } from "@/components/portal/StageGateModal";
 import { ConciergeRadar } from "@/components/portal/ConciergeRadar";
 import { PlacardReminderModal } from "@/components/portal/PlacardReminderModal";
 import { DepartureCheckModal } from "@/components/portal/DepartureCheckModal";
+import { QuoteAlertsModal } from "@/components/portal/QuoteAlertsModal";
 import { DestinationAutocomplete } from "@/components/portal/DestinationAutocomplete";
 import { MultiContactEditor, StructuredContact } from "@/components/portal/MultiContactEditor";
 import { ZohoGstImportModal } from "@/components/portal/ZohoGstImportModal";
@@ -119,6 +120,7 @@ export interface CrmTripItem {
   pendingPaidAmount?: number;
   balanceDue?: number;
   readinessCount?: number;
+  bookingProbability?: number;
   createdAt: string;
 }
 
@@ -2521,7 +2523,7 @@ COMMERCIAL & PRICING GOVERNANCE:
                                     <p className="text-[11px] text-[#475569] dark:text-zinc-400 truncate">
                                       📍 {trip.destination || "Bespoke Circuit"}
                                     </p>
-                                    {(Number(trip.balanceDue || 0) > 0 || trip.dealStage === "Booked/Won") && (
+                                    {(Number(trip.balanceDue || 0) > 0 || trip.dealStage === "Booked/Won" || col.id === "planning") && (
                                       <div className="flex items-center gap-1 flex-wrap pt-0.5">
                                         {Number(trip.balanceDue || 0) > 0 && (
                                           <span className="text-[9px] font-mono font-bold px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-700 dark:text-amber-300">
@@ -2533,6 +2535,46 @@ COMMERCIAL & PRICING GOVERNANCE:
                                           <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-700 dark:text-emerald-300">
                                             {trip.readinessCount ?? 0}/7 Ready
                                           </span>
+                                        )}
+                                        {col.id === "planning" && session && (
+                                          <select
+                                            aria-label={`Booking probability for ${trip.dealReferenceId}`}
+                                            value={trip.bookingProbability ?? 0}
+                                            onClick={(e) => e.stopPropagation()}
+                                            onChange={async (e) => {
+                                              e.stopPropagation();
+                                              const nextProb = Number(e.target.value);
+                                              if (![20, 40, 60, 80, 100].includes(nextProb)) return;
+                                              await fetch("/api/portal/crm/trips", {
+                                                method: "PATCH",
+                                                headers: {
+                                                  "Content-Type": "application/json",
+                                                  "x-staff-email": session.email,
+                                                  "x-staff-role": session.role,
+                                                },
+                                                body: JSON.stringify({
+                                                  id: trip.id,
+                                                  bookingProbability: nextProb,
+                                                  callerEmail: session.email,
+                                                  callerName: session.fullName,
+                                                  callerRole: session.role,
+                                                }),
+                                              });
+                                              refreshCrmData();
+                                            }}
+                                            className={`text-[9px] font-bold px-1.5 py-0.5 rounded border cursor-pointer ${
+                                              (trip.bookingProbability ?? 0) >= 60
+                                                ? "border-emerald-500/40 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
+                                                : "border-[#F5951C]/40 bg-[#F5951C]/15 text-[#B45309] dark:text-[#F5951C]"
+                                            }`}
+                                          >
+                                            <option value={0} disabled>Prob: 0%</option>
+                                            <option value={20}>Prob: 20%</option>
+                                            <option value={40}>Prob: 40%</option>
+                                            <option value={60}>Prob: 60%</option>
+                                            <option value={80}>Prob: 80%</option>
+                                            <option value={100}>Prob: 100%</option>
+                                          </select>
                                         )}
                                       </div>
                                     )}
@@ -5662,6 +5704,11 @@ COMMERCIAL & PRICING GOVERNANCE:
             callerRole={session.role}
             onOpenTrip={(id) => setDrawerTripId(id)}
             onUpdated={() => refreshCrmData()}
+          />
+          <QuoteAlertsModal
+            callerEmail={session.email}
+            onOpenTrip={(id) => setDrawerTripId(id)}
+            onTripUpdated={() => refreshCrmData()}
           />
         </>
       )}
