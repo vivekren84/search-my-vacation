@@ -15,6 +15,7 @@ interface StageGateModalProps {
     nights?: number;
     durationLabel?: string | null;
     balanceDue?: number;
+    bookingProbability?: number;
   };
   targetStage: "Booked/Won" | "On Hold" | "Lost" | "Cancelled" | "In Progress" | "Complete";
   callerEmail: string;
@@ -55,6 +56,9 @@ export function StageGateModal({
   const [quotePrice, setQuotePrice] = useState(String(trip.quotePrice || ""));
   const [startDate, setStartDate] = useState(trip.startDate || "");
   const [nights, setNights] = useState(String(trip.nights || 5));
+  const [bookingProbability, setBookingProbability] = useState<number>(
+    Number(trip.bookingProbability || 0)
+  );
 
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -77,6 +81,15 @@ export function StageGateModal({
         callerName,
         callerRole,
       };
+
+      if (targetStage === "In Progress") {
+        if (![20, 40, 60, 80, 100].includes(bookingProbability)) {
+          setErrorMsg("Please select a mandatory Booking Probability % (20%–100%) before moving to Curation & Quotes.");
+          setSubmitting(false);
+          return;
+        }
+        payload.bookingProbability = bookingProbability;
+      }
 
       if (targetStage === "Complete") {
         payload.tripStatus = "Complete";
@@ -385,6 +398,27 @@ export function StageGateModal({
                 onChange={(e) => setNotes(e.target.value)}
                 className="w-full rounded-xl border border-[#CBD5E1] dark:border-white/15 bg-[#F8FAFC] dark:bg-[#09090B] px-3 py-2 text-[#0F172A] dark:text-white"
               />
+            </div>
+          )}
+
+          {targetStage === "In Progress" && (
+            <div className="space-y-1.5">
+              <label className="block text-[11px] font-bold uppercase tracking-wider text-[#B45309] dark:text-[#F5951C]">
+                Booking Probability % (Mandatory) *
+              </label>
+              <select
+                value={bookingProbability || ""}
+                onChange={(e) => setBookingProbability(Number(e.target.value))}
+                required
+                className="w-full rounded-xl border border-[#CBD5E1] dark:border-white/15 bg-[#F8FAFC] dark:bg-[#09090B] px-3 py-2 text-[#0F172A] dark:text-white"
+              >
+                <option value="">Select probability %...</option>
+                <option value={20}>20% — Early Discussion</option>
+                <option value={40}>40% — Proposal Under Review</option>
+                <option value={60}>60% — Likely to Confirm (Included in FY Forecast)</option>
+                <option value={80}>80% — Strong Confirmation Signal</option>
+                <option value={100}>100% — Ready / Verbal Confirmation</option>
+              </select>
             </div>
           )}
 

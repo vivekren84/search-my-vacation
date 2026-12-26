@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import { isRaahiCrmEnabled } from "@/config/raahi.config";
 import { getSupabaseAdminConfig } from "@/lib/supabase/admin";
+import { getIstDateIso } from "@/lib/portal/placard-reminders";
+import { isQuote45DayAlertDue } from "@/lib/portal/quote-alerts";
 import { DIRECT_FINANCIAL_ROLES, getAdminHeaders, logTripEvent, resolveStaffCaller } from "@/lib/portal/trip-helpers";
 
 export const runtime = "nodejs";
@@ -55,7 +57,7 @@ export async function GET(request: Request) {
 
   const [tripsRes, payoutsRes, annualRes, callbacksRes, deletionsRes, idChangeRes, tripEventsRes] = await Promise.all([
     fetch(
-      `${config.projectUrl}/rest/v1/workspace_trips?deal_stage=in.(Enquiry,In%20Progress,Proposal%20Sent,Booked/Won,In%20Travel,On%20Hold)&select=id,deal_reference_id,destination,trip_type,deal_stage,lead_owner_id,start_date,end_date,quote_expiry_date,quote_status,balance_due,visa_status,visa_appointment_date,visa_reminder_enabled,updated_at,workspace_customers(primary_name)&order=updated_at.asc&limit=300`,
+      `${config.projectUrl}/rest/v1/workspace_trips?deal_stage=in.(Enquiry,In%20Progress,Proposal%20Sent,Booked/Won,In%20Travel,On%20Hold)&select=id,deal_reference_id,destination,trip_type,deal_stage,trip_status,is_archived,lead_owner_id,start_date,end_date,travel_month,travel_year,booking_probability,quote_45d_alert_done_at,quote_expiry_date,quote_status,balance_due,visa_status,visa_appointment_date,visa_reminder_enabled,updated_at,workspace_customers(primary_name)&order=updated_at.asc&limit=300`,
       { method: "GET", headers, signal: AbortSignal.timeout(6000) }
     ),
     canViewTeam
@@ -191,6 +193,34 @@ export async function GET(request: Request) {
         customerName,
         dueDate: expiry,
         bucket: classifyBucket(expiry, todayIso, plus7Iso),
+        ownerUserId: ownerId,
+      });
+    }
+
+    // 1b. 45-Day Quote Follow-Up (Curation & Quotes within 45 days of start_date or tentative month)
+    const due45 = isQuote45DayAlertDue(
+      {
+        deal_stage: typeof t.deal_stage === "string" ? t.deal_stage : null,
+        trip_status: typeof t.trip_status === "string" ? t.trip_status : null,
+        is_archived: Boolean(t.is_archived),
+        start_date: typeof t.start_date === "string" ? t.start_date : null,
+        travel_month: typeof t.travel_month === "string" ? t.travel_month : null,
+        travel_year: typeof t.travel_year === "number" ? t.travel_year : null,
+        quote_45d_alert_done_at: typeof t.quote_45d_alert_done_at === "string" ? t.quote_45d_alert_done_at : null,
+      },
+      getIstDateIso()
+    );
+    if (due45.due && due45.targetDateIso) {
+      tasks.push({
+        id: `q45-${tripId}`,
+        category: "follow_up",
+        title: `45d Quote Check (${Number(t.booking_probability ?? 0)}%): ${dealRef} (${dest})`,
+        subtitle: `${customerName} • ${due45.isTentativeMonth ? `Tentative ${String(t.travel_month || "")} (${due45.targetDateIso})` : `Starts ${due45.targetDateIso}`}`,
+        tripId,
+        dealReferenceId: dealRef,
+        customerName,
+        dueDate: due45.targetDateIso,
+        bucket: classifyBucket(due45.targetDateIso, todayIso, plus7Iso),
         ownerUserId: ownerId,
       });
     }

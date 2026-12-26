@@ -44,15 +44,18 @@ interface CashflowPayload {
   };
   kpis: {
     effectiveBankBalanceInr: number;
+    netVendorDueInr?: number;
     committedCashInr: number;
     netAfterExpensesInr: number;
     projectedFyEndNetInr: number;
     confirmedClientDueInr: number;
     confirmedVendorDueInr: number;
+    confirmedVendorForexCoveredInr?: number;
     pendingOutputGstInr: number;
     totalForeseenExpensesInr: number;
     pipelineEstimatedNetInr: number;
   };
+  tripsWarning?: string | null;
   expenses: Array<{
     id: string;
     item_name: string;
@@ -65,7 +68,7 @@ interface CashflowPayload {
   }>;
   reserves: Array<{
     id: string;
-    entry_type: "fd" | "partner_advance";
+    entry_type: "fd" | "partner_advance" | "forex_card";
     partner_name: string | null;
     amount_inr: number;
     notes: string | null;
@@ -79,17 +82,23 @@ interface CashflowPayload {
     displayStage: string;
     isUnsynced: boolean;
     zohoInvoiceNumber: string | null;
+    quotePriceInr?: number;
+    amountReceivedInr?: number;
     syncedClientDueInr: number;
     clientDueInr: number;
     hasClientOverride: boolean;
     syncedVendorDueInr: number;
     vendorDueInr: number;
+    forexCoveredInr?: number;
+    netVendorDueInr?: number;
     hasVendorOverride: boolean;
     syncedOutputGstInr: number;
     outputGstDueInr: number;
     hasGstOverride: boolean;
     isGstRemitted: boolean;
+    bookingProbability?: number;
     estimatedNetInr: number;
+    projectedNetInr?: number;
     categories: Array<{ category: string; vendorName: string; balancePayableInr: number }>;
   }>;
   pipelineTrips: Array<{
@@ -98,7 +107,9 @@ interface CashflowPayload {
     customerName: string;
     destination: string;
     startDate: string | null;
+    bookingProbability?: number;
     estimatedNetInr: number;
+    projectedNetInr?: number;
   }>;
   comments: CommentRow[];
   snapshots: Array<{ id: string; label: string; created_by: string; created_at: string }>;
@@ -128,7 +139,7 @@ export default function CashflowTrackerClient() {
   const [expPaid, setExpPaid] = useState("");
   const [expNotes, setExpNotes] = useState("");
 
-  const [resType, setResType] = useState<"fd" | "partner_advance">("fd");
+  const [resType, setResType] = useState<"fd" | "partner_advance" | "forex_card">("fd");
   const [resPartner, setResPartner] = useState<string>(PARTNERS[0]);
   const [resAmount, setResAmount] = useState("");
   const [resNotes, setResNotes] = useState("");
@@ -433,7 +444,12 @@ export default function CashflowTrackerClient() {
               </p>
               <p className="mt-1.5 text-2xl font-bold">{inr(data.kpis.committedCashInr)}</p>
               <p className="mt-1 text-[11px] text-[#2A211C]/70 dark:text-white/65">
-                +{inr(data.kpis.confirmedClientDueInr)} Client − {inr(data.kpis.confirmedVendorDueInr)} Vendor − {inr(data.kpis.pendingOutputGstInr)} GST
+                +{inr(data.kpis.confirmedClientDueInr)} Client −{" "}
+                {inr(data.kpis.netVendorDueInr ?? data.kpis.confirmedVendorDueInr)} Vendor
+                {(data.kpis.confirmedVendorForexCoveredInr ?? 0) > 0
+                  ? ` (${inr(data.kpis.confirmedVendorForexCoveredInr ?? 0)} via Forex Card)`
+                  : ""}{" "}
+                − {inr(data.kpis.pendingOutputGstInr)} GST
               </p>
             </div>
 
@@ -690,11 +706,15 @@ export default function CashflowTrackerClient() {
                   <div className="flex gap-2">
                     <select
                       value={resType}
-                      onChange={(e) => setResType(e.target.value === "partner_advance" ? "partner_advance" : "fd")}
+                      onChange={(e) => {
+                        const v = e.target.value;
+                        setResType(v === "partner_advance" ? "partner_advance" : v === "forex_card" ? "forex_card" : "fd");
+                      }}
                       className="flex-1 rounded-lg border border-[#2A211C]/20 bg-white px-2.5 py-1.5 dark:border-white/15 dark:bg-[#161412]"
                     >
                       <option value="fd">Fixed Deposit (FD)</option>
                       <option value="partner_advance">Partner Advance</option>
+                      <option value="forex_card">Forex Card (Pre-Loaded)</option>
                     </select>
                     {resType === "partner_advance" && (
                       <select
@@ -750,7 +770,11 @@ export default function CashflowTrackerClient() {
                       >
                         <div>
                           <p className="font-bold">
-                            {r.entry_type === "fd" ? "Fixed Deposit (FD)" : `Partner Advance · ${r.partner_name || "Partner"}`}
+                            {r.entry_type === "fd"
+                              ? "Fixed Deposit (FD)"
+                              : r.entry_type === "forex_card"
+                                ? "Forex Card (Pre-Loaded)"
+                                : `Partner Advance · ${r.partner_name || "Partner"}`}
                           </p>
                           {r.notes && <p className="text-[11px] text-[#2A211C]/65 dark:text-white/60">{r.notes}</p>}
                         </div>
@@ -762,7 +786,12 @@ export default function CashflowTrackerClient() {
                               setActiveCommentTarget({
                                 entityType: "reserve",
                                 entityId: r.id,
-                                title: r.entry_type === "fd" ? "Fixed Deposit" : `Partner Advance (${r.partner_name})`,
+                                title:
+                                  r.entry_type === "fd"
+                                    ? "Fixed Deposit"
+                                    : r.entry_type === "forex_card"
+                                      ? "Forex Card (Pre-Loaded)"
+                                      : `Partner Advance (${r.partner_name})`,
                               })
                             }
                             className="rounded border border-[#e4d2b5] px-1.5 py-0.5 text-[10px] dark:border-white/15"
@@ -837,12 +866,26 @@ export default function CashflowTrackerClient() {
                             )}
                           </td>
                           <td className="py-2.5 pr-3 text-right font-mono">
-                            {inr(t.clientDueInr)}
-                            {t.hasClientOverride && <span className="ml-1 text-[10px] text-amber-600">*</span>}
+                            <div>
+                              {inr(t.clientDueInr)}
+                              {t.hasClientOverride && <span className="ml-1 text-[10px] text-amber-600">*</span>}
+                            </div>
+                            {(t.quotePriceInr ?? 0) > 0 && (
+                              <p className="text-[10px] text-[#2A211C]/60 dark:text-white/55">
+                                Quote {inr(t.quotePriceInr ?? 0)} · Paid {inr(t.amountReceivedInr ?? 0)}
+                              </p>
+                            )}
                           </td>
                           <td className="py-2.5 pr-3 text-right font-mono">
-                            {inr(t.vendorDueInr)}
-                            {t.hasVendorOverride && <span className="ml-1 text-[10px] text-amber-600">*</span>}
+                            <div>
+                              {inr(t.netVendorDueInr ?? t.vendorDueInr)}
+                              {t.hasVendorOverride && <span className="ml-1 text-[10px] text-amber-600">*</span>}
+                            </div>
+                            {(t.forexCoveredInr ?? 0) > 0 && (
+                              <p className="text-[10px] text-emerald-700 dark:text-emerald-400">
+                                Gross {inr(t.vendorDueInr)} · Forex {inr(t.forexCoveredInr ?? 0)}
+                              </p>
+                            )}
                           </td>
                           <td className="py-2.5 pr-3 text-right font-mono">
                             {t.isGstRemitted ? "Remitted" : inr(t.outputGstDueInr)}
@@ -932,6 +975,36 @@ export default function CashflowTrackerClient() {
                                   </button>
                                   <button
                                     type="button"
+                                    onClick={() => {
+                                      const v = window.prompt(
+                                        "Amount already pre-loaded on Forex Card for this trip's vendor payables (INR):",
+                                        String(t.forexCoveredInr ?? 0)
+                                      );
+                                      if (v !== null && !Number.isNaN(Number(v))) {
+                                        const val = Math.max(0, Number(v));
+                                        if (val === 0) {
+                                          void postAction({
+                                            action: "reset_override",
+                                            scope: "trip_forex_covered",
+                                            targetKey: t.id,
+                                          });
+                                        } else {
+                                          void postAction({
+                                            action: "set_override",
+                                            scope: "trip_forex_covered",
+                                            targetKey: t.id,
+                                            syncedValueInr: t.vendorDueInr,
+                                            overrideValueInr: val,
+                                          });
+                                        }
+                                      }
+                                    }}
+                                    className="font-bold text-emerald-700 hover:underline dark:text-emerald-400"
+                                  >
+                                    {(t.forexCoveredInr ?? 0) > 0 ? "Edit Forex Card Covered" : "Set Forex Card Covered"}
+                                  </button>
+                                  <button
+                                    type="button"
                                     onClick={() =>
                                       void postAction({
                                         action: t.isGstRemitted ? "reset_override" : "set_override",
@@ -980,14 +1053,29 @@ export default function CashflowTrackerClient() {
 
             {showPipeline && (
               <div className="mt-4 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-                {data.pipelineTrips.map((p) => (
-                  <div key={p.id} className="rounded-xl border border-[#e4d2b5] p-3 text-xs dark:border-white/10">
-                    <p className="font-bold">{p.dealReferenceId} · {p.customerName}</p>
-                    <p className="text-[11px] text-[#2A211C]/70 dark:text-white/65">
-                      {p.destination} • Est. Net: <strong>{inr(p.estimatedNetInr)}</strong>
-                    </p>
-                  </div>
-                ))}
+                {data.pipelineTrips.map((p) => {
+                  const prob = p.bookingProbability ?? 0;
+                  const included = prob >= 60;
+                  return (
+                    <div key={p.id} className="rounded-xl border border-[#e4d2b5] p-3 text-xs dark:border-white/10">
+                      <div className="flex items-center justify-between gap-2">
+                        <p className="font-bold">{p.dealReferenceId} · {p.customerName}</p>
+                        <span
+                          className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                            included
+                              ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
+                              : "bg-[#2A211C]/10 text-[#2A211C]/70 dark:bg-white/10 dark:text-white/65"
+                          }`}
+                        >
+                          {prob}% {included ? "Included" : "Excluded (<60%)"}
+                        </span>
+                      </div>
+                      <p className="mt-1 text-[11px] text-[#2A211C]/70 dark:text-white/65">
+                        {p.destination} • Est. Profit: <strong>{inr(p.estimatedNetInr)}</strong>
+                      </p>
+                    </div>
+                  );
+                })}
               </div>
             )}
           </section>
