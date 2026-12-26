@@ -961,6 +961,7 @@ export function JourneyDetailDrawer({
                           gstAmount: isPrivilegeOrAbove ? Number(trip.gst_amount || 0) : null,
                           profit: isPrivilegeOrAbove ? Number(trip.profit || 0) : null,
                           isFinancialRestricted: !isPrivilegeOrAbove,
+                          bookingProbability: Number(trip.booking_probability || 0),
                         })
                       }
                       className="px-3.5 py-2 rounded-xl border border-[#CBD5E1] dark:border-white/15 font-bold text-[#0F172A] dark:text-white hover:border-[#F5951C]"
