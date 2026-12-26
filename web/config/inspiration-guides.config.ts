@@ -24,7 +24,7 @@ export const INSPIRATION_GUIDES: readonly InspirationGuide[] = [
     slug: "weekend-getaways-from-chennai",
     title: "Weekend Getaways from Chennai",
     eyebrow: "Short Escapes · South India",
-    metaTitle: "Weekend Getaways from Chennai (2–4 Day Escapes) | Search My Vacation",
+    metaTitle: "Weekend Getaways from Chennai (2–4 Day Escapes)",
     metaDescription:
       "Plan a refreshing 2N/3D or long-weekend getaway from Chennai to Munnar, Pondicherry, Mahabalipuram, or Sri Lanka using the 2027 India Holiday Calendar.",
     publishedIso: "2026-12-24",
@@ -58,7 +58,7 @@ export const INSPIRATION_GUIDES: readonly InspirationGuide[] = [
     slug: "planning-your-first-international-trip-from-india",
     title: "Planning Your First International Trip from India",
     eyebrow: "First-Time Abroad · Practical Guide",
-    metaTitle: "Planning Your First International Trip from India | Search My Vacation",
+    metaTitle: "Planning Your First International Trip from India",
     metaDescription:
       "How to pick an easy first international destination from India, handle visas, time your flights, and avoid rushed multi-city itineraries.",
     publishedIso: "2026-12-24",
@@ -92,7 +92,7 @@ export const INSPIRATION_GUIDES: readonly InspirationGuide[] = [
     slug: "how-to-choose-a-family-holiday-that-works-for-everyone",
     title: "How to Choose a Family Holiday That Works for Everyone",
     eyebrow: "Multi-Generational Travel · Comfort",
-    metaTitle: "How to Choose a Family Holiday That Works for Everyone | Search My Vacation",
+    metaTitle: "How to Choose a Family Holiday That Works for Everyone",
     metaDescription:
       "Practical pacing tips for multi-generational family holidays—balancing senior comfort, children’s energy, and private transfers across India and Asia.",
     publishedIso: "2026-12-24",
