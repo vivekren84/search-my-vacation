@@ -48,6 +48,7 @@ export interface EditableTrip {
   gstAmount: number | null;
   profit: number | null;
   isFinancialRestricted: boolean;
+  bookingProbability?: number;
   placardStatus?: string | null;
   readinessChecklist?: Record<string, boolean>;
 }
@@ -165,6 +166,9 @@ export function EditTripModal({
   const [leadOwnerId, setLeadOwnerId] = useState(trip.leadOwnerId || "");
 
   const [dealStage, setDealStage] = useState(trip.dealStage || "Enquiry");
+  const [bookingProbability, setBookingProbability] = useState<number>(
+    Number(trip.bookingProbability || 0)
+  );
   const [paymentStatus, setPaymentStatus] = useState(trip.paymentStatus || "To Start");
   const [tripStatus, setTripStatus] = useState(trip.tripStatus || "To Start");
 
@@ -223,6 +227,13 @@ export function EditTripModal({
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
+    if (
+      (dealStage === "In Progress" || dealStage === "Proposal Sent") &&
+      ![20, 40, 60, 80, 100].includes(bookingProbability)
+    ) {
+      setError("Booking Probability % (20%–100%) is required for Curation & Quotes.");
+      return;
+    }
     setSaving(true);
     setError(null);
 
@@ -249,6 +260,7 @@ export function EditTripModal({
           leadOwnerId:
             leadOwnerId !== (trip.leadOwnerId || "") ? leadOwnerId || null : undefined,
           dealStage,
+          bookingProbability,
           paymentStatus,
           tripStatus,
           bookedProperties,
@@ -506,12 +518,18 @@ export function EditTripModal({
             <h4 className="text-xs font-bold uppercase tracking-wider text-[#F5951C]">
               2. Operational Status Pipeline (Syncs Kanban & Vouchers)
             </h4>
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
               <div>
                 <label className={labelClass}>Deal Stage</label>
                 <select
                   value={dealStage}
-                  onChange={(e) => setDealStage(e.target.value)}
+                  onChange={(e) => {
+                    const nextStage = e.target.value;
+                    setDealStage(nextStage);
+                    if (nextStage === "Booked/Won" || nextStage === "In Travel") {
+                      setBookingProbability(100);
+                    }
+                  }}
                   className={inputClass}
                 >
                   <option value="Enquiry">Enquiry</option>
@@ -520,6 +538,24 @@ export function EditTripModal({
                   <option value="In Travel">In Travel / Active</option>
                   <option value="On Hold">On Hold</option>
                   <option value="Lost">Lost</option>
+                </select>
+              </div>
+              <div>
+                <label className={labelClass}>
+                  Probability % {dealStage === "In Progress" || dealStage === "Proposal Sent" ? "*" : ""}
+                </label>
+                <select
+                  value={bookingProbability || ""}
+                  onChange={(e) => setBookingProbability(Number(e.target.value) || 0)}
+                  required={dealStage === "In Progress" || dealStage === "Proposal Sent"}
+                  className={inputClass}
+                >
+                  <option value="">0% (Unset)</option>
+                  <option value={20}>20%</option>
+                  <option value={40}>40%</option>
+                  <option value={60}>60%</option>
+                  <option value={80}>80%</option>
+                  <option value={100}>100%</option>
                 </select>
               </div>
               <div>
