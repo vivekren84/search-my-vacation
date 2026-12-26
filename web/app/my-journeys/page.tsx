@@ -22,7 +22,7 @@ import type {
   FamilyDecisionBoard,
   FamilyMemberRecord,
 } from "@/lib/customer-journeys/types";
-import { getDefaultSelectedMemberIds } from "@/lib/customer-journeys/service";
+import { getDefaultSelectedMemberIds } from "@/lib/customer-journeys/party-helpers";
 import { isRaahiPublicEnabled, STAY_CATEGORY_OPTIONS } from "@/config/raahi.config";
 import { AnnualPlannerTab } from "@/components/raahi/AnnualPlannerTab";
 import { MembershipTab } from "@/components/raahi/MembershipTab";
