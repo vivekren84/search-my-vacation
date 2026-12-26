@@ -40,6 +40,7 @@ export async function GET(request: Request) {
     zohoBank,
     zohoPaidGst,
     tripsRes,
+    paymentsRes,
     bookingsRes,
     expensesRes,
     reservesRes,
@@ -50,7 +51,11 @@ export async function GET(request: Request) {
     fetchPrimaryZohoBankAccount(),
     fetchPaidInvoiceOutputGst(),
     fetch(
-      `${config.projectUrl}/rest/v1/workspace_trips?select=id,deal_reference_id,destination,deal_stage,trip_status,payment_status,booking_probability,start_date,end_date,quote_price,actual_cost,amount_received,balance_due,zoho_salesorder_id,zoho_invoice_id,zoho_invoice_number,created_at,workspace_customers(primary_name)&order=start_date.asc.nullslast&limit=1000`,
+      `${config.projectUrl}/rest/v1/workspace_trips?select=id,deal_reference_id,destination,deal_stage,trip_status,payment_status,booking_probability,start_date,end_date,quote_price,actual_cost,balance_due,zoho_salesorder_id,zoho_invoice_id,zoho_invoice_number,created_at,workspace_customers(primary_name)&order=start_date.asc.nullslast&limit=1000`,
+      { method: "GET", headers, signal: AbortSignal.timeout(7000) }
+    ),
+    fetch(
+      `${config.projectUrl}/rest/v1/workspace_trip_payments?select=trip_id,amount_inr,verification_status&limit=2000`,
       { method: "GET", headers, signal: AbortSignal.timeout(7000) }
     ),
     fetch(
@@ -81,6 +86,7 @@ export async function GET(request: Request) {
 
   const tripsWarning = !tripsRes.ok ? `Trips query failed (HTTP ${tripsRes.status})` : null;
   const trips = tripsRes.ok ? ((await tripsRes.json()) as Array<Record<string, unknown>>) : [];
+  const payments = paymentsRes.ok ? ((await paymentsRes.json()) as Array<Record<string, unknown>>) : [];
   const bookings = bookingsRes.ok ? ((await bookingsRes.json()) as Array<Record<string, unknown>>) : [];
   const expenses = expensesRes.ok ? ((await expensesRes.json()) as Array<Record<string, unknown>>) : [];
   const reserves = reservesRes.ok ? ((await reservesRes.json()) as Array<Record<string, unknown>>) : [];
@@ -93,6 +99,15 @@ export async function GET(request: Request) {
     if (ov.is_active) {
       overrideMap.set(`${String(ov.scope)}:${String(ov.target_key)}`, ov);
     }
+  }
+
+  const paidByTrip = new Map<string, number>();
+  for (const py of payments) {
+    const tripId = String(py.trip_id || "");
+    if (!tripId) continue;
+    if (String(py.verification_status || "").toLowerCase() === "rejected") continue;
+    if (String(py.verification_status || "").toLowerCase() !== "verified") continue;
+    paidByTrip.set(tripId, (paidByTrip.get(tripId) || 0) + Math.max(0, Number(py.amount_inr ?? 0)));
   }
 
   const bookingsByTrip = new Map<string, Array<{ category: string; vendorName: string; balancePayableInr: number }>>();
@@ -129,8 +144,8 @@ export async function GET(request: Request) {
     const cust = t.workspace_customers as { primary_name?: string } | null;
     const quotePrice = Number(t.quote_price ?? 0);
     const actualCost = Number(t.actual_cost ?? 0);
-    const amountReceivedInr = Math.max(0, Number(t.amount_received ?? 0));
     const syncedClientDue = Math.max(0, Number(t.balance_due ?? 0));
+    const amountReceivedInr = paidByTrip.get(tripId) ?? Math.max(0, quotePrice - syncedClientDue);
     const tripBookings = bookingsByTrip.get(tripId) || [];
     const syncedVendorDue = tripBookings.reduce((s, b) => s + b.balancePayableInr, 0);
 

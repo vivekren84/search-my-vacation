@@ -820,6 +820,11 @@ export default function CashflowTrackerClient() {
         {/* Trips Cashflow (Committed) */}
         {data && (
           <section className="rounded-2xl border border-[#e4d2b5] bg-white p-5 shadow-sm dark:border-white/10 dark:bg-[#161412]">
+            {data.tripsWarning && (
+              <div className="mb-3 rounded-xl border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-xs font-semibold text-rose-700 dark:text-rose-300">
+                ⚠️ {data.tripsWarning}
+              </div>
+            )}
             <h2 className="font-serif text-xl font-bold">
               Trips Cashflow — Committed ({data.committedTrips.length})
             </h2>
