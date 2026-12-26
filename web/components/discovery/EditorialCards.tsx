@@ -15,6 +15,7 @@ export type EditorialCardItem = {
   prompt?: string;
   passportHref?: string;
   passportLabel?: string;
+  themeTags?: readonly string[];
 };
 
 function anchorFor(title: string) {
@@ -27,7 +28,7 @@ export function EditorialCardGrid({ items, tone = "light", selectedId, onSelect,
     <div className="mx-auto grid max-w-[72rem] items-stretch gap-6 sm:grid-cols-2 lg:grid-cols-3">
       {items.map((item, idx) => {
         const isSelected = Boolean(item.destinationId && selectedId === item.destinationId);
-        const anchor = getTripAnchorForDestination(item.destinationId);
+        const anchor = item.destinationId ? getTripAnchorForDestination(item.destinationId) : null;
         const comfortSignals = getComfortSignalsForDestination(item.destinationId);
         return (
           <article
@@ -81,6 +82,14 @@ export function EditorialCardGrid({ items, tone = "light", selectedId, onSelect,
                   <span className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 ${dark ? "bg-white/10 text-white/80" : "bg-[#f4ebe1] text-[#6b4c28] dark:bg-white/10 dark:text-white/80"}`}>
                     <span aria-hidden="true">✨</span> {anchor.comfortTier}
                   </span>
+                </div>
+              ) : item.themeTags && item.themeTags.length > 0 ? (
+                <div className="mt-4 flex flex-wrap items-center gap-1.5 text-[0.72rem] font-medium" data-testid="inspiration-theme-badges">
+                  {item.themeTags.map((tag) => (
+                    <span key={tag} className={`inline-flex items-center rounded-full px-2.5 py-1 ${dark ? "bg-white/10 text-white/80" : "bg-[#f4ebe1] text-[#6b4c28] dark:bg-white/10 dark:text-white/80"}`}>
+                      {tag}
+                    </span>
+                  ))}
                 </div>
               ) : null}
               {comfortSignals.length > 0 ? (

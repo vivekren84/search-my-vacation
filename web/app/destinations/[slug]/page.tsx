@@ -43,6 +43,10 @@ export async function generateMetadata({ params }: PageParams): Promise<Metadata
   };
 }
 
+function articleFor(word: string): "a" | "an" {
+  return /^[aeiou]/i.test(word.trim()) ? "an" : "a";
+}
+
 export default async function DestinationDetailPage({ params }: PageParams) {
   const { slug } = await params;
   const guide = getDestinationGuideBySlug(slug);
@@ -122,7 +126,7 @@ export default async function DestinationDetailPage({ params }: PageParams) {
                 href={passportHref}
                 className="inline-flex min-h-11 items-center rounded-full bg-[#F36523] px-6 py-2.5 text-sm font-bold text-white transition hover:bg-[#d95418]"
               >
-                Plan a {guide.title} Holiday <span aria-hidden="true" className="ml-2">→</span>
+                Plan {articleFor(guide.title)} {guide.title} Holiday <span aria-hidden="true" className="ml-2">→</span>
               </Link>
               <WhatsAppLink href={whatsappHref} compact />
               <Link
