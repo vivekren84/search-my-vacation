@@ -1,10 +1,34 @@
 import type { NextConfig } from "next";
 
+const cspReportOnlyDirectives = [
+  "default-src 'self'",
+  "script-src 'self' 'unsafe-inline' https://*.googletagmanager.com https://sdk.cashfree.com",
+  "style-src 'self' 'unsafe-inline'",
+  "img-src 'self' data: blob: https://*.googletagmanager.com https://*.google-analytics.com https://*.supabase.co",
+  "font-src 'self' data:",
+  "connect-src 'self' https://*.googletagmanager.com https://*.google-analytics.com https://*.analytics.google.com https://*.supabase.co wss://*.supabase.co https://api.cashfree.com https://sandbox.cashfree.com https://payments.cashfree.com https://payments-test.cashfree.com https://geocoding-api.open-meteo.com https://api.open-meteo.com",
+  "frame-src 'self' https://sdk.cashfree.com https://payments.cashfree.com https://payments-test.cashfree.com",
+  "form-action 'self' https://payments.cashfree.com https://payments-test.cashfree.com",
+  "object-src 'none'",
+  "base-uri 'self'",
+  "frame-ancestors 'self'",
+].join("; ");
+
 const nextConfig: NextConfig = {
   allowedDevOrigins: ["192.168.29.82"],
   serverExternalPackages: ["pdfkit"],
   async headers() {
     return [
+      {
+        source: "/:path*",
+        headers: [
+          { key: "Content-Security-Policy-Report-Only", value: cspReportOnlyDirectives },
+          { key: "Cross-Origin-Opener-Policy", value: "same-origin-allow-popups" },
+          { key: "X-Frame-Options", value: "SAMEORIGIN" },
+          { key: "X-Content-Type-Options", value: "nosniff" },
+          { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+        ],
+      },
       {
         source: "/portal/:path*",
         headers: [{ key: "X-Robots-Tag", value: "noindex, nofollow" }],
