@@ -38,7 +38,7 @@ It also covers registered traveller accounts (`/my-journeys`), Document Vault up
 
 ## Analytics & Cookies (Google Analytics 4)
 
-We use Google Analytics 4 (`G-BFFP65TK4T`) to understand aggregate website traffic, page performance, and general enquiry conversion events so we can improve how travellers discover destinations. We do not send personal form details (such as your name, email address, or phone number) in Google Analytics event payloads. You can block or clear analytics cookies anytime through your browser settings or standard tracking-protection controls.
+We use Google Analytics 4 (`G-BFFP65TK4T`), including Google Signals and Google's advertising-related analytics and remarketing audience features, to understand aggregate website traffic, page performance, and general enquiry conversion events so we can improve how travellers discover destinations. We do not send personal form details (such as your name, email address, or phone number) in Google Analytics event payloads. You can block or clear analytics cookies anytime through your browser settings, standard tracking-protection controls, or Google's Ads and Analytics opt-out settings.
 
 ## 3. Information we collect
 
