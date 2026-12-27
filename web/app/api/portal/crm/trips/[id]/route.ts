@@ -209,11 +209,11 @@ export async function POST(
             p_notes: trip.notes ? `[Cloned from ${trip.deal_reference_id}] ${trip.notes}` : `Cloned from ${trip.deal_reference_id}`,
             p_actor_id: caller.userId,
             p_actor_name: caller.displayName,
-            p_quote_price: Number(trip.quote_price || 0),
-            p_actual_cost: Number(trip.actual_cost || 0),
-            p_pre_tax_amount: Number(trip.pre_tax_amount || 0),
-            p_gst_amount: Number(trip.gst_amount || 0),
-            p_profit: Number(trip.profit || 0),
+            p_quote_price: 0,
+            p_actual_cost: 0,
+            p_pre_tax_amount: 0,
+            p_gst_amount: 0,
+            p_profit: 0,
             p_cloned_from_trip_id: trip.id,
           }),
           signal: AbortSignal.timeout(8000),
@@ -234,14 +234,14 @@ export async function POST(
         actorName: caller.displayName,
         eventType: "CLONED",
         newState: { cloned_to_deal_reference_id: cloned.deal_reference_id },
-        comment: `Cloned into ${cloned.deal_reference_id}`,
+        comment: `Cloned into ${cloned.deal_reference_id} with ₹0 quote (fresh quote required).`,
       });
 
       return NextResponse.json({
         ok: true,
         clonedTripId: cloned.trip_id,
         dealReferenceId: cloned.deal_reference_id,
-        message: `Journey cloned as ${cloned.deal_reference_id}.`,
+        message: `Journey cloned as ${cloned.deal_reference_id} in Enquiries (₹0 quote) — please prepare a fresh quote before moving to Curation & Quotes.`,
       });
     }
 
