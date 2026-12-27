@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { isRaahiCrmEnabled } from "@/config/raahi.config";
 import { getSupabaseAdminConfig } from "@/lib/supabase/admin";
 import { sanitizeScorecardForCustomer } from "@/lib/raahi/milestone4-service";
+import { requireStaffCaller } from "@/lib/portal/trip-helpers";
 import type { DealAuditScorecard } from "@/lib/raahi/milestone4-types";
 
 export const runtime = "nodejs";
@@ -15,7 +16,9 @@ function headers(secretKey: string, prefer?: string) {
   };
 }
 
-export async function GET() {
+export async function GET(request: Request) {
+  const auth = await requireStaffCaller(request);
+  if (!auth.ok) return auth.response;
   if (!isRaahiCrmEnabled()) {
     return NextResponse.json({ ok: true, audits: [], disabled: true });
   }
@@ -53,6 +56,8 @@ export async function GET() {
 }
 
 export async function PATCH(request: Request) {
+  const auth = await requireStaffCaller(request);
+  if (!auth.ok) return auth.response;
   if (!isRaahiCrmEnabled()) {
     return NextResponse.json(
       { ok: false, message: "Compare Deals is currently disabled while Raahi is being finalized." },

@@ -39,7 +39,7 @@ export function TaskInboxModal({
     setLoading(true);
     try {
       const res = await fetch(`/api/portal/crm/task-inbox?scope=${scope}`, {
-        headers: { "x-staff-email": callerEmail },
+        headers: {},
         cache: "no-store",
       });
       const d = await res.json();
@@ -66,7 +66,7 @@ export function TaskInboxModal({
     try {
       const res = await fetch("/api/portal/crm/task-inbox", {
         method: "POST",
-        headers: { "Content-Type": "application/json", "x-staff-email": callerEmail },
+        headers: { "Content-Type": "application/json",},
         body: JSON.stringify({
           action,
           taskId: task.id,

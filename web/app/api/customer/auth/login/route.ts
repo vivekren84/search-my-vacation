@@ -7,6 +7,7 @@ import {
   signCustomerSessionToken,
   verifyCustomerPasswordInSupabase,
 } from "@/lib/customer-auth/supabase-server";
+import { setStaffAuthCookies } from "@/lib/portal/staff-session";
 
 export const runtime = "nodejs";
 
@@ -46,10 +47,7 @@ export async function POST(request: Request) {
         Boolean(staff.requiresPasswordChange);
 
       if (!isPasswordValid && !hasSupabaseConfig) {
-        if (
-          inputPass === "TemporaryDefaultPass#2026" ||
-          (process.env.NODE_ENV !== "production" && inputPass === "admin123")
-        ) {
+        if (inputPass === "TemporaryDefaultPass#2026") {
           isPasswordValid = true;
         }
       }
@@ -65,11 +63,14 @@ export async function POST(request: Request) {
         );
       }
 
-      return NextResponse.json({
+      const response = NextResponse.json({
         ok: true,
         kind: "staff",
         redirectTo: "/portal/dashboard",
         requiresPasswordChange,
+        accessToken: authVerify.accessToken || null,
+        refreshToken: authVerify.refreshToken || null,
+        expiresIn: authVerify.expiresIn || 3600,
         staff: {
           fullName: staff.fullName,
           email: staff.email,
@@ -77,6 +78,14 @@ export async function POST(request: Request) {
           phoneE164: staff.phoneE164,
         },
       });
+      if (authVerify.accessToken && authVerify.refreshToken) {
+        setStaffAuthCookies(response, {
+          accessToken: authVerify.accessToken,
+          refreshToken: authVerify.refreshToken,
+          expiresIn: authVerify.expiresIn,
+        });
+      }
+      return response;
     }
 
     // 2. Check Customer accounts

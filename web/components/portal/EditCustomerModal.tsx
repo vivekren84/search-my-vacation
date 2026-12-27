@@ -61,7 +61,7 @@ export function EditCustomerModal({ customer, callerEmail = "", onClose, onSaved
   useEffect(() => {
     if (!callerEmail || !isRaahiCrmEnabled()) return;
     fetch(`/api/portal/crm/customers/${encodeURIComponent(customer.id)}/raahi-context`, {
-      headers: { "x-staff-email": callerEmail },
+      headers: {},
       cache: "no-store",
     })
       .then((r) => r.json())

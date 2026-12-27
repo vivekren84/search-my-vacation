@@ -60,7 +60,7 @@ export function NewsletterSubscribersModal({
     setCopyToast(null);
     setCurrentPage(1);
     fetch("/api/portal/crm/newsletter", {
-      headers: { "x-staff-email": callerEmail },
+      headers: {},
       cache: "no-store",
     })
       .then((r) => r.json())
@@ -124,7 +124,7 @@ export function NewsletterSubscribersModal({
 
   async function handleExportCsv() {
     const res = await fetch("/api/portal/crm/newsletter?format=csv", {
-      headers: { "x-staff-email": callerEmail },
+      headers: {},
     });
     if (!res.ok) return;
     const blob = await res.blob();

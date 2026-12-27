@@ -1,4 +1,10 @@
+import { NextResponse } from "next/server";
 import { getSupabaseAdminConfig } from "@/lib/supabase/admin";
+import {
+  parseCookieValue,
+  STAFF_ACCESS_COOKIE,
+  verifyCookieMutationCsrf,
+} from "@/lib/portal/staff-session";
 
 export const DIRECT_FINANCIAL_ROLES = new Set([
   "super_admin",
@@ -50,68 +56,151 @@ export function getAdminHeaders(secretKey: string, extra?: Record<string, string
   };
 }
 
+export interface ResolvedStaffCaller {
+  email: string;
+  role: string;
+  userId: string | null;
+  displayName: string;
+  authStatus: 200 | 401 | 403;
+  authSource: "bearer" | "cookie" | "none";
+}
+
+/**
+ * Strictly verifies a Supabase JWT from either:
+ * 1) `Authorization: Bearer <JWT>` (Mobile Staff App V1)
+ * 2) `smv_staff_access_token` HttpOnly cookie (Web /portal/*)
+ *
+ * Zero trust in `x-staff-email`, `x-staff-role`, query params, or hardcoded bypasses.
+ * Distinguishes 401 (missing/invalid JWT) vs 403 (valid JWT without active workspace_users row, or CSRF mismatch).
+ */
 export async function resolveStaffCaller(
   request: Request,
-  fallbackEmail?: string | null,
-  fallbackName?: string | null,
-  fallbackRole?: string | null
-) {
-  const config = getSupabaseAdminConfig();
-  const email = (
-    request.headers.get("x-staff-email") ||
-    fallbackEmail ||
-    ""
-  )
-    .toLowerCase()
-    .trim();
-  let role = (request.headers.get("x-staff-role") || fallbackRole || "desk_user")
-    .toLowerCase()
-    .trim();
-  let userId: string | null = null;
-  let displayName: string | null = fallbackName || null;
+  _unusedFallbackEmail?: string | null,
+  _unusedFallbackName?: string | null,
+  _unusedFallbackRole?: string | null
+): Promise<ResolvedStaffCaller> {
+  const unauthenticated = (status: 401 | 403 = 401): ResolvedStaffCaller => ({
+    email: "",
+    role: "",
+    userId: null,
+    displayName: "",
+    authStatus: status,
+    authSource: "none",
+  });
 
-  if (email === "vivek@searchmyvacation.com") {
+  const config = getSupabaseAdminConfig();
+  if (!config) return unauthenticated(401);
+
+  const authHeader = request.headers.get("authorization") || "";
+  const bearerMatch = authHeader.match(/^Bearer\s+(.+)$/i);
+  const bearerToken = bearerMatch?.[1]?.trim() || null;
+  const cookieToken = !bearerToken
+    ? parseCookieValue(request.headers.get("cookie"), STAFF_ACCESS_COOKIE)
+    : null;
+
+  const jwt = bearerToken || cookieToken;
+  const authSource: "bearer" | "cookie" = bearerToken ? "bearer" : "cookie";
+
+  if (!jwt) {
+    return unauthenticated(401);
+  }
+
+  // CSRF check for cookie-authenticated mutations only (Bearer mobile requests exempt)
+  if (authSource === "cookie" && !verifyCookieMutationCsrf(request)) {
+    return unauthenticated(403);
+  }
+
+  const anonKey =
+    process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ||
+    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ||
+    config.secretKey;
+
+  try {
+    const userRes = await fetch(`${config.projectUrl}/auth/v1/user`, {
+      method: "GET",
+      headers: {
+        apikey: anonKey,
+        Authorization: `Bearer ${jwt}`,
+      },
+      signal: AbortSignal.timeout(5000),
+    });
+
+    if (!userRes.ok) {
+      return unauthenticated(401);
+    }
+
+    const authUser = (await userRes.json()) as {
+      id?: string;
+      email?: string;
+      user_metadata?: { full_name?: string };
+    };
+    if (!authUser?.id || !authUser?.email) {
+      return unauthenticated(401);
+    }
+
+    const headers = getAdminHeaders(config.secretKey);
+    const wuRes = await fetch(
+      `${config.projectUrl}/rest/v1/workspace_users?user_id=eq.${encodeURIComponent(authUser.id)}&deactivated_at=is.null&select=user_id,role,display_name&limit=1`,
+      { method: "GET", headers, signal: AbortSignal.timeout(5000) }
+    );
+
+    if (!wuRes.ok) {
+      return unauthenticated(403);
+    }
+    const wuRows = (await wuRes.json()) as Array<{
+      user_id?: string;
+      role?: string;
+      display_name?: string;
+    }>;
+    const wu = wuRows?.[0];
+    if (!wu?.user_id || !wu?.role) {
+      // Valid Supabase JWT (e.g. customer account or deactivated staff) -> 403 Forbidden
+      return unauthenticated(403);
+    }
+
     return {
-      email,
-      role: "super_admin",
-      userId: null as string | null,
-      displayName: displayName || "Vivek Renganathan",
+      email: authUser.email.toLowerCase().trim(),
+      role: wu.role.toLowerCase().trim(),
+      userId: wu.user_id,
+      displayName: wu.display_name || authUser.user_metadata?.full_name || authUser.email.split("@")[0],
+      authStatus: 200,
+      authSource,
+    };
+  } catch {
+    return unauthenticated(401);
+  }
+}
+
+export async function requireStaffCaller(
+  request: Request,
+  allowedRoles?: Set<string> | string[]
+): Promise<{ ok: true; caller: ResolvedStaffCaller } | { ok: false; response: NextResponse }> {
+  const caller = await resolveStaffCaller(request);
+  if (caller.authStatus !== 200 || !caller.email) {
+    return {
+      ok: false,
+      response: NextResponse.json(
+        {
+          ok: false,
+          message: caller.authStatus === 403 ? "Forbidden: active staff access required." : "Unauthorized",
+        },
+        { status: caller.authStatus === 403 ? 403 : 401 }
+      ),
     };
   }
-
-  if (email && config) {
-    const headers = getAdminHeaders(config.secretKey);
-    try {
-      const authRes = await fetch(
-        `${config.projectUrl}/auth/v1/admin/users?per_page=100`,
-        { headers, signal: AbortSignal.timeout(5000) }
-      );
-      if (authRes.ok) {
-        const authData = await authRes.json();
-        const match = (authData.users || []).find(
-          (u: any) => u.email?.toLowerCase().trim() === email
-        );
-        if (match) {
-          userId = match.id;
-          const wuRes = await fetch(
-            `${config.projectUrl}/rest/v1/workspace_users?user_id=eq.${match.id}&select=role,display_name`,
-            { headers, signal: AbortSignal.timeout(5000) }
-          );
-          if (wuRes.ok) {
-            const wuRows = await wuRes.json();
-            if (wuRows?.[0]) {
-              role = (wuRows[0].role || role).toLowerCase().trim();
-              displayName = wuRows[0].display_name || displayName;
-            }
-          }
-        }
-      }
-    } catch {
-      // Fall back to request headers/body if auth lookup times out
+  if (allowedRoles) {
+    const allowed = Array.isArray(allowedRoles) ? new Set(allowedRoles) : allowedRoles;
+    if (!allowed.has(caller.role)) {
+      return {
+        ok: false,
+        response: NextResponse.json(
+          { ok: false, message: "Forbidden: insufficient role permissions." },
+          { status: 403 }
+        ),
+      };
     }
   }
-
-  return { email, role, userId, displayName: displayName || email || "Portal Staff" };
+  return { ok: true, caller };
 }
 
 export async function logTripEvent(params: {

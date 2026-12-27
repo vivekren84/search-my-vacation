@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { getSupabaseAdminConfig } from "@/lib/supabase/admin";
-import { getAdminHeaders, hasProhibitedBrandTerm } from "@/lib/portal/trip-helpers";
+import { getAdminHeaders, hasProhibitedBrandTerm, requireStaffCaller } from "@/lib/portal/trip-helpers";
 import { validateHouseholdMemberInput } from "@/lib/validations/household";
 
 export const runtime = "nodejs";
@@ -9,6 +9,8 @@ export async function POST(
   request: Request,
   context: { params: Promise<{ id: string }> }
 ) {
+  const auth = await requireStaffCaller(request);
+  if (!auth.ok) return auth.response;
   try {
     const { id } = await context.params;
     const body = await request.json();
@@ -146,6 +148,8 @@ export async function DELETE(
   request: Request,
   context: { params: Promise<{ id: string }> }
 ) {
+  const auth = await requireStaffCaller(request);
+  if (!auth.ok) return auth.response;
   try {
     const { id } = await context.params;
     const { searchParams } = new URL(request.url);

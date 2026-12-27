@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { getSupabaseAdminConfig } from "@/lib/supabase/admin";
+import { requireStaffCaller } from "@/lib/portal/trip-helpers";
 
 export const runtime = "nodejs";
 
@@ -8,10 +9,15 @@ export const runtime = "nodejs";
  * Returns full atelier profile + governance fields
  */
 export async function GET(request: Request) {
+  const auth = await requireStaffCaller(request);
+  if (!auth.ok) return auth.response;
   try {
     const { searchParams } = new URL(request.url);
-    const email = searchParams.get("email")?.trim().toLowerCase();
-    const userId = searchParams.get("userId")?.trim();
+    const requestedEmail = searchParams.get("email")?.trim().toLowerCase();
+    const requestedUserId = searchParams.get("userId")?.trim();
+    const isSuperAdmin = auth.caller.role === "super_admin";
+    const email = isSuperAdmin ? (requestedEmail || auth.caller.email) : auth.caller.email;
+    const userId = isSuperAdmin ? (requestedUserId || auth.caller.userId || undefined) : (auth.caller.userId || undefined);
 
     if (!email && !userId) {
       return NextResponse.json(
@@ -127,11 +133,14 @@ export async function GET(request: Request) {
  * Updates editable atelier fields
  */
 export async function PUT(request: Request) {
+  const auth = await requireStaffCaller(request);
+  if (!auth.ok) return auth.response;
   try {
     const body = await request.json();
+    const isSuperAdmin = auth.caller.role === "super_admin";
     const {
-      userId,
-      email,
+      userId: reqUserId,
+      email: reqEmail,
       fullName,
       professionalTitle,
       department,
@@ -147,6 +156,9 @@ export async function PUT(request: Request) {
       role,
       phoneE164,
     } = body;
+
+    const userId = isSuperAdmin ? (reqUserId || auth.caller.userId) : auth.caller.userId;
+    const email = isSuperAdmin ? (reqEmail || auth.caller.email) : auth.caller.email;
 
     if (!userId && !email) {
       return NextResponse.json(
@@ -201,9 +213,6 @@ export async function PUT(request: Request) {
     const existing = existingRes.ok ? (await existingRes.json())[0] : null;
 
     // Check if non-super_admin tried to mutate locked governance fields
-    const callerEmail = email?.toLowerCase().trim();
-    const isSuperAdmin = callerEmail === "vivek@searchmyvacation.com";
-
     if (!isSuperAdmin) {
       if (role && existing && role !== existing.role) {
         return NextResponse.json(

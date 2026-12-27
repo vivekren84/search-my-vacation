@@ -29,7 +29,10 @@ export default function Header() {
     } catch {}
   }, []);
 
-  function handleStaffSignOut() {
+  async function handleStaffSignOut() {
+    try {
+      await fetch("/api/portal/auth/logout", { method: "POST" });
+    } catch {}
     try {
       localStorage.removeItem("smv_staff_session");
       setStaffSession(null);

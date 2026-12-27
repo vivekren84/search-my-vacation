@@ -37,7 +37,6 @@ export function EditStaffModal({ member, callerEmail, onClose, onSaved }: EditSt
         method: "PATCH",
         headers: {
           "Content-Type": "application/json",
-          "x-staff-email": callerEmail,
         },
         body: JSON.stringify({
           email: member.email,

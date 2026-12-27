@@ -9,11 +9,16 @@ import {
   upsertGoogleCustomerAccount,
 } from "@/lib/customer-auth/supabase-server";
 
+import { setStaffAuthCookies } from "@/lib/portal/staff-session";
+
 export const runtime = "nodejs";
 
 export async function POST(request: Request) {
   try {
-    const { accessToken } = (await request.json()) as { accessToken?: string };
+    const { accessToken, refreshToken } = (await request.json()) as {
+      accessToken?: string;
+      refreshToken?: string;
+    };
     if (!accessToken) {
       return NextResponse.json({ ok: false, message: "Missing OAuth access token." }, { status: 400 });
     }
@@ -64,12 +69,26 @@ export async function POST(request: Request) {
     }
 
     if (routing.kind === "staff" && routing.staff) {
-      return NextResponse.json({
+      if (!refreshToken) {
+        return NextResponse.json(
+          { ok: false, message: "Missing OAuth refresh token for staff session." },
+          { status: 400 }
+        );
+      }
+      const response = NextResponse.json({
         ok: true,
         kind: "staff",
         redirectTo: "/portal/dashboard",
+        accessToken,
+        refreshToken,
         staff: routing.staff,
       });
+      setStaffAuthCookies(response, {
+        accessToken,
+        refreshToken,
+        expiresIn: 3600,
+      });
+      return response;
     }
 
     const fullName =

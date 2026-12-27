@@ -1,61 +1,16 @@
 import { NextResponse } from "next/server";
 import { getSupabaseAdminConfig } from "@/lib/supabase/admin";
+import { DIRECT_FINANCIAL_ROLES, requireStaffCaller } from "@/lib/portal/trip-helpers";
 
 export const runtime = "nodejs";
-
-const AUTHORIZED_APPROVER_ROLES = new Set(["super_admin", "administrator", "privilege_user"]);
-
-async function resolveCallerAuthority(
-  projectUrl: string,
-  headers: Record<string, string>,
-  callerEmail?: string,
-  fallbackRole?: string
-) {
-  let role = (fallbackRole || "desk_user").toLowerCase().trim();
-  let userId: string | null = null;
-  let displayName: string | null = null;
-
-  if (callerEmail) {
-    const emailLower = callerEmail.toLowerCase().trim();
-    if (emailLower === "vivek@searchmyvacation.com") {
-      return { role: "super_admin", userId: null as string | null, displayName: "Vivek Renganathan" };
-    }
-    try {
-      const authRes = await fetch(`${projectUrl}/auth/v1/admin/users?per_page=100`, {
-        headers,
-        signal: AbortSignal.timeout(5000),
-      });
-      if (authRes.ok) {
-        const authData = await authRes.json();
-        const match = (authData.users || []).find(
-          (u: any) => u.email?.toLowerCase().trim() === emailLower
-        );
-        if (match) {
-          userId = match.id;
-          const wuRes = await fetch(
-            `${projectUrl}/rest/v1/workspace_users?user_id=eq.${match.id}&select=user_id,role,display_name`,
-            { headers, signal: AbortSignal.timeout(5000) }
-          );
-          if (wuRes.ok) {
-            const wuRows = await wuRes.json();
-            if (wuRows?.[0]) {
-              role = (wuRows[0].role || role).toLowerCase().trim();
-              displayName = wuRows[0].display_name || null;
-            }
-          }
-        }
-      }
-    } catch {}
-  }
-
-  return { role, userId, displayName };
-}
 
 /**
  * GET /api/portal/crm/trips/approvals
  * Returns pending (and recent) desk_user financial proposals for single-concurrence review.
  */
 export async function GET(request: Request) {
+  const auth = await requireStaffCaller(request);
+  if (!auth.ok) return auth.response;
   try {
     const { searchParams } = new URL(request.url);
     const statusFilter = searchParams.get("status")?.trim() || "pending";
@@ -141,9 +96,12 @@ export async function GET(request: Request) {
  * it is resolved and removed from everyone's pending queue.
  */
 export async function PATCH(request: Request) {
+  const auth = await requireStaffCaller(request, DIRECT_FINANCIAL_ROLES);
+  if (!auth.ok) return auth.response;
+
   try {
     const body = await request.json();
-    const { id, decision, reviewNotes, callerEmail, callerRole } = body;
+    const { id, decision, reviewNotes } = body;
 
     if (!id || (decision !== "approved" && decision !== "rejected")) {
       return NextResponse.json(
@@ -168,23 +126,11 @@ export async function PATCH(request: Request) {
       Prefer: "return=representation",
     };
 
-    const resolvedCaller = await resolveCallerAuthority(
-      projectUrl,
-      headers,
-      request.headers.get("x-staff-email") || callerEmail,
-      request.headers.get("x-staff-role") || callerRole
-    );
-
-    if (!AUTHORIZED_APPROVER_ROLES.has(resolvedCaller.role)) {
-      return NextResponse.json(
-        {
-          ok: false,
-          message:
-            "Permission Denied: Only Privilege Users, Administrators, or Super Admin can approve or reject financial proposals.",
-        },
-        { status: 403 }
-      );
-    }
+    const resolvedCaller = {
+      role: auth.caller.role,
+      userId: auth.caller.userId,
+      displayName: auth.caller.displayName,
+    };
 
     const nowIso = new Date().toISOString();
 
@@ -197,8 +143,8 @@ export async function PATCH(request: Request) {
         body: JSON.stringify({
           status: decision,
           reviewed_by_user_id: resolvedCaller.userId,
-          reviewed_by_email: (request.headers.get("x-staff-email") || callerEmail || "").toLowerCase().trim() || null,
-          reviewed_by_name: resolvedCaller.displayName || callerEmail || "Authorized Reviewer",
+          reviewed_by_email: auth.caller.email || null,
+          reviewed_by_name: resolvedCaller.displayName || auth.caller.email || "Authorized Reviewer",
           reviewed_at: nowIso,
           review_notes: reviewNotes?.trim() || null,
           updated_at: nowIso,

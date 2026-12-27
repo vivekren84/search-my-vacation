@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getSupabaseAdminConfig } from "@/lib/supabase/admin";
 import { AUTHORIZED_STAFF_ACCOUNTS } from "../../auth/otp/store";
+import { requireStaffCaller } from "@/lib/portal/trip-helpers";
 
 export const runtime = "nodejs";
 
@@ -28,9 +29,12 @@ function validatePasswordPolicy(password: string): { valid: boolean; message?: s
  * In-place password change with current password verification
  */
 export async function POST(request: Request) {
+  const auth = await requireStaffCaller(request);
+  if (!auth.ok) return auth.response;
   try {
     const body = await request.json();
-    const { email, currentPassword, newPassword, confirmPassword } = body;
+    const { currentPassword, newPassword, confirmPassword } = body;
+    const email = auth.caller.email;
 
     if (!email || !currentPassword || !newPassword) {
       return NextResponse.json(
@@ -81,9 +85,7 @@ export async function POST(request: Request) {
       signal: AbortSignal.timeout(6000),
     });
 
-    const isCurrentPasswordValid =
-      verifyRes.ok ||
-      (process.env.NODE_ENV !== "production" && currentPassword === "admin123");
+    const isCurrentPasswordValid = verifyRes.ok;
 
     if (!isCurrentPasswordValid) {
       return NextResponse.json(

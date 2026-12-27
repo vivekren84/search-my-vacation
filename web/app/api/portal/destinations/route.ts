@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { getSupabaseAdminConfig } from "@/lib/supabase/admin";
-import { getAdminHeaders } from "@/lib/portal/trip-helpers";
+import { getAdminHeaders, requireStaffCaller } from "@/lib/portal/trip-helpers";
 
 export const runtime = "nodejs";
 
@@ -8,7 +8,9 @@ export const runtime = "nodejs";
  * GET /api/portal/destinations
  * Returns canonical destinations and aliases from public.destinations.
  */
-export async function GET() {
+export async function GET(request: Request) {
+  const auth = await requireStaffCaller(request);
+  if (!auth.ok) return auth.response;
   try {
     const config = getSupabaseAdminConfig();
     if (!config) {

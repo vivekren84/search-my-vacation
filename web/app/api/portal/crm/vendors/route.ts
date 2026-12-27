@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getSupabaseAdminConfig } from "@/lib/supabase/admin";
 import { normalizeDestinationServer } from "@/lib/portal/destination-normalize";
+import { DIRECT_FINANCIAL_ROLES, requireStaffCaller } from "@/lib/portal/trip-helpers";
 
 export const runtime = "nodejs";
 
@@ -10,6 +11,8 @@ export const runtime = "nodejs";
  * Accessible to ALL staff (super_admin, administrator, privilege_user, desk_user).
  */
 export async function GET(request: Request) {
+  const auth = await requireStaffCaller(request);
+  if (!auth.ok) return auth.response;
   try {
     const { searchParams } = new URL(request.url);
     const category = searchParams.get("category")?.trim().toLowerCase();
@@ -82,22 +85,10 @@ export async function GET(request: Request) {
  * RBAC: Restricted to super_admin, administrator, privilege_user. (Blocked for desk_user).
  */
 export async function POST(request: Request) {
+  const auth = await requireStaffCaller(request, DIRECT_FINANCIAL_ROLES);
+  if (!auth.ok) return auth.response;
   try {
     const body = await request.json();
-    const callerRole = (request.headers.get("x-staff-role") || body.callerRole || "").toLowerCase().trim();
-    const callerEmail = (request.headers.get("x-staff-email") || body.callerEmail || "").toLowerCase().trim();
-
-    // RBAC Check: desk_user cannot add vendors
-    if (callerRole === "desk_user" && callerEmail !== "vivek@searchmyvacation.com") {
-      return NextResponse.json(
-        {
-          ok: false,
-          message:
-            "Permission Denied: Desk Users cannot register vendors. Only Privilege Users, Administrators, and Super Admin hold vendor onboarding authorization.",
-        },
-        { status: 403 }
-      );
-    }
 
     const {
       name,
@@ -225,22 +216,10 @@ export async function POST(request: Request) {
  * RBAC: Restricted to super_admin, administrator, privilege_user. (Blocked for desk_user).
  */
 export async function PATCH(request: Request) {
+  const auth = await requireStaffCaller(request, DIRECT_FINANCIAL_ROLES);
+  if (!auth.ok) return auth.response;
   try {
     const body = await request.json();
-    const callerRole = (request.headers.get("x-staff-role") || body.callerRole || "").toLowerCase().trim();
-    const callerEmail = (request.headers.get("x-staff-email") || body.callerEmail || "").toLowerCase().trim();
-
-    // RBAC Check: desk_user cannot edit vendors
-    if (callerRole === "desk_user" && callerEmail !== "vivek@searchmyvacation.com") {
-      return NextResponse.json(
-        {
-          ok: false,
-          message:
-            "Permission Denied: Desk Users cannot edit vendor records. Editing requires Privilege User, Administrator, or Super Admin authorization.",
-        },
-        { status: 403 }
-      );
-    }
 
     const { id, ...updates } = body;
     if (!id) {
@@ -325,29 +304,17 @@ export async function PATCH(request: Request) {
  * RBAC: Restricted STRICTLY to super_admin (Vivek Renganathan) ONLY.
  */
 export async function DELETE(request: Request) {
+  const auth = await requireStaffCaller(request, ["super_admin"]);
+  if (!auth.ok) return auth.response;
+
   try {
     const { searchParams } = new URL(request.url);
     const id = searchParams.get("id");
-    const callerRole = (request.headers.get("x-staff-role") || searchParams.get("role") || "").toLowerCase().trim();
-    const callerEmail = (request.headers.get("x-staff-email") || searchParams.get("email") || "").toLowerCase().trim();
 
     if (!id) {
       return NextResponse.json(
         { ok: false, message: "Vendor ID is required." },
         { status: 400 }
-      );
-    }
-
-    // Strict Super Admin check
-    const isSuperAdmin = callerRole === "super_admin" || callerEmail === "vivek@searchmyvacation.com";
-    if (!isSuperAdmin) {
-      return NextResponse.json(
-        {
-          ok: false,
-          message:
-            "Governance Lock: Vendor records can only be permanently deleted by the Super Admin (Vivek Renganathan).",
-        },
-        { status: 403 }
       );
     }
 

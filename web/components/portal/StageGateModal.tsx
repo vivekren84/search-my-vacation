@@ -136,8 +136,6 @@ export function StageGateModal({
         method: "PATCH",
         headers: {
           "Content-Type": "application/json",
-          "x-staff-email": callerEmail,
-          "x-staff-role": callerRole,
         },
         body: JSON.stringify(payload),
       });

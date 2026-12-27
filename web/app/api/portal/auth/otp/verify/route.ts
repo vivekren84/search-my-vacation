@@ -1,6 +1,10 @@
 import { NextResponse } from "next/server";
 import { AUTHORIZED_STAFF_ACCOUNTS, portalOtpStore, findStaffByEmailOrPhone } from "../store";
-import { getSupabaseStaffUserByEmailOrPhone } from "@/lib/supabase/admin";
+import {
+  getSupabaseStaffUserByEmailOrPhone,
+  mintSupabaseStaffSessionByEmail,
+} from "@/lib/supabase/admin";
+import { setStaffAuthCookies } from "@/lib/portal/staff-session";
 
 export const runtime = "nodejs";
 
@@ -45,12 +49,30 @@ export async function POST(request: Request) {
       process.env.NODE_ENV !== "production" && inputCode === "123456";
 
     if ((challenge && challenge.code === inputCode) || isDevMatch) {
-      // Clear challenge after successful verification
+      // Clear challenge BEFORE minting so OTP cannot be replayed
       portalOtpStore.deleteChallenge(staff.email);
       portalOtpStore.deleteChallenge(staff.phoneE164);
 
-      return NextResponse.json({
+      if (staff.status === "Inactive" || staff.deactivatedAt) {
+        return NextResponse.json(
+          { ok: false, message: "Account has been deactivated. Please contact your Super Administrator." },
+          { status: 403 }
+        );
+      }
+
+      const minted = await mintSupabaseStaffSessionByEmail(staff.email);
+      if (!minted.success || !minted.accessToken || !minted.refreshToken) {
+        return NextResponse.json(
+          { ok: false, message: minted.error || "Unable to establish verified staff session." },
+          { status: 403 }
+        );
+      }
+
+      const response = NextResponse.json({
         ok: true,
+        accessToken: minted.accessToken,
+        refreshToken: minted.refreshToken,
+        expiresIn: minted.expiresIn || 3600,
         staff: {
           fullName: staff.fullName,
           email: staff.email,
@@ -58,6 +80,12 @@ export async function POST(request: Request) {
           phoneE164: staff.phoneE164,
         },
       });
+      setStaffAuthCookies(response, {
+        accessToken: minted.accessToken,
+        refreshToken: minted.refreshToken,
+        expiresIn: minted.expiresIn,
+      });
+      return response;
     }
 
     if (challenge) {

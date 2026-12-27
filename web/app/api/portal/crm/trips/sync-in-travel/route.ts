@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { getSupabaseAdminConfig } from "@/lib/supabase/admin";
-import { getAdminHeaders } from "@/lib/portal/trip-helpers";
+import { getAdminHeaders, requireStaffCaller } from "@/lib/portal/trip-helpers";
 
 export const runtime = "nodejs";
 
@@ -8,7 +8,16 @@ export const runtime = "nodejs";
  * POST /api/portal/crm/trips/sync-in-travel
  * Frontend hydration sync: promotes any Booked/Won trips whose start_date <= today (IST) to In Travel.
  */
-export async function POST() {
+export async function POST(request: Request) {
+  const cronSecret = process.env.CRON_SECRET?.trim();
+  const reqSecret = request.headers.get("x-cron-secret") || request.headers.get("authorization")?.replace(/^Bearer\s+/i, "");
+  const isCron = Boolean(cronSecret && reqSecret && reqSecret === cronSecret);
+
+  if (!isCron) {
+    const auth = await requireStaffCaller(request);
+    if (!auth.ok) return auth.response;
+  }
+
   try {
     const config = getSupabaseAdminConfig();
     if (!config) {

@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, useEffect, useRef } from "react";
+import { portalFetch } from "@/lib/portal/client-fetch";
 import SiteBrand from "@/components/brand/SiteBrand";
 import { StaffAvatar, AvatarPresetId } from "@/components/portal/StaffAvatar";
 import { ThemeToggle } from "@/components/theme/ThemeToggle";
@@ -87,25 +88,35 @@ export default function StaffProfilePage() {
 
   // Load session & fetch profile
   useEffect(() => {
-    try {
-      const raw = localStorage.getItem("smv_staff_session");
-      if (!raw) {
-        router.replace("/portal/login");
-        return;
-      }
-      const parsed = JSON.parse(raw);
-      setSession(parsed);
-      loadProfile(parsed.email);
-    } catch {
-      router.replace("/portal/login");
-    }
+    let active = true;
+    portalFetch("/api/portal/auth/session", { cache: "no-store" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (!active) return;
+        if (!data?.ok || !data?.staff?.email) {
+          localStorage.removeItem("smv_staff_session");
+          router.replace("/portal/login");
+          return;
+        }
+        setSession(data.staff);
+        try {
+          localStorage.setItem("smv_staff_session", JSON.stringify(data.staff));
+        } catch {}
+        void loadProfile(data.staff.email);
+      })
+      .catch(() => {
+        if (active) router.replace("/portal/login");
+      });
+    return () => {
+      active = false;
+    };
   }, [router]);
 
   async function loadProfile(email: string) {
     setIsLoading(true);
     setSaveError(null);
     try {
-      const res = await fetch(`/api/portal/profile?email=${encodeURIComponent(email)}`);
+      const res = await portalFetch(`/api/portal/profile?email=${encodeURIComponent(email)}`);
       if (res.ok) {
         const data = await res.json();
         if (data.ok && data.profile) {
@@ -1051,7 +1062,10 @@ export default function StaffProfilePage() {
       )}
 
       <SessionIdleGuard
-        onLogout={() => {
+        onLogout={async () => {
+          try {
+            await fetch("/api/portal/auth/logout", { method: "POST" });
+          } catch {}
           localStorage.removeItem("smv_staff_session");
           router.replace("/");
         }}

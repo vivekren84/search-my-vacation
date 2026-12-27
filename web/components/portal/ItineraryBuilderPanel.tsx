@@ -165,7 +165,7 @@ export function ItineraryBuilderPanel({
         (typeof window !== "undefined" ? JSON.parse(localStorage.getItem("smv_portal_session") || "{}")?.email || "" : "");
       const res = await fetch("/api/portal/itineraries/narrative-copilot", {
         method: "POST",
-        headers: { "Content-Type": "application/json", "x-staff-email": staffEmail },
+        headers: { "Content-Type": "application/json",},
         body: JSON.stringify({
           destination: editTitle || selectedItinerary.title,
           durationDays: Math.max(1, editDays.length || selectedItinerary.durationDays || 5),

@@ -2,14 +2,19 @@ import { NextResponse } from "next/server";
 import { PATCH as handleInvitePatch, DELETE as handleInviteDelete } from "../invite/route";
 import { AUTHORIZED_STAFF_ACCOUNTS } from "../otp/store";
 import { getSupabaseStaffUsers } from "@/lib/supabase/admin";
+import { requireStaffCaller } from "@/lib/portal/trip-helpers";
 
 export const runtime = "nodejs";
 
 /**
  * GET /api/portal/auth/users
- * Returns list of authorized staff accounts synchronized with Supabase database
+ * Returns list of authorized staff accounts synchronized with Supabase database.
+ * Strictly restricted to verified super_admin JWT.
  */
-export async function GET() {
+export async function GET(request: Request) {
+  const auth = await requireStaffCaller(request, ["super_admin"]);
+  if (!auth.ok) return auth.response;
+
   const dbUsers = await getSupabaseStaffUsers();
 
   const userMap = new Map<string, any>();

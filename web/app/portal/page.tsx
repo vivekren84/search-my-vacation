@@ -7,13 +7,24 @@ export default function PortalIndexPage() {
   const router = useRouter();
 
   useEffect(() => {
-    // Check if staff session exists
-    const session = typeof window !== "undefined" ? localStorage.getItem("smv_staff_session") : null;
-    if (session) {
-      router.replace("/portal/dashboard");
-    } else {
-      router.replace("/portal/login");
-    }
+    let active = true;
+    fetch("/api/portal/auth/session", { cache: "no-store" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (!active) return;
+        if (data?.ok && data?.staff?.email) {
+          router.replace("/portal/dashboard");
+        } else {
+          localStorage.removeItem("smv_staff_session");
+          router.replace("/portal/login");
+        }
+      })
+      .catch(() => {
+        if (active) router.replace("/portal/login");
+      });
+    return () => {
+      active = false;
+    };
   }, [router]);
 
   return (

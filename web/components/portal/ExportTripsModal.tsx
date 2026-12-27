@@ -119,8 +119,6 @@ export function ExportTripsModal({
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          "x-staff-email": callerEmail,
-          "x-staff-role": callerRole,
         },
         body: JSON.stringify({
           statuses: selectedStatuses,

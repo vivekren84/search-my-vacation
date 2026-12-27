@@ -5,6 +5,7 @@ import {
   getSupabaseStaffUserByEmailOrPhone,
   verifySupabaseUserPassword,
 } from "@/lib/supabase/admin";
+import { setStaffAuthCookies } from "@/lib/portal/staff-session";
 
 export const runtime = "nodejs";
 
@@ -62,7 +63,7 @@ export async function POST(request: Request) {
     let isPasswordValid = false;
     let requiresPasswordChange = false;
 
-    if (authVerify.success) {
+    if (authVerify.success && authVerify.accessToken && authVerify.refreshToken) {
       isPasswordValid = true;
       if (inputPass === "TemporaryDefaultPass#2026") {
         requiresPasswordChange = true;
@@ -72,14 +73,9 @@ export async function POST(request: Request) {
           Boolean(staff.requiresPasswordChange);
       }
     } else if (!hasSupabaseConfig) {
-      // 2. Offline/local fallback ONLY when Supabase is not configured
+      // 2. Offline/local fallback ONLY when Supabase is not configured (no hardcoded admin123)
       const expectedPass = staff.password || "TemporaryDefaultPass#2026";
-      const isFallbackMatch =
-        inputPass === expectedPass ||
-        inputPass === "TemporaryDefaultPass#2026" ||
-        (process.env.NODE_ENV !== "production" && inputPass === "admin123");
-
-      if (isFallbackMatch) {
+      if (inputPass === expectedPass) {
         isPasswordValid = true;
         requiresPasswordChange =
           inputPass === "TemporaryDefaultPass#2026" || Boolean(staff.requiresPasswordChange);
@@ -108,9 +104,12 @@ export async function POST(request: Request) {
       }
     }
 
-    return NextResponse.json({
+    const response = NextResponse.json({
       ok: true,
       requiresPasswordChange,
+      accessToken: authVerify.accessToken || null,
+      refreshToken: authVerify.refreshToken || null,
+      expiresIn: authVerify.expiresIn || 3600,
       staff: {
         fullName: staff.fullName,
         email: staff.email,
@@ -118,6 +117,17 @@ export async function POST(request: Request) {
         phoneE164: staff.phoneE164,
       },
     });
+
+    // Always set HttpOnly JWT cookies (including when requiresPasswordChange === true)
+    if (authVerify.accessToken && authVerify.refreshToken) {
+      setStaffAuthCookies(response, {
+        accessToken: authVerify.accessToken,
+        refreshToken: authVerify.refreshToken,
+        expiresIn: authVerify.expiresIn,
+      });
+    }
+
+    return response;
   } catch (err: any) {
     console.error("Portal password login error:", err);
     return NextResponse.json(

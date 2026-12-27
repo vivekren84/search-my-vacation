@@ -38,7 +38,7 @@ export function InboundLeadsModal({
     try {
       const res = await fetch(`/api/portal/crm/inbound-leads?status=${encodeURIComponent(statusFilter)}`, {
         cache: "no-store",
-        headers: { "x-staff-email": callerEmail },
+        headers: {},
       });
       const data = await res.json();
       if (data.ok) {
@@ -69,7 +69,7 @@ export function InboundLeadsModal({
     try {
       const res = await fetch(`/api/portal/crm/inbound-leads/${encodeURIComponent(id)}`, {
         method: "PATCH",
-        headers: { "Content-Type": "application/json", "x-staff-email": callerEmail },
+        headers: { "Content-Type": "application/json",},
         body: JSON.stringify({ action }),
       });
       const data = await res.json();

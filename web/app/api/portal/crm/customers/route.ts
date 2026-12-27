@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { getSupabaseAdminConfig } from "@/lib/supabase/admin";
-import { hasProhibitedBrandTerm } from "@/lib/portal/trip-helpers";
+import { hasProhibitedBrandTerm, requireStaffCaller } from "@/lib/portal/trip-helpers";
 import {
   validateDobBounds,
   validateEmailWithTypoHint,
@@ -18,6 +18,8 @@ export const runtime = "nodejs";
  * Returns customer master list with linked trips count
  */
 export async function GET(request: Request) {
+  const auth = await requireStaffCaller(request);
+  if (!auth.ok) return auth.response;
   try {
     const { searchParams } = new URL(request.url);
     const query = searchParams.get("query")?.trim().toLowerCase();
@@ -200,6 +202,8 @@ export async function GET(request: Request) {
  * Updates customer master contact details (primary_name, primary_mobile, secondary_mobile, primary_email).
  */
 export async function PATCH(request: Request) {
+  const auth = await requireStaffCaller(request);
+  if (!auth.ok) return auth.response;
   try {
     const body = await request.json();
     const {
@@ -401,6 +405,8 @@ export async function PATCH(request: Request) {
  * R162-05: Soft-Archive Protection — blocks hard deletion if customer has linked trips.
  */
 export async function DELETE(request: Request) {
+  const auth = await requireStaffCaller(request);
+  if (!auth.ok) return auth.response;
   try {
     const { searchParams } = new URL(request.url);
     const id = searchParams.get("id")?.trim();
@@ -452,6 +458,8 @@ export async function DELETE(request: Request) {
  * without auto-creating a phantom workspace_trips / workspace_deals record.
  */
 export async function POST(request: Request) {
+  const auth = await requireStaffCaller(request);
+  if (!auth.ok) return auth.response;
   try {
     const body = await request.json();
 

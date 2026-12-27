@@ -16,6 +16,7 @@ export default function AuthCallbackPage() {
     async function finalizeOAuth() {
       const hashParams = new URLSearchParams(window.location.hash.replace(/^#/, ""));
       const accessToken = hashParams.get("access_token");
+      const refreshToken = hashParams.get("refresh_token");
 
       if (!accessToken) {
         setError("Google sign-in did not return an access token. Please try again.");
@@ -26,7 +27,7 @@ export default function AuthCallbackPage() {
         const res = await fetch("/api/customer/auth/callback", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ accessToken }),
+          body: JSON.stringify({ accessToken, refreshToken }),
         });
         const data = await res.json();
 

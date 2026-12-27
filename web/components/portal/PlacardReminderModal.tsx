@@ -44,10 +44,7 @@ export function PlacardReminderModal({
     if (!callerEmail) return;
     try {
       const res = await fetch("/api/portal/crm/trips/placard-reminders", {
-        headers: {
-          "x-staff-email": callerEmail,
-          "x-staff-role": callerRole,
-        },
+        headers: {},
         cache: "no-store",
       });
       if (!res.ok) return;
@@ -93,9 +90,7 @@ export function PlacardReminderModal({
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          "x-staff-email": callerEmail,
           "x-staff-name": callerName,
-          "x-staff-role": callerRole,
         },
         body: JSON.stringify({ tripId: current.tripId, action }),
       });
