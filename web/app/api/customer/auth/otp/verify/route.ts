@@ -10,7 +10,8 @@ import {
   updateAuthUserPasswordWithReason,
   verifyCustomerOtpInSupabase,
 } from "@/lib/customer-auth/supabase-server";
-import { getSupabaseAdminConfig } from "@/lib/supabase/admin";
+import { getSupabaseAdminConfig, mintSupabaseStaffSessionByEmail } from "@/lib/supabase/admin";
+import { setStaffAuthCookies } from "@/lib/portal/staff-session";
 import type { CustomerOtpChannel, CustomerOtpPurpose } from "@/lib/customer-auth/types";
 
 export const runtime = "nodejs";
@@ -206,10 +207,21 @@ export async function POST(request: Request) {
         return NextResponse.json({ ok: false, message: "Invalid or expired verification code." }, { status: 401 });
       }
 
-      return NextResponse.json({
+      const minted = await mintSupabaseStaffSessionByEmail(staff.email);
+      if (!minted.success || !minted.accessToken || !minted.refreshToken) {
+        return NextResponse.json(
+          { ok: false, message: minted.error || "Unable to establish verified staff session." },
+          { status: 403 }
+        );
+      }
+
+      const response = NextResponse.json({
         ok: true,
         kind: "staff",
         redirectTo: "/portal/dashboard",
+        accessToken: minted.accessToken,
+        refreshToken: minted.refreshToken,
+        expiresIn: minted.expiresIn || 3600,
         staff: {
           fullName: staff.fullName,
           email: staff.email,
@@ -217,6 +229,12 @@ export async function POST(request: Request) {
           phoneE164: staff.phoneE164,
         },
       });
+      setStaffAuthCookies(response, {
+        accessToken: minted.accessToken,
+        refreshToken: minted.refreshToken,
+        expiresIn: minted.expiresIn,
+      });
+      return response;
     }
 
     const customer = await getCustomerAccountByEmailOrMobile(identifier);
