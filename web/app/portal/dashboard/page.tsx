@@ -418,7 +418,7 @@ export default function PortalDashboardPage() {
     if (!staffEmail) return;
     fetch("/api/portal/crm/inbound-leads?status=Unassigned", {
       cache: "no-store",
-      headers: { "x-staff-email": staffEmail },
+      headers: {},
     })
       .then((r) => r.json())
       .then((d) => {
@@ -448,8 +448,6 @@ export default function PortalDashboardPage() {
         method: "PATCH",
         headers: {
           "Content-Type": "application/json",
-          "x-staff-email": session?.email || "",
-          "x-staff-role": session?.role || "",
         },
         body: JSON.stringify({
           id: approvalId,
@@ -624,10 +622,7 @@ export default function PortalDashboardPage() {
     try {
       const res = await fetch(`/api/portal/crm/vendors?id=${encodeURIComponent(id)}`, {
         method: "DELETE",
-        headers: {
-          "x-staff-role": session?.role || "super_admin",
-          "x-staff-email": session?.email || "",
-        },
+        headers: {},
       });
       const data = await res.json();
       if (!res.ok || !data.ok) {
@@ -687,8 +682,6 @@ export default function PortalDashboardPage() {
         method,
         headers: {
           "Content-Type": "application/json",
-          "x-staff-role": session?.role || "desk_user",
-          "x-staff-email": session?.email || "",
         },
         body: JSON.stringify(payload),
       });
@@ -848,10 +841,7 @@ export default function PortalDashboardPage() {
         session.email
       )}`,
       {
-        headers: {
-          "x-staff-email": session.email,
-          "x-staff-role": session.role,
-        },
+        headers: {},
         cache: "no-store",
       }
     )
@@ -880,104 +870,75 @@ export default function PortalDashboardPage() {
   }, [session]);
 
   useEffect(() => {
-    // Check staff session
-    const raw = typeof window !== "undefined" ? localStorage.getItem("smv_staff_session") : null;
-    if (!raw) {
-      router.replace("/portal/login");
-      return;
-    }
-    let parsedRole = "desk_user";
-    try {
-      const parsed = JSON.parse(raw);
-      setSession(parsed);
-      parsedRole = parsed.role || "desk_user";
-    } catch {
-      router.replace("/portal/login");
-    }
-
-    // Load persisted Claude Project URL if set
-    try {
-      const savedClaudeUrl = localStorage.getItem("smv_claude_project_url");
-      if (savedClaudeUrl) setClaudeProjectUrl(savedClaudeUrl);
-    } catch {}
-
-    // 1. Fetch live synchronized staff members from backend API & Supabase
-    fetch("/api/portal/auth/users")
-      .then((res) => res.json())
-      .then((data) => {
-        if (data && data.ok && Array.isArray(data.users)) {
-          let deletedStaff: string[] = [];
-          try {
-            deletedStaff = JSON.parse(localStorage.getItem("smv_deleted_staff") || "[]");
-          } catch {}
-          const filtered = data.users
-            .filter(
-              (u: any) =>
-                u &&
-                u.email &&
-                !deletedStaff.includes(u.email.toLowerCase().trim()) &&
-                u.email.toLowerCase().trim() !== "sri@searchmyvacation.com" &&
-                u.email.toLowerCase().trim() !== "keerthi@searchmyvacation.com" &&
-                u.email.toLowerCase().trim() !== "renganathanthyagarajan@gmail.com" &&
-                u.email.toLowerCase().trim() !== "speeddevil.vicky@gmail.com"
-            )
-            .map((u: any) => {
-              if (u.email?.toLowerCase().trim() === "vivek@searchmyvacation.com") {
-                return { ...u, role: "super_admin" as const };
-              }
-              return u;
-            });
-          if (filtered.length > 0) {
-            setTeamMembers(filtered);
-          }
+    let active = true;
+    async function hydrateStaffSession() {
+      let parsedRole = "desk_user";
+      try {
+        const res = await fetch("/api/portal/auth/session", { cache: "no-store" });
+        const data = await res.json().catch(() => null);
+        if (!res.ok || !data?.ok || !data?.staff?.email) {
+          localStorage.removeItem("smv_staff_session");
+          if (active) router.replace("/portal/login");
+          return;
         }
-      })
-      .catch(() => {
-        // Fallback to local storage if API is offline
+        if (!active) return;
+        setSession(data.staff);
+        parsedRole = data.staff.role || "desk_user";
         try {
-          const stored = localStorage.getItem("smv_invited_staff");
-          if (stored) {
-            let customInvites = JSON.parse(stored);
-            if (Array.isArray(customInvites) && customInvites.length > 0) {
-              const purgedEmails = [
-                "sri@searchmyvacation.com",
-                "keerthi@searchmyvacation.com",
-                "renganathanthyagarajan@gmail.com",
-                "speeddevil.vicky@gmail.com",
-              ];
-              const activeCustomInvites = customInvites.filter(
-                (c: any) => c && c.email && !purgedEmails.includes(c.email.toLowerCase().trim())
-              );
-              setTeamMembers((prev) => {
-                const combined = [...prev];
-                for (const c of activeCustomInvites) {
-                  if (!combined.some((m) => m.email.toLowerCase() === c.email.toLowerCase())) {
-                    combined.push({
-                      fullName: c.fullName,
-                      email: c.email,
-                      phoneE164: c.phoneE164,
-                      role: c.role,
-                      status: c.status || "Pending First Login",
-                      deactivatedAt: c.deactivatedAt || null,
-                      invitedAt: c.invitedAt || new Date().toISOString().split("T")[0],
-                    });
-                  }
-                }
-                return combined;
-              });
-            }
-          }
+          localStorage.setItem("smv_staff_session", JSON.stringify(data.staff));
         } catch {}
-      });
+      } catch {
+        if (active) router.replace("/portal/login");
+        return;
+      }
 
-    // 2. Fetch live CRM trips, customers, and client profiles (Pillar A)
-    refreshCrmData(parsedRole);
+      // Load persisted Claude Project URL if set
+      try {
+        const savedClaudeUrl = localStorage.getItem("smv_claude_project_url");
+        if (savedClaudeUrl) setClaudeProjectUrl(savedClaudeUrl);
+      } catch {}
 
-    // 3. Fetch live Vetted Vendors directory (Release 1.5.2)
-    refreshVendorsData();
+      // 1. Fetch live synchronized staff members (super_admin only)
+      if (parsedRole === "super_admin") {
+        fetch("/api/portal/auth/users")
+          .then((res) => (res.ok ? res.json() : null))
+          .then((data) => {
+            if (!active) return;
+            if (data && data.ok && Array.isArray(data.users)) {
+              const filtered = data.users.filter(
+                (u: any) =>
+                  u &&
+                  u.email &&
+                  u.email.toLowerCase().trim() !== "sri@searchmyvacation.com" &&
+                  u.email.toLowerCase().trim() !== "keerthi@searchmyvacation.com" &&
+                  u.email.toLowerCase().trim() !== "renganathanthyagarajan@gmail.com" &&
+                  u.email.toLowerCase().trim() !== "speeddevil.vicky@gmail.com"
+              );
+              if (filtered.length > 0) {
+                setTeamMembers(filtered);
+              }
+            }
+          })
+          .catch(() => {});
+      }
+
+      // 2. Fetch live CRM trips, customers, and client profiles (Pillar A)
+      refreshCrmData(parsedRole);
+
+      // 3. Fetch live Vetted Vendors directory (Release 1.5.2)
+      refreshVendorsData();
+    }
+
+    void hydrateStaffSession();
+    return () => {
+      active = false;
+    };
   }, [router]);
 
-  function handleSignOut() {
+  async function handleSignOut() {
+    try {
+      await fetch("/api/portal/auth/logout", { method: "POST" });
+    } catch {}
     localStorage.removeItem("smv_staff_session");
     router.replace("/portal/login");
   }
@@ -2549,8 +2510,6 @@ COMMERCIAL & PRICING GOVERNANCE:
                                                 method: "PATCH",
                                                 headers: {
                                                   "Content-Type": "application/json",
-                                                  "x-staff-email": session.email,
-                                                  "x-staff-role": session.role,
                                                 },
                                                 body: JSON.stringify({
                                                   id: trip.id,
@@ -5765,7 +5724,7 @@ COMMERCIAL & PRICING GOVERNANCE:
             if (convertedEnquiryId) {
               await fetch(`/api/portal/crm/inbound-leads/${encodeURIComponent(convertedEnquiryId)}`, {
                 method: "PATCH",
-                headers: { "Content-Type": "application/json", "x-staff-email": session.email },
+                headers: { "Content-Type": "application/json",},
                 body: JSON.stringify({
                   action: "convert",
                   convertedTripId: res.tripId,
@@ -6042,7 +6001,10 @@ COMMERCIAL & PRICING GOVERNANCE:
 
       {/* 30-Min Inactivity Prompt + 2-Min Grace Countdown */}
       <SessionIdleGuard
-        onLogout={() => {
+        onLogout={async () => {
+          try {
+            await fetch("/api/portal/auth/logout", { method: "POST" });
+          } catch {}
           localStorage.removeItem("smv_staff_session");
           router.replace("/");
         }}

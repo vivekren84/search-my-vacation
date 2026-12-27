@@ -2,11 +2,14 @@ import { NextResponse } from "next/server";
 import { clientCrmService } from "@/lib/staff-portal/crm/service";
 import { getSupabaseAdminConfig } from "@/lib/supabase/admin";
 import { DEFAULT_PHONE_COUNTRY, normalizeE164, preNormalizePhoneInput } from "@/lib/phone/phone-normalization";
+import { requireStaffCaller } from "@/lib/portal/trip-helpers";
 import type { CountryCode } from "libphonenumber-js/max";
 
 export const runtime = "nodejs";
 
 export async function GET(request: Request) {
+  const auth = await requireStaffCaller(request);
+  if (!auth.ok) return auth.response;
   try {
     const { searchParams } = new URL(request.url);
     const email = searchParams.get("email")?.trim().toLowerCase();

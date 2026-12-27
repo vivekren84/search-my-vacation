@@ -206,8 +206,6 @@ export function JourneyDetailDrawer({
       method: "POST",
       headers: {
         "Content-Type": "application/json",
-        "x-staff-email": callerEmail,
-        "x-staff-role": callerRole,
       },
       body: JSON.stringify({
         action: "clone",
@@ -234,8 +232,6 @@ export function JourneyDetailDrawer({
       method: "PATCH",
       headers: {
         "Content-Type": "application/json",
-        "x-staff-email": callerEmail,
-        "x-staff-role": callerRole,
       },
       body: JSON.stringify({
         id: trip.id,
@@ -262,8 +258,6 @@ export function JourneyDetailDrawer({
       method: "PATCH",
       headers: {
         "Content-Type": "application/json",
-        "x-staff-email": callerEmail,
-        "x-staff-role": callerRole,
       },
       body: JSON.stringify({
         id: trip.id,
@@ -290,9 +284,7 @@ export function JourneyDetailDrawer({
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          "x-staff-email": callerEmail,
           "x-staff-name": callerName,
-          "x-staff-role": callerRole,
         },
         body: JSON.stringify({
           tripId: trip.id,
@@ -310,8 +302,6 @@ export function JourneyDetailDrawer({
       method: "PATCH",
       headers: {
         "Content-Type": "application/json",
-        "x-staff-email": callerEmail,
-        "x-staff-role": callerRole,
       },
       body: JSON.stringify({
         id: trip.id,
@@ -333,9 +323,7 @@ export function JourneyDetailDrawer({
       method: "POST",
       headers: {
         "Content-Type": "application/json",
-        "x-staff-email": callerEmail,
         "x-staff-name": callerName,
-        "x-staff-role": callerRole,
       },
       body: JSON.stringify({
         tripId: trip.id,
@@ -354,8 +342,6 @@ export function JourneyDetailDrawer({
       method: "POST",
       headers: {
         "Content-Type": "application/json",
-        "x-staff-email": callerEmail,
-        "x-staff-role": callerRole,
       },
       body: JSON.stringify({
         action: "publish_voucher",
@@ -381,8 +367,6 @@ export function JourneyDetailDrawer({
       method: "POST",
       headers: {
         "Content-Type": "application/json",
-        "x-staff-email": callerEmail,
-        "x-staff-role": callerRole,
       },
       body: JSON.stringify({
         action: "log_amendment",
@@ -415,8 +399,6 @@ export function JourneyDetailDrawer({
       method: "POST",
       headers: {
         "Content-Type": "application/json",
-        "x-staff-email": callerEmail,
-        "x-staff-role": callerRole,
       },
       body: JSON.stringify({
         trancheLabel,
@@ -447,8 +429,6 @@ export function JourneyDetailDrawer({
       method: "PATCH",
       headers: {
         "Content-Type": "application/json",
-        "x-staff-email": callerEmail,
-        "x-staff-role": callerRole,
       },
       body: JSON.stringify({
         paymentId,
@@ -475,8 +455,6 @@ export function JourneyDetailDrawer({
       method: "POST",
       headers: {
         "Content-Type": "application/json",
-        "x-staff-email": callerEmail,
-        "x-staff-role": callerRole,
       },
       body: JSON.stringify({
         bookingType,
@@ -589,8 +567,6 @@ export function JourneyDetailDrawer({
       method: "POST",
       headers: {
         "Content-Type": "application/json",
-        "x-staff-email": callerEmail,
-        "x-staff-role": callerRole,
       },
       body: JSON.stringify({
         action: "add_note",
@@ -613,8 +589,6 @@ export function JourneyDetailDrawer({
       method: "POST",
       headers: {
         "Content-Type": "application/json",
-        "x-staff-email": callerEmail,
-        "x-staff-role": callerRole,
       },
       body: JSON.stringify({
         action: "toggle_pin_note",
@@ -1265,10 +1239,7 @@ export function JourneyDetailDrawer({
                                         `/api/portal/crm/trips/${encodeURIComponent(trip.id)}/documents?docId=${encodeURIComponent(d.id)}&storagePath=${encodeURIComponent(d.storage_path || "")}`,
                                         {
                                           method: "DELETE",
-                                          headers: {
-                                            "x-staff-email": callerEmail,
-                                            "x-staff-role": callerRole,
-                                          },
+                                          headers: {},
                                         }
                                       );
                                       const json = await res.json().catch(() => ({}));

@@ -117,8 +117,6 @@ export async function uploadTripDocumentDirect(params: {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
-        "x-staff-email": params.callerEmail,
-        "x-staff-role": params.callerRole,
       },
       body: JSON.stringify({
         fileName: preparedFile.name,
@@ -156,8 +154,6 @@ export async function uploadTripDocumentDirect(params: {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
-        "x-staff-email": params.callerEmail,
-        "x-staff-role": params.callerRole,
       },
       body: JSON.stringify({
         storagePath: signJson.storagePath,

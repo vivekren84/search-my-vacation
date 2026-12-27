@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { fetchDestinationWeather } from "@/lib/portal/radar-weather";
+import { requireStaffCaller } from "@/lib/portal/trip-helpers";
 
 export const runtime = "nodejs";
 
@@ -9,6 +10,8 @@ export const runtime = "nodejs";
  * for active/upcoming trip destinations.
  */
 export async function GET(request: Request) {
+  const auth = await requireStaffCaller(request);
+  if (!auth.ok) return auth.response;
   const { searchParams } = new URL(request.url);
   const raw = searchParams.get("destinations") || "";
   const destinations = Array.from(

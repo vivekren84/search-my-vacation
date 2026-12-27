@@ -22,7 +22,7 @@ export function ExecutiveAnalyticsModal({
     setLoading(true);
     try {
       const res = await fetch(`/api/portal/crm/analytics?channel=${encodeURIComponent(channel)}`, {
-        headers: { "x-staff-email": callerEmail },
+        headers: {},
         cache: "no-store",
       });
       const d = await res.json();
@@ -38,7 +38,7 @@ export function ExecutiveAnalyticsModal({
 
   async function handleExportCsv() {
     const res = await fetch(`/api/portal/crm/analytics?format=csv&channel=${encodeURIComponent(channel)}`, {
-      headers: { "x-staff-email": callerEmail },
+      headers: {},
     });
     if (!res.ok) return;
     const blob = await res.blob();

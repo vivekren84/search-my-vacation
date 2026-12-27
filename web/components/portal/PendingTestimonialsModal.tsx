@@ -79,10 +79,7 @@ export function PendingTestimonialsModal({
             callerEmail
           )}`,
           {
-            headers: {
-              "x-staff-email": callerEmail,
-              "x-staff-role": callerRole,
-            },
+            headers: {},
             cache: "no-store",
           }
         );
@@ -134,8 +131,6 @@ export function PendingTestimonialsModal({
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          "x-staff-email": callerEmail,
-          "x-staff-role": callerRole,
         },
         body: JSON.stringify({ callerEmail }),
       });
@@ -193,8 +188,6 @@ export function PendingTestimonialsModal({
         method: "PATCH",
         headers: {
           "Content-Type": "application/json",
-          "x-staff-email": callerEmail,
-          "x-staff-role": callerRole,
         },
         body: JSON.stringify({
           id: item.id,

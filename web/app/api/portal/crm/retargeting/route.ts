@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { getSupabaseAdminConfig } from "@/lib/supabase/admin";
+import { ADMIN_ONLY_ROLES, requireStaffCaller } from "@/lib/portal/trip-helpers";
 import {
   buildRetargetingCandidates,
   type LeadRetargetingSourceRow,
@@ -23,6 +24,9 @@ function headers(secretKey: string, prefer?: string) {
 }
 
 export async function GET(request: Request) {
+  const auth = await requireStaffCaller(request, ADMIN_ONLY_ROLES);
+  if (!auth.ok) return auth.response;
+
   const config = getSupabaseAdminConfig();
   if (!config) {
     return NextResponse.json({ ok: true, candidates: [] });
@@ -145,6 +149,9 @@ export async function GET(request: Request) {
 }
 
 export async function PATCH(request: Request) {
+  const auth = await requireStaffCaller(request, ADMIN_ONLY_ROLES);
+  if (!auth.ok) return auth.response;
+
   const config = getSupabaseAdminConfig();
   if (!config) {
     return NextResponse.json({ ok: false, message: "Database not configured" }, { status: 500 });

@@ -4,6 +4,7 @@ import { getAdminHeaders } from "@/lib/portal/trip-helpers";
 import {
   getAuthenticatedCustomerFromCookies,
   getCustomerWithPreferencesById,
+  lookupStaffCandidate,
 } from "@/lib/customer-auth/supabase-server";
 
 export const runtime = "nodejs";
@@ -95,6 +96,16 @@ export async function POST(request: Request) {
   }
 
   const headers = getAdminHeaders(config.secretKey);
+
+  // Mutual exclusion: block requesting an email/mobile that belongs to an active staff member
+  // Use neutral error messaging so staff accounts are never leaked.
+  const staffMatch = await lookupStaffCandidate(requestedValue);
+  if (staffMatch) {
+    return NextResponse.json(
+      { ok: false, message: "This email or mobile cannot be used. Please enter a different one." },
+      { status: 400 }
+    );
+  }
 
   // Prevent duplicate pending change requests per (customer_id, field_type)
   const dupRes = await fetch(

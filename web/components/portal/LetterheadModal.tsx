@@ -36,7 +36,7 @@ export function LetterheadModal({
     try {
       const res = await fetch(`/api/portal/crm/trips/${encodeURIComponent(tripId)}/letterhead`, {
         method: "POST",
-        headers: { "Content-Type": "application/json", "x-staff-email": callerEmail },
+        headers: { "Content-Type": "application/json",},
         body: JSON.stringify({
           templateType,
           action: "preview",
@@ -71,7 +71,7 @@ export function LetterheadModal({
     setTimeout(() => win.print(), 300);
     await fetch(`/api/portal/crm/trips/${encodeURIComponent(tripId)}/letterhead`, {
       method: "POST",
-      headers: { "Content-Type": "application/json", "x-staff-email": callerEmail },
+      headers: { "Content-Type": "application/json",},
       body: JSON.stringify({ templateType, action: "log_pdf", customNotes, indicativeFlightsBand }),
     }).catch(() => {});
     onSent?.(`Generated ${templateType} letterhead PDF.`);
@@ -83,7 +83,7 @@ export function LetterheadModal({
     try {
       const res = await fetch(`/api/portal/crm/trips/${encodeURIComponent(tripId)}/letterhead`, {
         method: "POST",
-        headers: { "Content-Type": "application/json", "x-staff-email": callerEmail },
+        headers: { "Content-Type": "application/json",},
         body: JSON.stringify({ templateType, action: "send_email", customNotes, indicativeFlightsBand }),
       });
       const d = await res.json();
@@ -106,7 +106,7 @@ export function LetterheadModal({
     window.open(url, "_blank", "noopener,noreferrer");
     await fetch(`/api/portal/crm/trips/${encodeURIComponent(tripId)}/letterhead`, {
       method: "POST",
-      headers: { "Content-Type": "application/json", "x-staff-email": callerEmail },
+      headers: { "Content-Type": "application/json",},
       body: JSON.stringify({ templateType, action: "log_whatsapp", customNotes, indicativeFlightsBand }),
     }).catch(() => {});
     setNotice("Opened WhatsApp and logged TEMPLATE_SENT.");

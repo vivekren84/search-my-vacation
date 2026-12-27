@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { clientCrmService } from "@/lib/staff-portal/crm/service";
 import { getSupabaseAdminConfig } from "@/lib/supabase/admin";
+import { requireStaffCaller } from "@/lib/portal/trip-helpers";
 import type { LeadSource, TagCategory, MasterClientProfile } from "@/types/client-crm.types";
 
 export const runtime = "nodejs";
@@ -43,6 +44,8 @@ async function ensureDefaultClient() {
  * Returns client profiles with query search & tag filtering
  */
 export async function GET(request: Request) {
+  const auth = await requireStaffCaller(request);
+  if (!auth.ok) return auth.response;
   try {
     await ensureDefaultClient();
 
@@ -127,6 +130,8 @@ export async function GET(request: Request) {
  * Creates a new client profile with companions, tags, and initial activity log
  */
 export async function POST(request: Request) {
+  const auth = await requireStaffCaller(request);
+  if (!auth.ok) return auth.response;
   try {
     const body = await request.json();
     const {

@@ -234,8 +234,6 @@ export function NewJourneyModal({
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          "x-staff-email": callerEmail,
-          "x-staff-role": callerRole,
         },
         body: JSON.stringify({
           customerId: selectedCustomer ? selectedCustomer.id : undefined,

@@ -1,11 +1,15 @@
 import { NextResponse } from "next/server";
 import { AUTHORIZED_STAFF_ACCOUNTS } from "../../otp/store";
 import { updateSupabaseUserPassword, getSupabaseStaffUserByEmailOrPhone } from "@/lib/supabase/admin";
+import { requireStaffCaller } from "@/lib/portal/trip-helpers";
 
 export const runtime = "nodejs";
 
 export async function POST(request: Request) {
   try {
+    const auth = await requireStaffCaller(request);
+    if (!auth.ok) return auth.response;
+
     const body = await request.json();
     const { email, newPassword } = body;
 
@@ -13,6 +17,14 @@ export async function POST(request: Request) {
       return NextResponse.json(
         { ok: false, message: "Email and new password are required." },
         { status: 400 }
+      );
+    }
+
+    const emailCleaned = email.trim().toLowerCase();
+    if (auth.caller.email !== emailCleaned && auth.caller.role !== "super_admin") {
+      return NextResponse.json(
+        { ok: false, message: "Forbidden: you may only update your own password." },
+        { status: 403 }
       );
     }
 
@@ -26,7 +38,6 @@ export async function POST(request: Request) {
       );
     }
 
-    const emailCleaned = email.trim().toLowerCase();
     let staff = AUTHORIZED_STAFF_ACCOUNTS[emailCleaned];
 
     if (!staff) {

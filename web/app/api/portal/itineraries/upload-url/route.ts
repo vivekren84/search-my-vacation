@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { getSupabaseAdminConfig } from "@/lib/supabase/admin";
-import { getAdminHeaders } from "@/lib/portal/trip-helpers";
+import { getAdminHeaders, requireStaffCaller } from "@/lib/portal/trip-helpers";
 
 export const runtime = "nodejs";
 
@@ -11,6 +11,8 @@ export const runtime = "nodejs";
  * without hitting Vercel's serverless request-body limit.
  */
 export async function POST(request: Request) {
+  const auth = await requireStaffCaller(request);
+  if (!auth.ok) return auth.response;
   try {
     const body = await request.json();
     const { tripId, fileName } = body || {};

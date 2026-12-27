@@ -6,6 +6,7 @@ import {
   getAdminHeaders,
   hasProhibitedBrandTerm,
   logTripEvent,
+  requireStaffCaller,
   resolveStaffCaller,
 } from "@/lib/portal/trip-helpers";
 import { normalizeDestinationServer } from "@/lib/portal/destination-normalize";
@@ -51,15 +52,17 @@ const VALID_PARTY_TYPES = new Set(["Solo", "Family", "Group", "Corporate", "Othe
  * Returns trip deals joined with customer details, payment balances, readiness, and financial governance.
  */
 export async function GET(request: Request) {
+  const auth = await requireStaffCaller(request);
+  if (!auth.ok) return auth.response;
+
   try {
     const { searchParams } = new URL(request.url);
     const query = searchParams.get("query")?.trim().toLowerCase();
     const stage = searchParams.get("stage")?.trim();
     const channel = searchParams.get("channel")?.trim();
     const includeArchived = searchParams.get("includeArchived") === "true";
-    const callerRole = searchParams.get("role")?.trim() || "desk_user";
 
-    const isFinancialAuthorized = DIRECT_FINANCIAL_ROLES.has(callerRole.toLowerCase());
+    const isFinancialAuthorized = DIRECT_FINANCIAL_ROLES.has(auth.caller.role);
 
     const config = getSupabaseAdminConfig();
     if (!config) {

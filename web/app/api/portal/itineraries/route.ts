@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { getSupabaseAdminConfig } from "@/lib/supabase/admin";
+import { requireStaffCaller } from "@/lib/portal/trip-helpers";
 
 export const runtime = "nodejs";
 
@@ -31,7 +32,9 @@ function computeSegmentPricing(seg: any) {
  * GET /api/portal/itineraries
  * Returns persisted itineraries with days, segments, customer/trip joins, and pricing rollups.
  */
-export async function GET() {
+export async function GET(request: Request) {
+  const auth = await requireStaffCaller(request);
+  if (!auth.ok) return auth.response;
   try {
     const config = getSupabaseAdminConfig();
     if (!config) {
@@ -265,6 +268,8 @@ async function insertDaysAndSegments(
  * Creates a new persisted itinerary with days and line-item segments.
  */
 export async function POST(request: Request) {
+  const auth = await requireStaffCaller(request);
+  if (!auth.ok) return auth.response;
   try {
     const body = await request.json();
     const {
@@ -363,6 +368,8 @@ export async function POST(request: Request) {
  * Updates itinerary metadata and atomically replaces days & segments.
  */
 export async function PATCH(request: Request) {
+  const auth = await requireStaffCaller(request);
+  if (!auth.ok) return auth.response;
   try {
     const body = await request.json();
     const {
@@ -467,6 +474,8 @@ export async function PATCH(request: Request) {
  * DELETE /api/portal/itineraries?id=...
  */
 export async function DELETE(request: Request) {
+  const auth = await requireStaffCaller(request);
+  if (!auth.ok) return auth.response;
   try {
     const { searchParams } = new URL(request.url);
     const id = searchParams.get("id");

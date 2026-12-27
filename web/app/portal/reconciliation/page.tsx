@@ -33,22 +33,29 @@ export default function ReconciliationWizardPage() {
   const [notice, setNotice] = useState<{ type: "ok" | "err"; text: string } | null>(null);
 
   useEffect(() => {
-    try {
-      const raw = localStorage.getItem("smv_staff_session");
-      if (!raw) {
-        router.replace("/portal/login");
-        return;
-      }
-      const parsed = JSON.parse(raw) as PortalSession;
-      setSession(parsed);
-    } catch {
-      router.replace("/portal/login");
-    }
+    let active = true;
+    fetch("/api/portal/auth/session", { cache: "no-store" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((d) => {
+        if (!active) return;
+        if (!d?.ok || !d?.staff?.email) {
+          localStorage.removeItem("smv_staff_session");
+          router.replace("/portal/login");
+          return;
+        }
+        setSession(d.staff as PortalSession);
+      })
+      .catch(() => {
+        if (active) router.replace("/portal/login");
+      });
+    return () => {
+      active = false;
+    };
   }, [router]);
 
   const loadUnlinkedWebhooks = useCallback(async (email: string) => {
     const res = await fetch("/api/portal/reconciliation/unlinked", {
-      headers: { "x-staff-email": email },
+      headers: {},
       cache: "no-store",
     });
     if (res.ok) {
@@ -70,7 +77,7 @@ export default function ReconciliationWizardPage() {
     try {
       const res = await fetch("/api/portal/reconciliation/preview", {
         method: "POST",
-        headers: { "x-staff-email": session.email },
+        headers: {},
       });
       const d = await res.json();
       if (!res.ok || !d.ok) {
@@ -132,7 +139,7 @@ export default function ReconciliationWizardPage() {
 
       const res = await fetch("/api/portal/reconciliation/commit", {
         method: "POST",
-        headers: { "Content-Type": "application/json", "x-staff-email": session.email },
+        headers: { "Content-Type": "application/json",},
         body: JSON.stringify({
           readyToSync: (preview.readyToSync || []).filter((t) => selectedReadyKeys.has(t.tripKey)),
           needsConfirmation: preview.needsConfirmation,
@@ -760,7 +767,7 @@ export default function ReconciliationWizardPage() {
                         onClick={async () => {
                           await fetch("/api/portal/reconciliation/unlinked", {
                             method: "PATCH",
-                            headers: { "Content-Type": "application/json", "x-staff-email": session.email },
+                            headers: { "Content-Type": "application/json",},
                             body: JSON.stringify({ id: wh.id, action: "link", linkedTripId: targetTripId }),
                           });
                           loadUnlinkedWebhooks(session.email);
@@ -775,7 +782,7 @@ export default function ReconciliationWizardPage() {
                       onClick={async () => {
                         await fetch("/api/portal/reconciliation/unlinked", {
                           method: "PATCH",
-                          headers: { "Content-Type": "application/json", "x-staff-email": session.email },
+                          headers: { "Content-Type": "application/json",},
                           body: JSON.stringify({ id: wh.id, action: "ignore" }),
                         });
                         loadUnlinkedWebhooks(session.email);

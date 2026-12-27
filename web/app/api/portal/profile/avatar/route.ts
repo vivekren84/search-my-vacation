@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { getSupabaseAdminConfig } from "@/lib/supabase/admin";
+import { requireStaffCaller } from "@/lib/portal/trip-helpers";
 
 export const runtime = "nodejs";
 
@@ -11,9 +12,14 @@ const ALLOWED_MIME_TYPES = ["image/png", "image/jpeg", "image/webp"];
  * Handles client-cropped studio portrait uploads into staff-avatars storage bucket
  */
 export async function POST(request: Request) {
+  const auth = await requireStaffCaller(request);
+  if (!auth.ok) return auth.response;
   try {
     const body = await request.json();
-    const { userId, email, imageBase64, mimeType = "image/webp" } = body;
+    const { imageBase64, mimeType = "image/webp" } = body;
+    const isSuperAdmin = auth.caller.role === "super_admin";
+    const userId = isSuperAdmin ? (body.userId || auth.caller.userId) : auth.caller.userId;
+    const email = isSuperAdmin ? (body.email || auth.caller.email) : auth.caller.email;
 
     if (!imageBase64) {
       return NextResponse.json(

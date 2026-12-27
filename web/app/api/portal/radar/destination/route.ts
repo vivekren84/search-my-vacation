@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { getSupabaseAdminConfig } from "@/lib/supabase/admin";
-import { getAdminHeaders } from "@/lib/portal/trip-helpers";
+import { getAdminHeaders, requireStaffCaller } from "@/lib/portal/trip-helpers";
 import { fetchDestinationWeather } from "@/lib/portal/radar-weather";
 
 export const runtime = "nodejs";
@@ -10,6 +10,8 @@ export const runtime = "nodejs";
  * Dynamic on-demand intelligence lookup across destinations, workspace_vendors, and workspace_trips.
  */
 export async function GET(request: Request) {
+  const auth = await requireStaffCaller(request);
+  if (!auth.ok) return auth.response;
   try {
     const { searchParams } = new URL(request.url);
     const q = searchParams.get("q")?.trim() || "";

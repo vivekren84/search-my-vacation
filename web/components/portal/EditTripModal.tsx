@@ -242,8 +242,6 @@ export function EditTripModal({
         method: "PATCH",
         headers: {
           "Content-Type": "application/json",
-          "x-staff-email": callerEmail,
-          "x-staff-role": callerRole,
         },
         body: JSON.stringify({
           id: trip.id,

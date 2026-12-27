@@ -30,7 +30,7 @@ export function ZohoSyncStrip({ trip, callerEmail, onSynced }: ZohoSyncStripProp
     try {
       const res = await fetch(`/api/portal/crm/trips/${encodeURIComponent(trip.id)}/zoho-sync`, {
         method: "POST",
-        headers: { "Content-Type": "application/json", "x-staff-email": callerEmail },
+        headers: { "Content-Type": "application/json",},
         body: JSON.stringify({
           action,
           quoteExpiryDate: action === "issue_quote" ? expiryDate : undefined,
@@ -120,7 +120,7 @@ export function VendorPayoutsPanel({ tripId, callerEmail, onUpdated }: VendorPay
     setLoading(true);
     try {
       const res = await fetch(`/api/portal/crm/trips/${encodeURIComponent(tripId)}/payouts`, {
-        headers: { "x-staff-email": callerEmail },
+        headers: {},
         cache: "no-store",
       });
       const d = await res.json();
@@ -148,7 +148,7 @@ export function VendorPayoutsPanel({ tripId, callerEmail, onUpdated }: VendorPay
     try {
       const res = await fetch(`/api/portal/crm/trips/${encodeURIComponent(tripId)}/payouts`, {
         method: "POST",
-        headers: { "Content-Type": "application/json", "x-staff-email": callerEmail },
+        headers: { "Content-Type": "application/json",},
         body: JSON.stringify({
           action: "add_tranche",
           bookingId: selectedBookingId,
@@ -175,7 +175,7 @@ export function VendorPayoutsPanel({ tripId, callerEmail, onUpdated }: VendorPay
     try {
       await fetch(`/api/portal/crm/trips/${encodeURIComponent(tripId)}/payouts`, {
         method: "PATCH",
-        headers: { "Content-Type": "application/json", "x-staff-email": callerEmail },
+        headers: { "Content-Type": "application/json",},
         body: JSON.stringify({ payoutId, bookingId, payoutStatus: "Paid" }),
       });
       await loadData();
@@ -190,7 +190,7 @@ export function VendorPayoutsPanel({ tripId, callerEmail, onUpdated }: VendorPay
     try {
       const res = await fetch(`/api/portal/crm/trips/${encodeURIComponent(tripId)}/zoho-sync`, {
         method: "POST",
-        headers: { "Content-Type": "application/json", "x-staff-email": callerEmail },
+        headers: { "Content-Type": "application/json",},
         body: JSON.stringify({
           action,
           bookingId,
@@ -245,7 +245,7 @@ export function VendorPayoutsPanel({ tripId, callerEmail, onUpdated }: VendorPay
                         onChange={async (e) => {
                           await fetch(`/api/portal/crm/trips/${encodeURIComponent(tripId)}/payouts`, {
                             method: "POST",
-                            headers: { "Content-Type": "application/json", "x-staff-email": callerEmail },
+                            headers: { "Content-Type": "application/json",},
                             body: JSON.stringify({
                               action: "update_booking_cost",
                               bookingId: bid,

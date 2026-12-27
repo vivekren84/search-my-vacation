@@ -45,10 +45,7 @@ export function DepartureCheckModal({
     if (!callerEmail) return;
     try {
       const res = await fetch("/api/portal/crm/trips/departure-reminders", {
-        headers: {
-          "x-staff-email": callerEmail,
-          "x-staff-role": callerRole,
-        },
+        headers: {},
         cache: "no-store",
       });
       if (!res.ok) return;
@@ -94,9 +91,7 @@ export function DepartureCheckModal({
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          "x-staff-email": callerEmail,
           "x-staff-name": callerName,
-          "x-staff-role": callerRole,
         },
         body: JSON.stringify({ tripId: current.tripId, action }),
       });

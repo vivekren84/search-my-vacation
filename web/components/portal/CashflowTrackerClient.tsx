@@ -155,16 +155,24 @@ export default function CashflowTrackerClient() {
   const [replyToId, setReplyToId] = useState<string | null>(null);
 
   useEffect(() => {
-    try {
-      const raw = localStorage.getItem("smv_staff_session");
-      if (!raw) {
-        router.replace("/portal/login");
-        return;
-      }
-      setSession(JSON.parse(raw) as PortalSession);
-    } catch {
-      router.replace("/portal/login");
-    }
+    let active = true;
+    fetch("/api/portal/auth/session", { cache: "no-store" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((d) => {
+        if (!active) return;
+        if (!d?.ok || !d?.staff?.email) {
+          localStorage.removeItem("smv_staff_session");
+          router.replace("/portal/login");
+          return;
+        }
+        setSession(d.staff as PortalSession);
+      })
+      .catch(() => {
+        if (active) router.replace("/portal/login");
+      });
+    return () => {
+      active = false;
+    };
   }, [router]);
 
   const loadCashflow = useCallback(
@@ -174,7 +182,7 @@ export default function CashflowTrackerClient() {
       try {
         const qs = targetFy ? `?fy=${encodeURIComponent(targetFy)}` : "";
         const res = await fetch(`/api/portal/cashflow${qs}`, {
-          headers: { "x-staff-email": session.email, "x-staff-role": session.role },
+          headers: {},
           cache: "no-store",
         });
         const json = (await res.json()) as CashflowPayload & { message?: string };
@@ -224,8 +232,6 @@ export default function CashflowTrackerClient() {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          "x-staff-email": session.email,
-          "x-staff-role": session.role,
         },
         body: JSON.stringify({ fyCode: data?.fy.fyCode || fyCode, ...payload }),
       });
@@ -245,7 +251,7 @@ export default function CashflowTrackerClient() {
     if (!session?.email) return;
     const fy = data?.fy.fyCode || fyCode;
     const res = await fetch(`/api/portal/cashflow/export?fy=${encodeURIComponent(fy)}`, {
-      headers: { "x-staff-email": session.email, "x-staff-role": session.role },
+      headers: {},
     });
     if (!res.ok) return;
     const blob = await res.blob();

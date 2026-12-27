@@ -217,6 +217,11 @@ export async function setSupabaseUserActiveStatus(
         signal: AbortSignal.timeout(6000),
       });
 
+      // 2b. Immediately revoke active Supabase Auth sessions when deactivating
+      if (!active) {
+        await revokeSupabaseUserSessions(authUserId);
+      }
+
       // 3. Log event to public.workspace_audit_log
       await fetch(`${projectUrl}/rest/v1/workspace_audit_log`, {
         method: "POST",
@@ -436,7 +441,14 @@ export async function updateSupabaseUserDetails(
 export async function verifySupabaseUserPassword(
   email: string,
   password: string
-): Promise<{ success: boolean; user?: any; error?: string }> {
+): Promise<{
+  success: boolean;
+  user?: any;
+  accessToken?: string;
+  refreshToken?: string;
+  expiresIn?: number;
+  error?: string;
+}> {
   const config = getSupabaseAdminConfig();
   if (!config) {
     return { success: false, error: "Database configuration missing." };
@@ -464,7 +476,13 @@ export async function verifySupabaseUserPassword(
 
     if (res.ok) {
       const data = await res.json();
-      return { success: true, user: data.user };
+      return {
+        success: true,
+        user: data.user,
+        accessToken: data.access_token,
+        refreshToken: data.refresh_token,
+        expiresIn: data.expires_in,
+      };
     }
 
     const errData = await res.json().catch(() => ({}));
@@ -476,6 +494,213 @@ export async function verifySupabaseUserPassword(
     console.warn("Supabase password verification warning:", e.message);
     return { success: false, error: e.message };
   }
+}
+
+/**
+ * Mints a real Supabase Auth session (access_token + refresh_token) for an
+ * already-verified active staff member (e.g. after Staff Single-Channel OTP).
+ * Pre-checks active workspace_users row BEFORE calling generate_link so missing
+ * auth.users rows are never auto-created.
+ */
+export async function mintSupabaseStaffSessionByEmail(email: string): Promise<{
+  success: boolean;
+  user?: any;
+  accessToken?: string;
+  refreshToken?: string;
+  expiresIn?: number;
+  error?: string;
+}> {
+  const normalizedEmail = email.trim().toLowerCase();
+  const config = getSupabaseAdminConfig();
+  if (!config) {
+    return { success: false, error: "Database configuration missing." };
+  }
+
+  const { projectUrl, secretKey } = config;
+  const anonKey =
+    process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ||
+    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ||
+    secretKey;
+  const adminHeaders = {
+    apikey: secretKey,
+    Authorization: `Bearer ${secretKey}`,
+    "Content-Type": "application/json",
+  };
+
+  try {
+    // 1. Locate existing auth.users row
+    const authRes = await fetch(`${projectUrl}/auth/v1/admin/users?per_page=200`, {
+      method: "GET",
+      headers: adminHeaders,
+      signal: AbortSignal.timeout(6000),
+    });
+    if (!authRes.ok) {
+      return { success: false, error: "Failed to verify staff account." };
+    }
+    const authData = await authRes.json();
+    const authUser = (authData.users || []).find(
+      (u: any) => u.email?.trim().toLowerCase() === normalizedEmail
+    );
+    if (!authUser?.id) {
+      return { success: false, error: "Staff auth account not found." };
+    }
+
+    // 2. Verify active workspace_users row BEFORE calling generate_link
+    const wuRes = await fetch(
+      `${projectUrl}/rest/v1/workspace_users?user_id=eq.${encodeURIComponent(authUser.id)}&deactivated_at=is.null&select=user_id,role&limit=1`,
+      { method: "GET", headers: adminHeaders, signal: AbortSignal.timeout(5000) }
+    );
+    const wuRows = wuRes.ok ? ((await wuRes.json()) as Array<{ user_id?: string }>) : [];
+    if (!wuRows[0]?.user_id) {
+      return { success: false, error: "Account is inactive or not authorized for staff portal." };
+    }
+
+    // 3. Generate magiclink hashed_token and exchange server-side via /auth/v1/verify
+    const linkRes = await fetch(`${projectUrl}/auth/v1/admin/generate_link`, {
+      method: "POST",
+      headers: adminHeaders,
+      body: JSON.stringify({ type: "magiclink", email: normalizedEmail }),
+      signal: AbortSignal.timeout(6000),
+    });
+    if (!linkRes.ok) {
+      return { success: false, error: "Failed to mint staff session token." };
+    }
+    const linkData = await linkRes.json();
+    const tokenHash = linkData?.properties?.hashed_token || linkData?.hashed_token;
+    if (!tokenHash) {
+      return { success: false, error: "Missing hashed_token from auth generator." };
+    }
+
+    const verifyRes = await fetch(`${projectUrl}/auth/v1/verify`, {
+      method: "POST",
+      headers: {
+        apikey: anonKey,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ type: "magiclink", token_hash: tokenHash }),
+      signal: AbortSignal.timeout(6000),
+    });
+    if (!verifyRes.ok) {
+      return { success: false, error: "Failed to exchange staff session token." };
+    }
+    const sessionData = await verifyRes.json();
+    if (!sessionData?.access_token || !sessionData?.refresh_token) {
+      return { success: false, error: "Incomplete session returned by auth service." };
+    }
+    return {
+      success: true,
+      user: sessionData.user,
+      accessToken: sessionData.access_token,
+      refreshToken: sessionData.refresh_token,
+      expiresIn: sessionData.expires_in,
+    };
+  } catch (e: any) {
+    return { success: false, error: e?.message || "Failed to mint staff session." };
+  }
+}
+
+export async function refreshSupabaseStaffSession(refreshToken: string): Promise<{
+  success: boolean;
+  user?: any;
+  accessToken?: string;
+  refreshToken?: string;
+  expiresIn?: number;
+  error?: string;
+}> {
+  const config = getSupabaseAdminConfig();
+  if (!config) return { success: false, error: "Database configuration missing." };
+
+  const anonKey =
+    process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ||
+    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ||
+    config.secretKey;
+
+  try {
+    const res = await fetch(`${config.projectUrl}/auth/v1/token?grant_type=refresh_token`, {
+      method: "POST",
+      headers: {
+        apikey: anonKey,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ refresh_token: refreshToken }),
+      signal: AbortSignal.timeout(6000),
+    });
+    if (!res.ok) {
+      return { success: false, error: "Refresh token invalid or expired." };
+    }
+    const data = await res.json();
+    if (!data?.access_token || !data?.refresh_token) {
+      return { success: false, error: "Incomplete refresh session." };
+    }
+    return {
+      success: true,
+      user: data.user,
+      accessToken: data.access_token,
+      refreshToken: data.refresh_token,
+      expiresIn: data.expires_in,
+    };
+  } catch (e: any) {
+    return { success: false, error: e?.message || "Session refresh failed." };
+  }
+}
+
+export async function revokeSupabaseUserSessions(userId: string): Promise<void> {
+  const config = getSupabaseAdminConfig();
+  if (!config || !userId) return;
+  try {
+    await fetch(`${config.projectUrl}/auth/v1/admin/users/${encodeURIComponent(userId)}/logout`, {
+      method: "POST",
+      headers: {
+        apikey: config.secretKey,
+        Authorization: `Bearer ${config.secretKey}`,
+        "Content-Type": "application/json",
+      },
+      signal: AbortSignal.timeout(5000),
+    });
+  } catch {}
+}
+
+/**
+ * Checks if an email or E.164 mobile belongs to an active (non-completed-deletion)
+ * customer_accounts row (NULL-safe mutual exclusion check).
+ */
+export async function checkCustomerAccountConflict(params: {
+  email?: string | null;
+  phoneE164?: string | null;
+}): Promise<{ conflict: boolean; reason?: string }> {
+  const config = getSupabaseAdminConfig();
+  if (!config) return { conflict: false };
+
+  const email = params.email?.trim().toLowerCase();
+  const phone = params.phoneE164?.trim();
+  const orParts: string[] = [];
+  if (email) orParts.push(`email.ilike.${encodeURIComponent(email)}`);
+  if (phone) orParts.push(`mobile_e164.eq.${encodeURIComponent(phone)}`);
+  if (orParts.length === 0) return { conflict: false };
+
+  try {
+    const res = await fetch(
+      `${config.projectUrl}/rest/v1/customer_accounts?and=(or(${orParts.join(",")}),or(account_deletion_status.is.null,account_deletion_status.neq.completed))&select=id&limit=1`,
+      {
+        method: "GET",
+        headers: {
+          apikey: config.secretKey,
+          Authorization: `Bearer ${config.secretKey}`,
+        },
+        signal: AbortSignal.timeout(5000),
+      }
+    );
+    if (res.ok) {
+      const rows = (await res.json()) as Array<{ id?: string }>;
+      if (rows.length > 0) {
+        return {
+          conflict: true,
+          reason: "This email or mobile belongs to an existing customer account and cannot be provisioned as staff.",
+        };
+      }
+    }
+  } catch {}
+  return { conflict: false };
 }
 
 /**
@@ -581,6 +806,18 @@ export async function createOrSyncSupabaseStaffUser(params: {
   };
 
   try {
+    // 0. Enforce Client != Staff mutual exclusion before creating/syncing staff
+    const conflict = await checkCustomerAccountConflict({
+      email: normalizedEmail,
+      phoneE164: params.phoneE164,
+    });
+    if (conflict.conflict) {
+      return {
+        success: false,
+        message: conflict.reason || "Email or mobile belongs to an existing customer account.",
+      };
+    }
+
     // 1. Check if user already exists in auth.users
     let authUserId: string | null = null;
     const authRes = await fetch(`${projectUrl}/auth/v1/admin/users?per_page=100`, {

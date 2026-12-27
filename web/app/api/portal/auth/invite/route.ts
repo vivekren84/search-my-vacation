@@ -7,12 +7,17 @@ import {
   createOrSyncSupabaseStaffUser,
   updateSupabaseUserRole,
   updateSupabaseUserDetails,
+  checkCustomerAccountConflict,
 } from "@/lib/supabase/admin";
+import { requireStaffCaller } from "@/lib/portal/trip-helpers";
 
 export const runtime = "nodejs";
 
 export async function POST(request: Request) {
   try {
+    const auth = await requireStaffCaller(request, ["super_admin"]);
+    if (!auth.ok) return auth.response;
+
     const body = await request.json();
     const { fullName, email, phoneE164, role, temporaryPassword } = body;
 
@@ -26,6 +31,18 @@ export async function POST(request: Request) {
     const emailCleaned = email.trim().toLowerCase();
     const phoneCleaned = phoneE164.trim();
     const pass = temporaryPassword || "TemporaryDefaultPass#2026";
+
+    // Mutual exclusion: block inviting an existing customer_accounts email or mobile
+    const customerConflict = await checkCustomerAccountConflict({
+      email: emailCleaned,
+      phoneE164: phoneCleaned,
+    });
+    if (customerConflict.conflict) {
+      return NextResponse.json(
+        { ok: false, message: customerConflict.reason || "Email or mobile belongs to an existing customer account." },
+        { status: 409 }
+      );
+    }
 
     // Register into active server staff directory
     AUTHORIZED_STAFF_ACCOUNTS[emailCleaned] = {
@@ -41,13 +58,19 @@ export async function POST(request: Request) {
     };
 
     // Synchronize user into Supabase auth.users & public.workspace_users
-    await createOrSyncSupabaseStaffUser({
+    const syncResult = await createOrSyncSupabaseStaffUser({
       fullName: fullName.trim(),
       email: emailCleaned,
       phoneE164: phoneCleaned,
       role: role || "desk_user",
       temporaryPassword: pass,
     });
+    if (!syncResult.success) {
+      return NextResponse.json(
+        { ok: false, message: syncResult.message },
+        { status: 409 }
+      );
+    }
 
     let emailSent = false;
 
@@ -146,6 +169,9 @@ export async function POST(request: Request) {
 
 export async function PATCH(request: Request) {
   try {
+    const auth = await requireStaffCaller(request, ["super_admin"]);
+    if (!auth.ok) return auth.response;
+
     const body = await request.json();
     const { email, status, action, role, fullName, phoneE164 } = body;
 
@@ -157,8 +183,8 @@ export async function PATCH(request: Request) {
 
     // 0. Staff Details Edit (Display Name & Registered Mobile)
     if (fullName !== undefined || phoneE164 !== undefined) {
-      const callerEmail = (request.headers.get("x-staff-email") || body.callerEmail || "").toLowerCase().trim();
-      if (emailCleaned === "vivek@searchmyvacation.com" && callerEmail && callerEmail !== "vivek@searchmyvacation.com") {
+      const callerEmail = auth.caller.email;
+      if (emailCleaned === "vivek@searchmyvacation.com" && callerEmail !== "vivek@searchmyvacation.com") {
         return NextResponse.json(
           { ok: false, message: "Super Admin details can only be modified by the Super Admin." },
           { status: 403 }
@@ -258,7 +284,7 @@ export async function PATCH(request: Request) {
       console.warn("staffAuthService status sync warning:", e.message);
     }
 
-    // Sync with Supabase database (public.workspace_users & public.workspace_audit_log)
+    // Sync with Supabase database (public.workspace_users & public.workspace_audit_log + session revocation)
     await setSupabaseUserActiveStatus(emailCleaned, !shouldDeactivate);
 
     return NextResponse.json({
@@ -277,6 +303,9 @@ export async function PATCH(request: Request) {
 
 export async function DELETE(request: Request) {
   try {
+    const auth = await requireStaffCaller(request, ["super_admin"]);
+    if (!auth.ok) return auth.response;
+
     const body = await request.json();
     const { email } = body;
 

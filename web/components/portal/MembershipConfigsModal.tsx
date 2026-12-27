@@ -30,7 +30,7 @@ export function MembershipConfigsModal({ isOpen, callerEmail, onClose }: Members
     if (!isOpen) return;
     setLoading(true);
     fetch("/api/portal/crm/membership-configs", {
-      headers: { "x-staff-email": callerEmail },
+      headers: {},
       cache: "no-store",
     })
       .then((r) => r.json())
@@ -52,7 +52,7 @@ export function MembershipConfigsModal({ isOpen, callerEmail, onClose }: Members
     try {
       const res = await fetch("/api/portal/crm/membership-configs", {
         method: "PATCH",
-        headers: { "Content-Type": "application/json", "x-staff-email": callerEmail },
+        headers: { "Content-Type": "application/json",},
         body: JSON.stringify(cfg),
       });
       const d = await res.json();

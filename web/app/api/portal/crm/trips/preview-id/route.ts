@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { getSupabaseAdminConfig } from "@/lib/supabase/admin";
-import { getAdminHeaders } from "@/lib/portal/trip-helpers";
+import { getAdminHeaders, requireStaffCaller } from "@/lib/portal/trip-helpers";
 
 export const runtime = "nodejs";
 
@@ -9,6 +9,8 @@ export const runtime = "nodejs";
  * Returns the non-authoritative preview of the next Trip ID (DDSMV-YY-XXX / VDSMV-YY-XXX).
  */
 export async function GET(request: Request) {
+  const auth = await requireStaffCaller(request);
+  if (!auth.ok) return auth.response;
   try {
     const { searchParams } = new URL(request.url);
     const channel = searchParams.get("channel")?.toUpperCase() === "VENDOR" ? "VENDOR" : "DIRECT";
