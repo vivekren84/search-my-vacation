@@ -67,11 +67,11 @@ export async function GET(
 
   const [bookingsRes, payoutsRes, vendorsRes] = await Promise.all([
     fetch(
-      `${config.projectUrl}/rest/v1/workspace_trip_bookings?trip_id=eq.${encodeURIComponent(id)}&select=id,trip_id,vendor_id,category,booking_type,client_facing_title,vendor_name,contracted_net_cost,inr_equivalent,amount_paid_inr,balance_payable_inr,payable_status,booking_status,confirmation_ref,start_date,end_date,zoho_po_id,zoho_po_number,zoho_bill_id,zoho_bill_number,created_at&order=start_date.asc.nullslast`,
+      `${config.projectUrl}/rest/v1/workspace_trip_bookings?trip_id=eq.${encodeURIComponent(id)}&select=*&order=start_date.asc.nullslast`,
       { method: "GET", headers, signal: AbortSignal.timeout(5000) }
     ),
     fetch(
-      `${config.projectUrl}/rest/v1/workspace_vendor_payouts?trip_id=eq.${encodeURIComponent(id)}&select=id,trip_id,booking_id,vendor_id,tranche_label,amount_inr,due_date,paid_at,status,payment_mode,reference_number,zoho_po_id,zoho_po_number,zoho_bill_id,zoho_bill_number,created_at&order=due_date.asc`,
+      `${config.projectUrl}/rest/v1/workspace_vendor_payouts?trip_id=eq.${encodeURIComponent(id)}&select=*&order=due_date.asc`,
       { method: "GET", headers, signal: AbortSignal.timeout(5000) }
     ),
     fetch(

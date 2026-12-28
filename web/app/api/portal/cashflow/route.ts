@@ -50,7 +50,7 @@ export async function GET(request: Request) {
     fetchPrimaryZohoBankAccount(),
     fetchPaidInvoiceOutputGst(),
     fetch(
-      `${config.projectUrl}/rest/v1/workspace_trips?select=id,deal_reference_id,destination,start_date,created_at,deal_stage,trip_status,payment_status,quote_price,actual_cost,balance_due,zoho_invoice_id,zoho_salesorder_id,zoho_invoice_number,booking_probability,workspace_customers(primary_name)&order=start_date.asc.nullslast&limit=1000`,
+      `${config.projectUrl}/rest/v1/workspace_trips?select=*,workspace_customers(primary_name)&order=start_date.asc.nullslast&limit=1000`,
       { method: "GET", headers, signal: AbortSignal.timeout(7000) }
     ),
     fetch(

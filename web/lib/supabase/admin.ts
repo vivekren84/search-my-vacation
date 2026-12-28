@@ -91,8 +91,18 @@ export async function deleteSupabaseUserByEmail(email: string): Promise<{
       console.warn("Supabase auth.users query warning:", e.message);
     }
 
-    // 2. Delete from public.workspace_users (reassign audit log FK if needed)
+    // 2. Revoke active devices/push tokens & Supabase sessions, then delete from public.workspace_users
     if (authUserId) {
+      try {
+        const { revokeAllStaffDevicesForUser } = await import("@/lib/portal/staff-devices");
+        await revokeAllStaffDevicesForUser({
+          userId: authUserId,
+          reason: "staff_deleted",
+        });
+      } catch (e: any) {
+        console.warn("Staff device revocation warning on delete:", e.message);
+      }
+      await revokeSupabaseUserSessions(authUserId);
       try {
         const delWuRes = await fetch(`${projectUrl}/rest/v1/workspace_users?user_id=eq.${authUserId}`, {
           method: "DELETE",

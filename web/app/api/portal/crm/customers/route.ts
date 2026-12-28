@@ -43,7 +43,7 @@ export async function GET(request: Request) {
     // 1. Fetch Customers & sync any unsynced customer_accounts (e.g. Google Sign-In portal users)
     const [custRes, portalAccRes] = await Promise.all([
       fetch(
-        `${projectUrl}/rest/v1/workspace_customers?${includeArchived ? "" : "is_archived=eq.false&"}select=id,customer_code,primary_name,primary_mobile,secondary_mobile,primary_email,city_of_residence,state_of_residence,preferred_departure_city,date_of_birth,gender,passport_number,passport_expiry_date,preferred_stay_category,dietary_notes,mobility_notes,auth_user_id,is_archived,zoho_synced,needs_contact_enrichment,metadata,created_at,updated_at&order=created_at.desc`,
+        `${projectUrl}/rest/v1/workspace_customers?${includeArchived ? "" : "is_archived=eq.false&"}select=id,customer_code,primary_name,primary_mobile,secondary_mobile,primary_email,city_of_residence,state_of_residence,preferred_departure_city,date_of_birth,gender,passport_number,passport_expiry_date,auth_user_id,is_archived,zoho_synced,needs_contact_enrichment,metadata,created_at,updated_at&order=created_at.desc`,
         {
           headers,
           signal: AbortSignal.timeout(6000),
