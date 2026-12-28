@@ -12,6 +12,9 @@ import {
 } from "@/lib/customer-auth/supabase-server";
 import { getSupabaseAdminConfig, mintSupabaseStaffSessionByEmail } from "@/lib/supabase/admin";
 import { setStaffAuthCookies } from "@/lib/portal/staff-session";
+import { decodeVerifiedJwtSessionId, registerStaffDeviceSession } from "@/lib/portal/staff-devices";
+import { noStoreJson } from "@/lib/portal/trip-helpers";
+import type { MobileDeviceMetadata } from "@/shared/constants";
 import type { CustomerOtpChannel, CustomerOtpPurpose } from "@/lib/customer-auth/types";
 
 export const runtime = "nodejs";
@@ -215,14 +218,34 @@ export async function POST(request: Request) {
         );
       }
 
-      const response = NextResponse.json({
+      const sessionId = decodeVerifiedJwtSessionId(minted.accessToken);
+      let deviceId: string | null = null;
+      const deviceMeta = (body as { device?: Partial<MobileDeviceMetadata> }).device;
+      if (minted.user?.id) {
+        const reg = await registerStaffDeviceSession({
+          userId: minted.user.id,
+          sessionId,
+          device: deviceMeta,
+          fallbackPlatform:
+            deviceMeta?.platform === "android" || deviceMeta?.platform === "ios" ? deviceMeta.platform : "web",
+        });
+        if (!reg.ok) {
+          return noStoreJson({ ok: false, message: reg.error || "Device registration failed." }, { status: 400 });
+        }
+        deviceId = reg.deviceId || null;
+      }
+
+      const response = noStoreJson({
         ok: true,
         kind: "staff",
         redirectTo: "/portal/dashboard",
         accessToken: minted.accessToken,
         refreshToken: minted.refreshToken,
         expiresIn: minted.expiresIn || 3600,
+        sessionId,
+        deviceId,
         staff: {
+          userId: staff.userId,
           fullName: staff.fullName,
           email: staff.email,
           role: staff.role,

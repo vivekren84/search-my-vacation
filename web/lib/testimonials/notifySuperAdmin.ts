@@ -1,3 +1,5 @@
+import { dispatchRoleTargetedPushEvent } from "@/lib/portal/push-events";
+
 export interface NotifyTestimonialInput {
   source: "google_business" | "google_form" | "manual";
   authorName: string;
@@ -22,6 +24,16 @@ function escapeHtml(raw: string): string {
 export async function notifySuperAdminNewTestimonial(
   input: NotifyTestimonialInput
 ): Promise<boolean> {
+  void dispatchRoleTargetedPushEvent({
+    roles: ["super_admin"],
+    alertType: "pending_testimonial",
+    entityId: `${input.source}-${Date.now()}`,
+    priority: "standard",
+    safeTitle: "Traveller Review Pending",
+    safeBody: "New traveller review awaiting moderation — tap to review",
+    route: "/(tabs)/tasks",
+  });
+
   const resendApiKey = process.env.RESEND_API_KEY;
   if (!resendApiKey) return false;
 

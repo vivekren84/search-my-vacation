@@ -1,7 +1,6 @@
-import { NextResponse } from "next/server";
 import { getSupabaseAdminConfig } from "@/lib/supabase/admin";
 import { normalizeDestinationServer } from "@/lib/portal/destination-normalize";
-import { DIRECT_FINANCIAL_ROLES, requireStaffCaller } from "@/lib/portal/trip-helpers";
+import { DIRECT_FINANCIAL_ROLES, noStoreJson, requireStaffCaller } from "@/lib/portal/trip-helpers";
 
 export const runtime = "nodejs";
 
@@ -20,7 +19,7 @@ export async function GET(request: Request) {
 
     const config = getSupabaseAdminConfig();
     if (!config) {
-      return NextResponse.json(
+      return noStoreJson(
         { ok: false, message: "Database configuration missing." },
         { status: 500 }
       );
@@ -33,7 +32,7 @@ export async function GET(request: Request) {
       "Content-Type": "application/json",
     };
 
-    let url = `${projectUrl}/rest/v1/workspace_vendors?select=*&order=name.asc`;
+    let url = `${projectUrl}/rest/v1/workspace_vendors?select=id,vendor_code,name,vendor_name,category,destination,region,gst_number,poc_name,poc_mobile,email,contacts,zoho_contact_id,created_at,updated_at&order=name.asc`;
     if (category && category !== "all") {
       url += `&category=eq.${encodeURIComponent(category)}`;
     }
@@ -42,7 +41,7 @@ export async function GET(request: Request) {
 
     if (!res.ok) {
       const errText = await res.text();
-      return NextResponse.json(
+      return noStoreJson(
         { ok: false, message: `Failed to query vendors: ${errText}` },
         { status: 502 }
       );
@@ -65,14 +64,14 @@ export async function GET(request: Request) {
         })
       : vendors;
 
-    return NextResponse.json({
+    return noStoreJson({
       ok: true,
       vendors: filtered,
       count: filtered.length,
       totalCount: vendors.length,
     });
   } catch (err: any) {
-    return NextResponse.json(
+    return noStoreJson(
       { ok: false, message: err?.message || "Internal server error" },
       { status: 500 }
     );
@@ -111,7 +110,7 @@ export async function POST(request: Request) {
     } = body;
 
     if (!name || typeof name !== "string" || !name.trim()) {
-      return NextResponse.json(
+      return noStoreJson(
         { ok: false, message: "Vendor name is required." },
         { status: 400 }
       );
@@ -120,7 +119,7 @@ export async function POST(request: Request) {
     const validCategories = ["property", "cab", "dmc", "agency", "activity", "other"];
     const normalizedCategory = category?.toLowerCase().trim() || "property";
     if (!validCategories.includes(normalizedCategory)) {
-      return NextResponse.json(
+      return noStoreJson(
         { ok: false, message: `Invalid category. Must be one of: ${validCategories.join(", ")}` },
         { status: 400 }
       );
@@ -129,7 +128,7 @@ export async function POST(request: Request) {
     // Brand tone check: ZERO occurrences of forbidden term
     const payloadStr = JSON.stringify(body).toLowerCase();
     if (/\bluxury\b/.test(payloadStr)) {
-      return NextResponse.json(
+      return noStoreJson(
         {
           ok: false,
           message:
@@ -141,7 +140,7 @@ export async function POST(request: Request) {
 
     const config = getSupabaseAdminConfig();
     if (!config) {
-      return NextResponse.json(
+      return noStoreJson(
         { ok: false, message: "Database configuration missing." },
         { status: 500 }
       );
@@ -190,20 +189,20 @@ export async function POST(request: Request) {
 
     if (!res.ok) {
       const errText = await res.text();
-      return NextResponse.json(
+      return noStoreJson(
         { ok: false, message: `Failed to create vendor: ${errText}` },
         { status: 502 }
       );
     }
 
     const [created] = await res.json();
-    return NextResponse.json({
+    return noStoreJson({
       ok: true,
       message: `Vendor ${created.name} (${created.vendor_code}) created successfully.`,
       vendor: created,
     });
   } catch (err: any) {
-    return NextResponse.json(
+    return noStoreJson(
       { ok: false, message: err?.message || "Internal server error" },
       { status: 500 }
     );
@@ -223,7 +222,7 @@ export async function PATCH(request: Request) {
 
     const { id, ...updates } = body;
     if (!id) {
-      return NextResponse.json(
+      return noStoreJson(
         { ok: false, message: "Vendor ID is required for updates." },
         { status: 400 }
       );
@@ -232,7 +231,7 @@ export async function PATCH(request: Request) {
     // Brand tone check: ZERO occurrences of forbidden term
     const payloadStr = JSON.stringify(updates).toLowerCase();
     if (/\bluxury\b/.test(payloadStr)) {
-      return NextResponse.json(
+      return noStoreJson(
         {
           ok: false,
           message:
@@ -244,7 +243,7 @@ export async function PATCH(request: Request) {
 
     const config = getSupabaseAdminConfig();
     if (!config) {
-      return NextResponse.json(
+      return noStoreJson(
         { ok: false, message: "Database configuration missing." },
         { status: 500 }
       );
@@ -278,20 +277,20 @@ export async function PATCH(request: Request) {
 
     if (!res.ok) {
       const errText = await res.text();
-      return NextResponse.json(
+      return noStoreJson(
         { ok: false, message: `Failed to update vendor: ${errText}` },
         { status: 502 }
       );
     }
 
     const updated = await res.json();
-    return NextResponse.json({
+    return noStoreJson({
       ok: true,
       message: "Vendor record successfully updated.",
       vendor: updated[0] || null,
     });
   } catch (err: any) {
-    return NextResponse.json(
+    return noStoreJson(
       { ok: false, message: err?.message || "Internal server error" },
       { status: 500 }
     );
@@ -312,7 +311,7 @@ export async function DELETE(request: Request) {
     const id = searchParams.get("id");
 
     if (!id) {
-      return NextResponse.json(
+      return noStoreJson(
         { ok: false, message: "Vendor ID is required." },
         { status: 400 }
       );
@@ -320,7 +319,7 @@ export async function DELETE(request: Request) {
 
     const config = getSupabaseAdminConfig();
     if (!config) {
-      return NextResponse.json(
+      return noStoreJson(
         { ok: false, message: "Database configuration missing." },
         { status: 500 }
       );
@@ -340,18 +339,18 @@ export async function DELETE(request: Request) {
 
     if (!res.ok) {
       const errText = await res.text();
-      return NextResponse.json(
+      return noStoreJson(
         { ok: false, message: `Failed to delete vendor: ${errText}` },
         { status: 502 }
       );
     }
 
-    return NextResponse.json({
+    return noStoreJson({
       ok: true,
       message: "Vendor record permanently removed from atelier directory.",
     });
   } catch (err: any) {
-    return NextResponse.json(
+    return noStoreJson(
       { ok: false, message: err?.message || "Internal server error" },
       { status: 500 }
     );

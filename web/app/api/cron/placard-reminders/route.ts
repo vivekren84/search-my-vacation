@@ -8,18 +8,13 @@ import {
   sendPlacardBackupEmailForTrip,
 } from "@/lib/portal/placard-reminders";
 
+import { verifyCronSecret } from "@/lib/portal/cron-auth";
+import { dispatchStaffPushAlerts } from "@/lib/portal/push-dispatcher";
+
 export const runtime = "nodejs";
 
-function isAuthorizedCron(request: Request): boolean {
-  const secret = process.env.CRON_SECRET?.trim();
-  if (!secret) return true;
-  const auth = request.headers.get("authorization");
-  const xCron = request.headers.get("x-cron-secret");
-  return auth === `Bearer ${secret}` || xCron === secret;
-}
-
 async function runPlacardReminderCron(request: Request) {
-  if (!isAuthorizedCron(request)) {
+  if (!verifyCronSecret(request)) {
     return NextResponse.json({ ok: false, message: "Unauthorized" }, { status: 401 });
   }
 
@@ -32,9 +27,10 @@ async function runPlacardReminderCron(request: Request) {
   const plus2Ist = getIstDateIso(2);
   const headers = getAdminHeaders(config.secretKey);
 
+  const stageFilter = encodeURIComponent('("Booked/Won","In Travel","In Travel / Active")');
   const [tripsRes, staffRes, recipients] = await Promise.all([
     fetch(
-      `${config.projectUrl}/rest/v1/workspace_trips?is_archived=eq.false&deal_stage=in.(Booked/Won,In%20Travel,In%20Travel%20/%20Active)&placard_status=eq.pending&placard_t2_email_sent_at=is.null&start_date=gte.${todayIst}&start_date=lte.${plus2Ist}&select=id,deal_reference_id,destination,start_date,deal_stage,trip_status,notes,is_archived,lead_owner_id,placard_t2_email_sent_at,workspace_customers(primary_name)`,
+      `${config.projectUrl}/rest/v1/workspace_trips?is_archived=eq.false&deal_stage=in.${stageFilter}&placard_status=eq.pending&placard_t2_email_sent_at=is.null&start_date=gte.${todayIst}&start_date=lte.${plus2Ist}&select=id,deal_reference_id,destination,start_date,deal_stage,trip_status,notes,is_archived,lead_owner_id,placard_t2_email_sent_at,workspace_customers(primary_name)`,
       { method: "GET", headers, signal: AbortSignal.timeout(7000) }
     ),
     fetch(`${config.projectUrl}/rest/v1/workspace_users?select=user_id,display_name`, {
@@ -81,6 +77,32 @@ async function runPlacardReminderCron(request: Request) {
       },
     });
     if (ok) sentCount += 1;
+    try {
+      const dealCode = String(t.deal_reference_id || t.id);
+      const allUserIds = staffRows
+        .map((s) => (s.user_id ? String(s.user_id) : ""))
+        .filter(Boolean);
+      const targetIds = ownerId ? Array.from(new Set([ownerId, ...allUserIds])) : allUserIds;
+      if (targetIds.length > 0) {
+        await dispatchStaffPushAlerts({
+          alertType: "t2_placard",
+          entityId: String(t.id),
+          dispatchBucket: todayIst,
+          recipientUserIds: targetIds,
+          priority: "emergency",
+          safeTitle: "T-2 Placard pending",
+          safeBody: `T-2 Placard pending on ${dealCode} — tap to open`,
+          deepLinkData: {
+            alertType: "t2_placard",
+            dealId: String(t.id),
+            dealCode,
+            route: `/deal/${String(t.id)}`,
+          },
+        });
+      }
+    } catch (pushErr) {
+      console.error("[cron/placard-reminders] non-blocking push error:", pushErr);
+    }
   }
 
   return NextResponse.json({

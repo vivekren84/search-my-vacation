@@ -1,6 +1,5 @@
-import { NextResponse } from "next/server";
 import { getSupabaseAdminConfig } from "@/lib/supabase/admin";
-import { DIRECT_FINANCIAL_ROLES, getAdminHeaders, logTripEvent, resolveStaffCaller } from "@/lib/portal/trip-helpers";
+import { DIRECT_FINANCIAL_ROLES, getAdminHeaders, logTripEvent, noStoreJson, resolveStaffCaller } from "@/lib/portal/trip-helpers";
 
 export const runtime = "nodejs";
 
@@ -52,15 +51,15 @@ export async function GET(
 ) {
   const caller = await resolveStaffCaller(request);
   if (!caller.email) {
-    return NextResponse.json({ ok: false, message: "Unauthorized" }, { status: 401 });
+    return noStoreJson({ ok: false, message: "Unauthorized" }, { status: 401 });
   }
   if (!DIRECT_FINANCIAL_ROLES.has(caller.role)) {
-    return NextResponse.json({ ok: false, message: "Financial access restricted to Privilege User or above" }, { status: 403 });
+    return noStoreJson({ ok: false, message: "Financial access restricted to Privilege User or above" }, { status: 403 });
   }
 
   const config = getSupabaseAdminConfig();
   if (!config) {
-    return NextResponse.json({ ok: false, message: "Database not configured" }, { status: 500 });
+    return noStoreJson({ ok: false, message: "Database not configured" }, { status: 500 });
   }
 
   const { id } = await context.params;
@@ -68,11 +67,11 @@ export async function GET(
 
   const [bookingsRes, payoutsRes, vendorsRes] = await Promise.all([
     fetch(
-      `${config.projectUrl}/rest/v1/workspace_trip_bookings?trip_id=eq.${encodeURIComponent(id)}&select=*&order=start_date.asc.nullslast`,
+      `${config.projectUrl}/rest/v1/workspace_trip_bookings?trip_id=eq.${encodeURIComponent(id)}&select=id,trip_id,vendor_id,category,booking_type,client_facing_title,vendor_name,contracted_net_cost,inr_equivalent,amount_paid_inr,balance_payable_inr,payable_status,booking_status,confirmation_ref,start_date,end_date,zoho_po_id,zoho_po_number,zoho_bill_id,zoho_bill_number,created_at&order=start_date.asc.nullslast`,
       { method: "GET", headers, signal: AbortSignal.timeout(5000) }
     ),
     fetch(
-      `${config.projectUrl}/rest/v1/workspace_vendor_payouts?trip_id=eq.${encodeURIComponent(id)}&select=*&order=due_date.asc`,
+      `${config.projectUrl}/rest/v1/workspace_vendor_payouts?trip_id=eq.${encodeURIComponent(id)}&select=id,trip_id,booking_id,vendor_id,tranche_label,amount_inr,due_date,paid_at,status,payment_mode,reference_number,zoho_po_id,zoho_po_number,zoho_bill_id,zoho_bill_number,created_at&order=due_date.asc`,
       { method: "GET", headers, signal: AbortSignal.timeout(5000) }
     ),
     fetch(
@@ -85,7 +84,7 @@ export async function GET(
   const payouts = payoutsRes.ok ? await payoutsRes.json() : [];
   const vendors = vendorsRes.ok ? await vendorsRes.json() : [];
 
-  return NextResponse.json({ ok: true, bookings, payouts, vendors });
+  return noStoreJson({ ok: true, bookings, payouts, vendors });
 }
 
 export async function POST(
@@ -94,15 +93,15 @@ export async function POST(
 ) {
   const caller = await resolveStaffCaller(request);
   if (!caller.email) {
-    return NextResponse.json({ ok: false, message: "Unauthorized" }, { status: 401 });
+    return noStoreJson({ ok: false, message: "Unauthorized" }, { status: 401 });
   }
   if (!DIRECT_FINANCIAL_ROLES.has(caller.role)) {
-    return NextResponse.json({ ok: false, message: "Financial access restricted" }, { status: 403 });
+    return noStoreJson({ ok: false, message: "Financial access restricted" }, { status: 403 });
   }
 
   const config = getSupabaseAdminConfig();
   if (!config) {
-    return NextResponse.json({ ok: false, message: "Database not configured" }, { status: 500 });
+    return noStoreJson({ ok: false, message: "Database not configured" }, { status: 500 });
   }
 
   const { id } = await context.params;
@@ -126,7 +125,7 @@ export async function POST(
 
   if (body.action === "update_booking_cost") {
     if (!body.bookingId) {
-      return NextResponse.json({ ok: false, message: "bookingId is required" }, { status: 400 });
+      return noStoreJson({ ok: false, message: "bookingId is required" }, { status: 400 });
     }
     const net = Math.max(0, Number(body.contractedNetCost ?? 0));
     const inr = Math.max(0, Number(body.inrEquivalent ?? net));
@@ -146,15 +145,15 @@ export async function POST(
       }
     );
     if (!res.ok) {
-      return NextResponse.json({ ok: false, message: "Failed to update booking cost" }, { status: 500 });
+      return noStoreJson({ ok: false, message: "Failed to update booking cost" }, { status: 500 });
     }
     await recomputeBookingSettlement(config.projectUrl, headers, body.bookingId);
-    return NextResponse.json({ ok: true });
+    return noStoreJson({ ok: true });
   }
 
   if (body.action === "add_tranche") {
     if (!body.bookingId || !body.trancheLabel || !body.dueDate || !body.amountInr) {
-      return NextResponse.json(
+      return noStoreJson(
         { ok: false, message: "bookingId, trancheLabel, amountInr, and dueDate are required" },
         { status: 400 }
       );
@@ -177,7 +176,7 @@ export async function POST(
       signal: AbortSignal.timeout(5000),
     });
     if (!ins.ok) {
-      return NextResponse.json({ ok: false, message: "Failed to add vendor payout tranche" }, { status: 500 });
+      return noStoreJson({ ok: false, message: "Failed to add vendor payout tranche" }, { status: 500 });
     }
     await recomputeBookingSettlement(config.projectUrl, headers, body.bookingId);
     await logTripEvent({
@@ -190,10 +189,10 @@ export async function POST(
       comment: `Added vendor payout tranche "${body.trancheLabel}" (₹${body.amountInr}, Due ${body.dueDate}, Status: ${body.payoutStatus || "Scheduled"}).`,
     });
     const created = await ins.json();
-    return NextResponse.json({ ok: true, payout: created[0] ?? null });
+    return noStoreJson({ ok: true, payout: created[0] ?? null });
   }
 
-  return NextResponse.json({ ok: false, message: "Unsupported action" }, { status: 400 });
+  return noStoreJson({ ok: false, message: "Unsupported action" }, { status: 400 });
 }
 
 export async function PATCH(
@@ -202,15 +201,15 @@ export async function PATCH(
 ) {
   const caller = await resolveStaffCaller(request);
   if (!caller.email) {
-    return NextResponse.json({ ok: false, message: "Unauthorized" }, { status: 401 });
+    return noStoreJson({ ok: false, message: "Unauthorized" }, { status: 401 });
   }
   if (!DIRECT_FINANCIAL_ROLES.has(caller.role)) {
-    return NextResponse.json({ ok: false, message: "Financial access restricted" }, { status: 403 });
+    return noStoreJson({ ok: false, message: "Financial access restricted" }, { status: 403 });
   }
 
   const config = getSupabaseAdminConfig();
   if (!config) {
-    return NextResponse.json({ ok: false, message: "Database not configured" }, { status: 500 });
+    return noStoreJson({ ok: false, message: "Database not configured" }, { status: 500 });
   }
 
   const { id } = await context.params;
@@ -224,7 +223,7 @@ export async function PATCH(
   };
 
   if (!body.payoutId || !body.bookingId) {
-    return NextResponse.json({ ok: false, message: "payoutId and bookingId are required" }, { status: 400 });
+    return noStoreJson({ ok: false, message: "payoutId and bookingId are required" }, { status: 400 });
   }
 
   const headers = getAdminHeaders(config.secretKey);
@@ -244,9 +243,9 @@ export async function PATCH(
     }
   );
   if (!res.ok) {
-    return NextResponse.json({ ok: false, message: "Failed to update payout tranche" }, { status: 500 });
+    return noStoreJson({ ok: false, message: "Failed to update payout tranche" }, { status: 500 });
   }
 
   await recomputeBookingSettlement(config.projectUrl, headers, body.bookingId);
-  return NextResponse.json({ ok: true });
+  return noStoreJson({ ok: true });
 }

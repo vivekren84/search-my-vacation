@@ -1,6 +1,5 @@
-import { NextResponse } from "next/server";
 import { getSupabaseAdminConfig } from "@/lib/supabase/admin";
-import { hasProhibitedBrandTerm, requireStaffCaller } from "@/lib/portal/trip-helpers";
+import { hasProhibitedBrandTerm, noStoreJson, requireStaffCaller } from "@/lib/portal/trip-helpers";
 import {
   validateDobBounds,
   validateEmailWithTypoHint,
@@ -26,7 +25,7 @@ export async function GET(request: Request) {
 
     const config = getSupabaseAdminConfig();
     if (!config) {
-      return NextResponse.json(
+      return noStoreJson(
         { ok: false, message: "Database configuration missing." },
         { status: 500 }
       );
@@ -44,7 +43,7 @@ export async function GET(request: Request) {
     // 1. Fetch Customers & sync any unsynced customer_accounts (e.g. Google Sign-In portal users)
     const [custRes, portalAccRes] = await Promise.all([
       fetch(
-        `${projectUrl}/rest/v1/workspace_customers?${includeArchived ? "" : "is_archived=eq.false&"}select=*&order=created_at.desc`,
+        `${projectUrl}/rest/v1/workspace_customers?${includeArchived ? "" : "is_archived=eq.false&"}select=id,customer_code,primary_name,primary_mobile,secondary_mobile,primary_email,city_of_residence,state_of_residence,preferred_departure_city,date_of_birth,gender,passport_number,passport_expiry_date,preferred_stay_category,dietary_notes,mobility_notes,auth_user_id,is_archived,zoho_synced,needs_contact_enrichment,metadata,created_at,updated_at&order=created_at.desc`,
         {
           headers,
           signal: AbortSignal.timeout(6000),
@@ -58,7 +57,7 @@ export async function GET(request: Request) {
 
     if (!custRes.ok) {
       const errText = await custRes.text();
-      return NextResponse.json(
+      return noStoreJson(
         { ok: false, message: `Failed to query customers: ${errText}` },
         { status: 502 }
       );
@@ -187,10 +186,10 @@ export async function GET(request: Request) {
         )
       : customerItems;
 
-    return NextResponse.json({ ok: true, customers: filtered });
+    return noStoreJson({ ok: true, customers: filtered });
   } catch (err: any) {
     console.error("Customers GET error:", err);
-    return NextResponse.json(
+    return noStoreJson(
       { ok: false, message: err.message || "Failed to load customers." },
       { status: 500 }
     );
@@ -223,14 +222,14 @@ export async function PATCH(request: Request) {
     } = body;
 
     if (customerCode !== undefined || customer_code !== undefined) {
-      return NextResponse.json(
+      return noStoreJson(
         { ok: false, message: "System Integrity Guardrail: customer_code (CUST-XXXXX) is immutable." },
         { status: 400 }
       );
     }
 
     if (!id || typeof id !== "string") {
-      return NextResponse.json(
+      return noStoreJson(
         { ok: false, message: "Customer ID is required for updates." },
         { status: 400 }
       );
@@ -238,12 +237,12 @@ export async function PATCH(request: Request) {
 
     const nameCheck = validatePersonName(primaryName || "");
     if (!nameCheck.ok) {
-      return NextResponse.json({ ok: false, message: nameCheck.message }, { status: 400 });
+      return noStoreJson({ ok: false, message: nameCheck.message }, { status: 400 });
     }
 
     const payloadStr = JSON.stringify(body).toLowerCase();
     if (/\bluxury\b/.test(payloadStr)) {
-      return NextResponse.json(
+      return noStoreJson(
         {
           ok: false,
           message:
@@ -255,7 +254,7 @@ export async function PATCH(request: Request) {
 
     const config = getSupabaseAdminConfig();
     if (!config) {
-      return NextResponse.json(
+      return noStoreJson(
         { ok: false, message: "Database configuration missing." },
         { status: 500 }
       );
@@ -272,14 +271,14 @@ export async function PATCH(request: Request) {
     let cleanedPrimaryMobile: string | null = null;
     if (primaryMobile && String(primaryMobile).trim()) {
       const m1 = validateMobileE164(primaryMobile);
-      if (!m1.ok) return NextResponse.json({ ok: false, message: m1.message }, { status: 400 });
+      if (!m1.ok) return noStoreJson({ ok: false, message: m1.message }, { status: 400 });
       cleanedPrimaryMobile = m1.e164;
     }
 
     let cleanedSecondaryMobile: string | null = null;
     if (secondaryMobile && String(secondaryMobile).trim()) {
       const m2 = validateSecondaryPhone(secondaryMobile);
-      if (!m2.ok) return NextResponse.json({ ok: false, message: `Secondary contact: ${m2.message}` }, { status: 400 });
+      if (!m2.ok) return noStoreJson({ ok: false, message: `Secondary contact: ${m2.message}` }, { status: 400 });
       cleanedSecondaryMobile = m2.e164;
     }
 
@@ -288,7 +287,7 @@ export async function PATCH(request: Request) {
       cleanedSecondaryMobile &&
       cleanedPrimaryMobile.replace(/\D/g, "") === cleanedSecondaryMobile.replace(/\D/g, "")
     ) {
-      return NextResponse.json(
+      return noStoreJson(
         { ok: false, message: "Secondary mobile must be different from primary mobile." },
         { status: 400 }
       );
@@ -296,18 +295,18 @@ export async function PATCH(request: Request) {
 
     const emailCheck = validateEmailWithTypoHint(primaryEmail);
     if (!emailCheck.ok) {
-      return NextResponse.json({ ok: false, message: emailCheck.message }, { status: 400 });
+      return noStoreJson({ ok: false, message: emailCheck.message }, { status: 400 });
     }
     const cleanedEmail = emailCheck.email || null;
 
     const dobCheck = validateDobBounds(dob);
     if (!dobCheck.ok) {
-      return NextResponse.json({ ok: false, message: dobCheck.message }, { status: 400 });
+      return noStoreJson({ ok: false, message: dobCheck.message }, { status: 400 });
     }
 
     const passCheck = validatePassportNumber(passportNumber);
     if (!passCheck.ok) {
-      return NextResponse.json({ ok: false, message: passCheck.message }, { status: 400 });
+      return noStoreJson({ ok: false, message: passCheck.message }, { status: 400 });
     }
 
     const cleanedContacts = Array.isArray(contacts) ? contacts.slice(0, 2) : undefined;
@@ -344,7 +343,7 @@ export async function PATCH(request: Request) {
           is_archived?: boolean;
         }>;
         if (conflictRows[0]) {
-          return NextResponse.json(
+          return noStoreJson(
             {
               ok: false,
               conflictType: conflictRows[0].is_archived ? "archived_customer" : "active_customer",
@@ -370,7 +369,7 @@ export async function PATCH(request: Request) {
     if (!res.ok) {
       const errText = await res.text();
       if (res.status === 409 || errText.includes("23505") || errText.includes("idx_workspace_customers_primary_mobile")) {
-        return NextResponse.json(
+        return noStoreJson(
           {
             ok: false,
             message: "Another customer profile already uses this primary mobile number.",
@@ -378,14 +377,14 @@ export async function PATCH(request: Request) {
           { status: 409 }
         );
       }
-      return NextResponse.json(
+      return noStoreJson(
         { ok: false, message: `Failed to update customer: ${errText}` },
         { status: 502 }
       );
     }
 
     const updated = await res.json();
-    return NextResponse.json({
+    return noStoreJson({
       ok: true,
       customer: updated[0] || null,
       emailTypoHint: emailCheck.typoHint || null,
@@ -393,7 +392,7 @@ export async function PATCH(request: Request) {
     });
   } catch (err: any) {
     console.error("Customers PATCH error:", err);
-    return NextResponse.json(
+    return noStoreJson(
       { ok: false, message: err.message || "Failed to update customer." },
       { status: 500 }
     );
@@ -411,11 +410,11 @@ export async function DELETE(request: Request) {
     const { searchParams } = new URL(request.url);
     const id = searchParams.get("id")?.trim();
     if (!id) {
-      return NextResponse.json({ ok: false, message: "Customer ID is required." }, { status: 400 });
+      return noStoreJson({ ok: false, message: "Customer ID is required." }, { status: 400 });
     }
     const config = getSupabaseAdminConfig();
     if (!config) {
-      return NextResponse.json({ ok: false, message: "Database configuration missing." }, { status: 500 });
+      return noStoreJson({ ok: false, message: "Database configuration missing." }, { status: 500 });
     }
     const headers = {
       apikey: config.secretKey,
@@ -429,7 +428,7 @@ export async function DELETE(request: Request) {
     );
     const linkedTrips = tripsRes.ok ? ((await tripsRes.json()) as Array<{ id: string }>) : [];
     if (linkedTrips.length > 0) {
-      return NextResponse.json(
+      return noStoreJson(
         {
           ok: false,
           message:
@@ -446,9 +445,9 @@ export async function DELETE(request: Request) {
       signal: AbortSignal.timeout(5000),
     });
 
-    return NextResponse.json({ ok: true, message: "Customer archived." });
+    return noStoreJson({ ok: true, message: "Customer archived." });
   } catch (err: any) {
-    return NextResponse.json({ ok: false, message: err.message || "Failed to archive customer." }, { status: 500 });
+    return noStoreJson({ ok: false, message: err.message || "Failed to archive customer." }, { status: 500 });
   }
 }
 
@@ -464,14 +463,14 @@ export async function POST(request: Request) {
     const body = await request.json();
 
     if (body.customerCode !== undefined || body.customer_code !== undefined) {
-      return NextResponse.json(
+      return noStoreJson(
         { ok: false, message: "System Integrity Guardrail: customer_code (CUST-XXXXX) is auto-sequenced." },
         { status: 400 }
       );
     }
 
     if (hasProhibitedBrandTerm(body)) {
-      return NextResponse.json(
+      return noStoreJson(
         {
           ok: false,
           message:
@@ -483,7 +482,7 @@ export async function POST(request: Request) {
 
     const nameCheck = validatePersonName(body.primaryName);
     if (!nameCheck.ok) {
-      return NextResponse.json({ ok: false, message: nameCheck.message }, { status: 400 });
+      return noStoreJson({ ok: false, message: nameCheck.message }, { status: 400 });
     }
 
     const defaultCountry = (
@@ -495,26 +494,26 @@ export async function POST(request: Request) {
     let cleanedPrimaryMobile: string | null = null;
     if (body.primaryMobile && String(body.primaryMobile).trim()) {
       const m1 = validateMobileE164(body.primaryMobile, defaultCountry);
-      if (!m1.ok) return NextResponse.json({ ok: false, message: m1.message }, { status: 400 });
+      if (!m1.ok) return noStoreJson({ ok: false, message: m1.message }, { status: 400 });
       cleanedPrimaryMobile = m1.e164;
     }
 
     let cleanedSecondaryMobile: string | null = null;
     if (body.secondaryMobile && String(body.secondaryMobile).trim()) {
       const m2 = validateSecondaryPhone(body.secondaryMobile, defaultCountry);
-      if (!m2.ok) return NextResponse.json({ ok: false, message: `Secondary contact: ${m2.message}` }, { status: 400 });
+      if (!m2.ok) return noStoreJson({ ok: false, message: `Secondary contact: ${m2.message}` }, { status: 400 });
       cleanedSecondaryMobile = m2.e164;
     }
 
     const emailCheck = validateEmailWithTypoHint(body.primaryEmail);
     if (!emailCheck.ok) {
-      return NextResponse.json({ ok: false, message: emailCheck.message }, { status: 400 });
+      return noStoreJson({ ok: false, message: emailCheck.message }, { status: 400 });
     }
     const cleanedEmail = emailCheck.email || null;
 
     const config = getSupabaseAdminConfig();
     if (!config) {
-      return NextResponse.json(
+      return noStoreJson(
         { ok: false, message: "Database configuration missing." },
         { status: 500 }
       );
@@ -536,7 +535,7 @@ export async function POST(request: Request) {
       if (existingRes.ok) {
         const rows = (await existingRes.json()) as any[];
         if (rows[0]) {
-          return NextResponse.json({
+          return noStoreJson({
             ok: true,
             existing: true,
             id: rows[0].id,
@@ -561,7 +560,7 @@ export async function POST(request: Request) {
           is_archived?: boolean;
         }>;
         if (dupRows[0]) {
-          return NextResponse.json(
+          return noStoreJson(
             {
               ok: false,
               conflictType: dupRows[0].is_archived ? "archived_customer" : "active_customer",
@@ -591,7 +590,7 @@ export async function POST(request: Request) {
 
     if (!insRes.ok) {
       const errText = await insRes.text();
-      return NextResponse.json(
+      return noStoreJson(
         { ok: false, message: `Failed to create customer: ${errText}` },
         { status: 502 }
       );
@@ -599,7 +598,7 @@ export async function POST(request: Request) {
 
     const createdRows = (await insRes.json()) as any[];
     const created = createdRows[0];
-    return NextResponse.json({
+    return noStoreJson({
       ok: true,
       existing: false,
       id: created?.id,
@@ -607,7 +606,7 @@ export async function POST(request: Request) {
       customer: created,
     });
   } catch (err: any) {
-    return NextResponse.json(
+    return noStoreJson(
       { ok: false, message: err?.message || "Internal server error" },
       { status: 500 }
     );

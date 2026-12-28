@@ -6,14 +6,14 @@ import {
   setStaffAuthCookies,
   STAFF_REFRESH_COOKIE,
 } from "@/lib/portal/staff-session";
-import { getAdminHeaders, resolveStaffCaller } from "@/lib/portal/trip-helpers";
+import { getAdminHeaders, noStoreJson, resolveStaffCaller } from "@/lib/portal/trip-helpers";
 
 export const runtime = "nodejs";
 
 export async function GET(request: Request) {
-  const caller = await resolveStaffCaller(request);
+  const caller = await resolveStaffCaller(request, { skipActivityBump: true });
   if (caller.authStatus === 200 && caller.email) {
-    return NextResponse.json({
+    return noStoreJson({
       ok: true,
       staff: {
         userId: caller.userId,
@@ -27,19 +27,19 @@ export async function GET(request: Request) {
   // Attempt transparent cookie refresh if access token expired
   const refreshToken = parseCookieValue(request.headers.get("cookie"), STAFF_REFRESH_COOKIE);
   if (!refreshToken) {
-    return NextResponse.json({ ok: false, message: "Unauthorized" }, { status: 401 });
+    return noStoreJson({ ok: false, message: "Unauthorized" }, { status: 401 });
   }
 
   const refreshed = await refreshSupabaseStaffSession(refreshToken);
   if (!refreshed.success || !refreshed.accessToken || !refreshed.refreshToken || !refreshed.user?.id) {
-    const res = NextResponse.json({ ok: false, message: "Unauthorized" }, { status: 401 });
+    const res = noStoreJson({ ok: false, message: "Unauthorized" }, { status: 401 });
     clearStaffAuthCookies(res);
     return res;
   }
 
   const config = getSupabaseAdminConfig();
   if (!config) {
-    return NextResponse.json({ ok: false, message: "Database not configured." }, { status: 500 });
+    return noStoreJson({ ok: false, message: "Database not configured." }, { status: 500 });
   }
 
   const wuRes = await fetch(
@@ -51,12 +51,12 @@ export async function GET(request: Request) {
   const wu = wuRows[0];
   if (!wu?.user_id || !wu?.role) {
     await revokeSupabaseUserSessions(refreshed.user.id);
-    const res = NextResponse.json({ ok: false, message: "Forbidden: active staff access required." }, { status: 403 });
+    const res = noStoreJson({ ok: false, message: "Forbidden: active staff access required." }, { status: 403 });
     clearStaffAuthCookies(res);
     return res;
   }
 
-  const response = NextResponse.json({
+  const response = noStoreJson({
     ok: true,
     staff: {
       userId: wu.user_id,

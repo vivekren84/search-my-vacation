@@ -1,20 +1,26 @@
-import { NextResponse } from "next/server";
 import { AUTHORIZED_STAFF_ACCOUNTS, portalOtpStore, findStaffByEmailOrPhone } from "../store";
 import {
   getSupabaseStaffUserByEmailOrPhone,
   mintSupabaseStaffSessionByEmail,
 } from "@/lib/supabase/admin";
 import { setStaffAuthCookies } from "@/lib/portal/staff-session";
+import { decodeVerifiedJwtSessionId, registerStaffDeviceSession } from "@/lib/portal/staff-devices";
+import { noStoreJson } from "@/lib/portal/trip-helpers";
+import type { MobileDeviceMetadata } from "@/shared/constants";
 
 export const runtime = "nodejs";
 
 export async function POST(request: Request) {
   try {
     const body = await request.json();
-    const { identifier, code } = body;
+    const { identifier, code, device } = body as {
+      identifier?: string;
+      code?: string;
+      device?: Partial<MobileDeviceMetadata>;
+    };
 
     if (!identifier || typeof identifier !== "string" || !code || typeof code !== "string") {
-      return NextResponse.json(
+      return noStoreJson(
         { ok: false, message: "Identifier and verification code are required." },
         { status: 400 }
       );
@@ -32,7 +38,7 @@ export async function POST(request: Request) {
     }
 
     if (!staff) {
-      return NextResponse.json(
+      return noStoreJson(
         { ok: false, message: "Account not recognized. Traveller accounts opening soon" },
         { status: 404 }
       );
@@ -54,7 +60,7 @@ export async function POST(request: Request) {
       portalOtpStore.deleteChallenge(staff.phoneE164);
 
       if (staff.status === "Inactive" || staff.deactivatedAt) {
-        return NextResponse.json(
+        return noStoreJson(
           { ok: false, message: "Account has been deactivated. Please contact your Super Administrator." },
           { status: 403 }
         );
@@ -62,18 +68,36 @@ export async function POST(request: Request) {
 
       const minted = await mintSupabaseStaffSessionByEmail(staff.email);
       if (!minted.success || !minted.accessToken || !minted.refreshToken) {
-        return NextResponse.json(
+        return noStoreJson(
           { ok: false, message: minted.error || "Unable to establish verified staff session." },
           { status: 403 }
         );
       }
 
-      const response = NextResponse.json({
+      const sessionId = decodeVerifiedJwtSessionId(minted.accessToken);
+      let deviceId: string | null = null;
+      if (minted.user?.id) {
+        const reg = await registerStaffDeviceSession({
+          userId: minted.user.id,
+          sessionId,
+          device,
+          fallbackPlatform: device?.platform === "android" || device?.platform === "ios" ? device.platform : "web",
+        });
+        if (!reg.ok) {
+          return noStoreJson({ ok: false, message: reg.error || "Device registration failed." }, { status: 400 });
+        }
+        deviceId = reg.deviceId || null;
+      }
+
+      const response = noStoreJson({
         ok: true,
         accessToken: minted.accessToken,
         refreshToken: minted.refreshToken,
         expiresIn: minted.expiresIn || 3600,
+        sessionId,
+        deviceId,
         staff: {
+          userId: minted.user?.id || null,
           fullName: staff.fullName,
           email: staff.email,
           role: staff.role,
@@ -93,20 +117,20 @@ export async function POST(request: Request) {
       if (challenge.attempts >= 5) {
         portalOtpStore.deleteChallenge(staff.email);
         portalOtpStore.deleteChallenge(staff.phoneE164);
-        return NextResponse.json(
+        return noStoreJson(
           { ok: false, message: "Maximum verification attempts exceeded. Please request a new code." },
           { status: 429 }
         );
       }
     }
 
-    return NextResponse.json(
+    return noStoreJson(
       { ok: false, message: "Invalid verification code. Please check your email or phone and try again." },
       { status: 400 }
     );
   } catch (err: any) {
     console.error("Portal OTP verify error:", err);
-    return NextResponse.json(
+    return noStoreJson(
       { ok: false, message: "Verification failed. Please try again." },
       { status: 500 }
     );
