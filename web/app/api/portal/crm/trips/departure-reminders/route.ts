@@ -21,9 +21,10 @@ export async function GET(request: Request) {
   const nowIso = new Date().toISOString();
   const headers = getAdminHeaders(config.secretKey);
 
+  const stageFilter = encodeURIComponent('("In Travel","In Travel / Active")');
   const [tripsRes, staffRes, advisors] = await Promise.all([
     fetch(
-      `${config.projectUrl}/rest/v1/workspace_trips?is_archived=eq.false&deal_stage=in.(In%20Travel,In%20Travel%20/%20Active)&guest_departed_at=is.null&end_date=not.is.null&end_date=lte.${todayIst}&or=(departure_check_snoozed_until.is.null,departure_check_snoozed_until.lte.${encodeURIComponent(
+      `${config.projectUrl}/rest/v1/workspace_trips?is_archived=eq.false&deal_stage=in.${stageFilter}&guest_departed_at=is.null&end_date=not.is.null&end_date=lte.${todayIst}&or=(departure_check_snoozed_until.is.null,departure_check_snoozed_until.lte.${encodeURIComponent(
         nowIso
       )})&select=id,deal_reference_id,destination,start_date,end_date,deal_stage,trip_status,notes,is_archived,lead_owner_id,departure_check_snooze_count,departure_check_snoozed_by,departure_check_snoozed_until,workspace_customers(primary_name)&order=end_date.asc`,
       { method: "GET", headers, signal: AbortSignal.timeout(6000) }

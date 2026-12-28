@@ -1,6 +1,5 @@
-import { NextResponse } from "next/server";
 import { getSupabaseAdminConfig } from "@/lib/supabase/admin";
-import { ADMIN_ONLY_ROLES, getAdminHeaders, resolveStaffCaller } from "@/lib/portal/trip-helpers";
+import { ADMIN_ONLY_ROLES, getAdminHeaders, noStoreJson, resolveStaffCaller } from "@/lib/portal/trip-helpers";
 import { fetchPaidInvoiceOutputGst, fetchPrimaryZohoBankAccount } from "@/lib/zoho/books-client";
 import {
   classifyCashflowTripStage,
@@ -15,11 +14,11 @@ import {
 export const runtime = "nodejs";
 
 function unauthorized() {
-  return NextResponse.json({ ok: false, message: "Unauthorized" }, { status: 401 });
+  return noStoreJson({ ok: false, message: "Unauthorized" }, { status: 401 });
 }
 
 function forbidden(msg = "Access restricted to Admin and Super Admin.") {
-  return NextResponse.json({ ok: false, message: msg }, { status: 403 });
+  return noStoreJson({ ok: false, message: msg }, { status: 403 });
 }
 
 export async function GET(request: Request) {
@@ -29,7 +28,7 @@ export async function GET(request: Request) {
 
   const config = getSupabaseAdminConfig();
   if (!config) {
-    return NextResponse.json({ ok: false, message: "Database configuration missing." }, { status: 500 });
+    return noStoreJson({ ok: false, message: "Database configuration missing." }, { status: 500 });
   }
 
   const { searchParams } = new URL(request.url);
@@ -246,7 +245,7 @@ export async function GET(request: Request) {
     pipelineEstimatedNetInr,
   });
 
-  return NextResponse.json({
+  return noStoreJson({
     ok: true,
     callerRole: caller.role,
     fy,
@@ -283,7 +282,7 @@ export async function POST(request: Request) {
 
   const config = getSupabaseAdminConfig();
   if (!config) {
-    return NextResponse.json({ ok: false, message: "Database configuration missing." }, { status: 500 });
+    return noStoreJson({ ok: false, message: "Database configuration missing." }, { status: 500 });
   }
 
   const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;
@@ -305,8 +304,8 @@ export async function POST(request: Request) {
         body: String(body.body || "").trim(),
       }),
     });
-    if (!res.ok) return NextResponse.json({ ok: false, message: "Failed to post comment." }, { status: 502 });
-    return NextResponse.json({ ok: true });
+    if (!res.ok) return noStoreJson({ ok: false, message: "Failed to post comment." }, { status: 502 });
+    return noStoreJson({ ok: true });
   }
 
   if (action === "toggle_resolve_comment") {
@@ -324,8 +323,8 @@ export async function POST(request: Request) {
         }),
       }
     );
-    if (!res.ok) return NextResponse.json({ ok: false, message: "Failed to update comment." }, { status: 502 });
-    return NextResponse.json({ ok: true });
+    if (!res.ok) return noStoreJson({ ok: false, message: "Failed to update comment." }, { status: 502 });
+    return noStoreJson({ ok: true });
   }
 
   // All financial mutations strictly require super_admin
@@ -364,8 +363,8 @@ export async function POST(request: Request) {
       headers,
       body: JSON.stringify(payload),
     });
-    if (!res.ok) return NextResponse.json({ ok: false, message: "Failed to save expense." }, { status: 502 });
-    return NextResponse.json({ ok: true });
+    if (!res.ok) return noStoreJson({ ok: false, message: "Failed to save expense." }, { status: 502 });
+    return noStoreJson({ ok: true });
   }
 
   if (action === "delete_expense") {
@@ -373,8 +372,8 @@ export async function POST(request: Request) {
       `${config.projectUrl}/rest/v1/cashflow_expenses?id=eq.${encodeURIComponent(String(body.id || ""))}`,
       { method: "DELETE", headers }
     );
-    if (!res.ok) return NextResponse.json({ ok: false, message: "Failed to delete expense." }, { status: 502 });
-    return NextResponse.json({ ok: true });
+    if (!res.ok) return noStoreJson({ ok: false, message: "Failed to delete expense." }, { status: 502 });
+    return noStoreJson({ ok: true });
   }
 
   if (action === "copy_recurring_to_next_fy") {
@@ -402,7 +401,7 @@ export async function POST(request: Request) {
         }),
       });
     }
-    return NextResponse.json({ ok: true, copiedCount: rows.length, targetFy: fromFy.nextFyCode });
+    return noStoreJson({ ok: true, copiedCount: rows.length, targetFy: fromFy.nextFyCode });
   }
 
   if (action === "upsert_reserve") {
@@ -428,8 +427,8 @@ export async function POST(request: Request) {
       headers,
       body: JSON.stringify(payload),
     });
-    if (!res.ok) return NextResponse.json({ ok: false, message: "Failed to save reserve." }, { status: 502 });
-    return NextResponse.json({ ok: true });
+    if (!res.ok) return noStoreJson({ ok: false, message: "Failed to save reserve." }, { status: 502 });
+    return noStoreJson({ ok: true });
   }
 
   if (action === "delete_reserve") {
@@ -437,8 +436,8 @@ export async function POST(request: Request) {
       `${config.projectUrl}/rest/v1/cashflow_reserves?id=eq.${encodeURIComponent(String(body.id || ""))}`,
       { method: "DELETE", headers }
     );
-    if (!res.ok) return NextResponse.json({ ok: false, message: "Failed to delete reserve." }, { status: 502 });
-    return NextResponse.json({ ok: true });
+    if (!res.ok) return noStoreJson({ ok: false, message: "Failed to delete reserve." }, { status: 502 });
+    return noStoreJson({ ok: true });
   }
 
   if (action === "set_override") {
@@ -456,8 +455,8 @@ export async function POST(request: Request) {
         updated_at: new Date().toISOString(),
       }),
     });
-    if (!res.ok) return NextResponse.json({ ok: false, message: "Failed to save override." }, { status: 502 });
-    return NextResponse.json({ ok: true });
+    if (!res.ok) return noStoreJson({ ok: false, message: "Failed to save override." }, { status: 502 });
+    return noStoreJson({ ok: true });
   }
 
   if (action === "reset_override") {
@@ -468,8 +467,8 @@ export async function POST(request: Request) {
       `${config.projectUrl}/rest/v1/cashflow_overrides?fy_code=eq.${encodeURIComponent(fyCode)}&scope=eq.${encodeURIComponent(scope)}&target_key=eq.${encodeURIComponent(targetKey)}`,
       { method: "DELETE", headers }
     );
-    if (!res.ok) return NextResponse.json({ ok: false, message: "Failed to reset override." }, { status: 502 });
-    return NextResponse.json({ ok: true });
+    if (!res.ok) return noStoreJson({ ok: false, message: "Failed to reset override." }, { status: 502 });
+    return noStoreJson({ ok: true });
   }
 
   if (action === "save_snapshot") {
@@ -483,9 +482,9 @@ export async function POST(request: Request) {
         created_by: caller.email,
       }),
     });
-    if (!res.ok) return NextResponse.json({ ok: false, message: "Failed to save snapshot." }, { status: 502 });
-    return NextResponse.json({ ok: true });
+    if (!res.ok) return noStoreJson({ ok: false, message: "Failed to save snapshot." }, { status: 502 });
+    return noStoreJson({ ok: true });
   }
 
-  return NextResponse.json({ ok: false, message: "Unsupported action." }, { status: 400 });
+  return noStoreJson({ ok: false, message: "Unsupported action." }, { status: 400 });
 }

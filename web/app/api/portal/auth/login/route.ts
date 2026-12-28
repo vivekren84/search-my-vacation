@@ -1,4 +1,3 @@
-import { NextResponse } from "next/server";
 import { AUTHORIZED_STAFF_ACCOUNTS, findStaffByEmailOrPhone } from "../otp/store";
 import {
   getSupabaseAdminConfig,
@@ -6,23 +5,30 @@ import {
   verifySupabaseUserPassword,
 } from "@/lib/supabase/admin";
 import { setStaffAuthCookies } from "@/lib/portal/staff-session";
+import { decodeVerifiedJwtSessionId, registerStaffDeviceSession } from "@/lib/portal/staff-devices";
+import { noStoreJson } from "@/lib/portal/trip-helpers";
+import type { MobileDeviceMetadata } from "@/shared/constants";
 
 export const runtime = "nodejs";
 
 export async function POST(request: Request) {
   try {
     const body = await request.json();
-    const { identifier, password } = body;
+    const { identifier, password, device } = body as {
+      identifier?: string;
+      password?: string;
+      device?: Partial<MobileDeviceMetadata>;
+    };
 
     if (!identifier || typeof identifier !== "string" || !identifier.trim()) {
-      return NextResponse.json(
+      return noStoreJson(
         { ok: false, message: "Please enter your email or registered mobile number." },
         { status: 400 }
       );
     }
 
     if (!password || typeof password !== "string" || !password.trim()) {
-      return NextResponse.json(
+      return noStoreJson(
         { ok: false, message: "Please enter your password." },
         { status: 400 }
       );
@@ -41,14 +47,14 @@ export async function POST(request: Request) {
 
     if (!staff) {
       // EXACT PO MANDATED MESSAGE
-      return NextResponse.json(
+      return noStoreJson(
         { ok: false, message: "Account not recognized. Traveller accounts opening soon" },
         { status: 404 }
       );
     }
 
     if (staff.status === "Inactive" || staff.deactivatedAt) {
-      return NextResponse.json(
+      return noStoreJson(
         { ok: false, message: "Account has been deactivated. Please contact your Super Administrator." },
         { status: 403 }
       );
@@ -88,7 +94,7 @@ export async function POST(request: Request) {
     }
 
     if (!isPasswordValid) {
-      return NextResponse.json(
+      return noStoreJson(
         { ok: false, message: "Incorrect password. Please check your credentials or reset via Single-Channel OTP." },
         { status: 401 }
       );
@@ -104,13 +110,32 @@ export async function POST(request: Request) {
       }
     }
 
-    const response = NextResponse.json({
+    let sessionId: string | null = null;
+    let deviceId: string | null = null;
+    if (authVerify.accessToken && authVerify.user?.id) {
+      sessionId = decodeVerifiedJwtSessionId(authVerify.accessToken);
+      const reg = await registerStaffDeviceSession({
+        userId: authVerify.user.id,
+        sessionId,
+        device,
+        fallbackPlatform: device?.platform === "android" || device?.platform === "ios" ? device.platform : "web",
+      });
+      if (!reg.ok) {
+        return noStoreJson({ ok: false, message: reg.error || "Device registration failed." }, { status: 400 });
+      }
+      deviceId = reg.deviceId || null;
+    }
+
+    const response = noStoreJson({
       ok: true,
       requiresPasswordChange,
       accessToken: authVerify.accessToken || null,
       refreshToken: authVerify.refreshToken || null,
       expiresIn: authVerify.expiresIn || 3600,
+      sessionId,
+      deviceId,
       staff: {
+        userId: authVerify.user?.id || null,
         fullName: staff.fullName,
         email: staff.email,
         role: staff.role,
@@ -130,7 +155,7 @@ export async function POST(request: Request) {
     return response;
   } catch (err: any) {
     console.error("Portal password login error:", err);
-    return NextResponse.json(
+    return noStoreJson(
       { ok: false, message: "Authentication service error. Please try again." },
       { status: 500 }
     );

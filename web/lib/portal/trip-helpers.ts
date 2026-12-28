@@ -5,6 +5,18 @@ import {
   STAFF_ACCESS_COOKIE,
   verifyCookieMutationCsrf,
 } from "@/lib/portal/staff-session";
+import {
+  decodeVerifiedJwtSessionId,
+  validateStaffDeviceSession,
+} from "@/lib/portal/staff-devices";
+
+export function noStoreJson(body: unknown, init?: ResponseInit): NextResponse {
+  const res = NextResponse.json(body, init);
+  res.headers.set("Cache-Control", "private, no-store, max-age=0");
+  res.headers.set("Pragma", "no-cache");
+  res.headers.set("Vary", "Cookie, Authorization");
+  return res;
+}
 
 export const DIRECT_FINANCIAL_ROLES = new Set([
   "super_admin",
@@ -61,30 +73,32 @@ export interface ResolvedStaffCaller {
   role: string;
   userId: string | null;
   displayName: string;
+  sessionId: string | null;
+  deviceId: string | null;
   authStatus: 200 | 401 | 403;
+  authCode?: "UNAUTHORIZED" | "FORBIDDEN" | "DEVICE_REVOKED" | "SESSION_EXPIRED_DAILY";
   authSource: "bearer" | "cookie" | "none";
 }
 
-/**
- * Strictly verifies a Supabase JWT from either:
- * 1) `Authorization: Bearer <JWT>` (Mobile Staff App V1)
- * 2) `smv_staff_access_token` HttpOnly cookie (Web /portal/*)
- *
- * Zero trust in `x-staff-email`, `x-staff-role`, query params, or hardcoded bypasses.
- * Distinguishes 401 (missing/invalid JWT) vs 403 (valid JWT without active workspace_users row, or CSRF mismatch).
- */
 export async function resolveStaffCaller(
   request: Request,
-  _unusedFallbackEmail?: string | null,
-  _unusedFallbackName?: string | null,
-  _unusedFallbackRole?: string | null
+  optionsOrLegacy?: { skipActivityBump?: boolean } | string | null,
+  ..._legacyArgs: unknown[]
 ): Promise<ResolvedStaffCaller> {
-  const unauthenticated = (status: 401 | 403 = 401): ResolvedStaffCaller => ({
+  const options =
+    optionsOrLegacy && typeof optionsOrLegacy === "object" ? optionsOrLegacy : undefined;
+  const unauthenticated = (
+    status: 401 | 403 = 401,
+    authCode: ResolvedStaffCaller["authCode"] = status === 403 ? "FORBIDDEN" : "UNAUTHORIZED"
+  ): ResolvedStaffCaller => ({
     email: "",
     role: "",
     userId: null,
     displayName: "",
+    sessionId: null,
+    deviceId: null,
     authStatus: status,
+    authCode,
     authSource: "none",
   });
 
@@ -155,7 +169,18 @@ export async function resolveStaffCaller(
     const wu = wuRows?.[0];
     if (!wu?.user_id || !wu?.role) {
       // Valid Supabase JWT (e.g. customer account or deactivated staff) -> 403 Forbidden
-      return unauthenticated(403);
+      return unauthenticated(403, "FORBIDDEN");
+    }
+
+    const sessionId = decodeVerifiedJwtSessionId(jwt);
+    const deviceCheck = await validateStaffDeviceSession({
+      userId: wu.user_id,
+      sessionId,
+      authSource,
+      skipActivityBump: options?.skipActivityBump,
+    });
+    if (!deviceCheck.ok) {
+      return unauthenticated(401, deviceCheck.code || "DEVICE_REVOKED");
     }
 
     return {
@@ -163,26 +188,37 @@ export async function resolveStaffCaller(
       role: wu.role.toLowerCase().trim(),
       userId: wu.user_id,
       displayName: wu.display_name || authUser.user_metadata?.full_name || authUser.email.split("@")[0],
+      sessionId,
+      deviceId: deviceCheck.deviceId || null,
       authStatus: 200,
       authSource,
     };
   } catch {
-    return unauthenticated(401);
+    return unauthenticated(401, "UNAUTHORIZED");
   }
 }
 
 export async function requireStaffCaller(
   request: Request,
-  allowedRoles?: Set<string> | string[]
+  allowedRoles?: Set<string> | string[],
+  options?: { skipActivityBump?: boolean }
 ): Promise<{ ok: true; caller: ResolvedStaffCaller } | { ok: false; response: NextResponse }> {
-  const caller = await resolveStaffCaller(request);
+  const caller = await resolveStaffCaller(request, options);
   if (caller.authStatus !== 200 || !caller.email) {
     return {
       ok: false,
-      response: NextResponse.json(
+      response: noStoreJson(
         {
           ok: false,
-          message: caller.authStatus === 403 ? "Forbidden: active staff access required." : "Unauthorized",
+          code: caller.authCode || (caller.authStatus === 403 ? "FORBIDDEN" : "UNAUTHORIZED"),
+          message:
+            caller.authCode === "SESSION_EXPIRED_DAILY"
+              ? "Daily 24-hour session expired. Please sign in again."
+              : caller.authCode === "DEVICE_REVOKED"
+                ? "Device session has been revoked. Please sign in again."
+                : caller.authStatus === 403
+                  ? "Forbidden: active staff access required."
+                  : "Unauthorized",
         },
         { status: caller.authStatus === 403 ? 403 : 401 }
       ),
@@ -193,8 +229,8 @@ export async function requireStaffCaller(
     if (!allowed.has(caller.role)) {
       return {
         ok: false,
-        response: NextResponse.json(
-          { ok: false, message: "Forbidden: insufficient role permissions." },
+        response: noStoreJson(
+          { ok: false, code: "FORBIDDEN", message: "Forbidden: insufficient role permissions." },
           { status: 403 }
         ),
       };

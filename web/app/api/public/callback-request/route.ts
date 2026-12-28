@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getSupabaseAdminConfig } from "@/lib/supabase/admin";
 import { getAdminHeaders } from "@/lib/portal/trip-helpers";
+import { dispatchRoleTargetedPushEvent } from "@/lib/portal/push-events";
 
 export const runtime = "nodejs";
 
@@ -143,6 +144,15 @@ export async function POST(request: Request) {
   }
   const inserted = (await enqRes.json().catch(() => [])) as Array<{ id: string }>;
   const enquiryId = inserted[0]?.id || null;
+
+  void dispatchRoleTargetedPushEvent({
+    alertType: "new_callback",
+    entityId: enquiryId || String(Date.now()),
+    priority: "standard",
+    safeTitle: "New Callback Request",
+    safeBody: "New callback request received — tap to open Inbound Queue",
+    route: "/(tabs)/tasks",
+  });
 
   // Best-effort email alert to bookings@searchmyvacation.com (+ optional CALLBACK_ALERT_CC_EMAILS)
   const resendApiKey = process.env.RESEND_API_KEY?.trim();

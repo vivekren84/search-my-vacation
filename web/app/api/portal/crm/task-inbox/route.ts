@@ -1,9 +1,8 @@
-import { NextResponse } from "next/server";
 import { isRaahiCrmEnabled } from "@/config/raahi.config";
 import { getSupabaseAdminConfig } from "@/lib/supabase/admin";
 import { getIstDateIso } from "@/lib/portal/placard-reminders";
 import { isQuote45DayAlertDue } from "@/lib/portal/quote-alerts";
-import { DIRECT_FINANCIAL_ROLES, getAdminHeaders, logTripEvent, resolveStaffCaller } from "@/lib/portal/trip-helpers";
+import { DIRECT_FINANCIAL_ROLES, getAdminHeaders, logTripEvent, noStoreJson, resolveStaffCaller } from "@/lib/portal/trip-helpers";
 
 export const runtime = "nodejs";
 
@@ -34,12 +33,12 @@ function classifyBucket(dueIso: string, todayIso: string, plus7Iso: string): Tas
 export async function GET(request: Request) {
   const caller = await resolveStaffCaller(request);
   if (!caller.email) {
-    return NextResponse.json({ ok: false, message: "Unauthorized" }, { status: 401 });
+    return noStoreJson({ ok: false, message: "Unauthorized" }, { status: 401 });
   }
 
   const config = getSupabaseAdminConfig();
   if (!config) {
-    return NextResponse.json({ ok: false, message: "Database not configured" }, { status: 500 });
+    return noStoreJson({ ok: false, message: "Database not configured" }, { status: 500 });
   }
 
   const { searchParams } = new URL(request.url);
@@ -413,7 +412,7 @@ export async function GET(request: Request) {
   const order: Record<TaskBucket, number> = { overdue: 0, today: 1, next_7_days: 2, upcoming: 3 };
   activeTasks.sort((a, b) => order[a.bucket] - order[b.bucket] || a.dueDate.localeCompare(b.dueDate));
 
-  return NextResponse.json({
+  return noStoreJson({
     ok: true,
     canViewTeam,
     tasks: activeTasks,
@@ -429,12 +428,12 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   const caller = await resolveStaffCaller(request);
   if (!caller.email) {
-    return NextResponse.json({ ok: false, message: "Unauthorized" }, { status: 401 });
+    return noStoreJson({ ok: false, message: "Unauthorized" }, { status: 401 });
   }
 
   const config = getSupabaseAdminConfig();
   if (!config) {
-    return NextResponse.json({ ok: false, message: "Database not configured" }, { status: 500 });
+    return noStoreJson({ ok: false, message: "Database not configured" }, { status: 500 });
   }
 
   const body = (await request.json().catch(() => ({}))) as {
@@ -447,7 +446,7 @@ export async function POST(request: Request) {
   };
 
   if (!body.action) {
-    return NextResponse.json({ ok: false, message: "action is required" }, { status: 400 });
+    return noStoreJson({ ok: false, message: "action is required" }, { status: 400 });
   }
 
   const headers = getAdminHeaders(config.secretKey);
@@ -465,7 +464,7 @@ export async function POST(request: Request) {
       }
     );
     if (!res.ok) {
-      return NextResponse.json({ ok: false, message: "Failed to mark callback task completed" }, { status: 500 });
+      return noStoreJson({ ok: false, message: "Failed to mark callback task completed" }, { status: 500 });
     }
   } else if ((body.action === "approve" || body.action === "reject" || body.action === "done") && taskId.startsWith("idchg-")) {
     const chgId = taskId.slice(6);
@@ -485,7 +484,7 @@ export async function POST(request: Request) {
       : [];
     const reqRow = rows[0];
     if (!reqRow) {
-      return NextResponse.json({ ok: false, message: "Change request not found" }, { status: 404 });
+      return noStoreJson({ ok: false, message: "Change request not found" }, { status: 404 });
     }
     if (reqRow.status === "pending") {
       const isApprove = body.action === "approve" || body.action === "done";
@@ -507,7 +506,7 @@ export async function POST(request: Request) {
             }
           );
           if (!acctRes.ok) {
-            return NextResponse.json({ ok: false, message: "Failed to update customer account" }, { status: 500 });
+            return noStoreJson({ ok: false, message: "Failed to update customer account" }, { status: 500 });
           }
 
           if (currentVal) {
@@ -538,12 +537,12 @@ export async function POST(request: Request) {
         }
       );
       if (!doneRes.ok) {
-        return NextResponse.json({ ok: false, message: `Failed to mark change request ${nextStatus}` }, { status: 500 });
+        return noStoreJson({ ok: false, message: `Failed to mark change request ${nextStatus}` }, { status: 500 });
       }
     }
   } else if ((body.action === "approve" || body.action === "reject" || body.action === "done") && taskId.startsWith("del-")) {
     if (caller.role !== "super_admin") {
-      return NextResponse.json(
+      return noStoreJson(
         { ok: false, message: "Only super_admin can approve or reject account closure requests" },
         { status: 403 }
       );
@@ -560,7 +559,7 @@ export async function POST(request: Request) {
       }
     );
     if (!delRes.ok) {
-      return NextResponse.json({ ok: false, message: "Failed to update account closure request" }, { status: 500 });
+      return noStoreJson({ ok: false, message: "Failed to update account closure request" }, { status: 500 });
     }
   }
 
@@ -601,5 +600,5 @@ export async function POST(request: Request) {
     });
   }
 
-  return NextResponse.json({ ok: true });
+  return noStoreJson({ ok: true });
 }

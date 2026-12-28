@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getSupabaseAdminConfig } from "@/lib/supabase/admin";
 import { getAdminHeaders } from "@/lib/portal/trip-helpers";
+import { dispatchRoleTargetedPushEvent } from "@/lib/portal/push-events";
 import {
   getAuthenticatedCustomerFromCookies,
   getCustomerWithPreferencesById,
@@ -95,6 +96,15 @@ export async function POST(request: Request) {
 
   // Best-effort audit event + email notification to bookings@searchmyvacation.com
   if (action === "request") {
+    void dispatchRoleTargetedPushEvent({
+      roles: ["super_admin"],
+      alertType: "account_closure_request",
+      entityId: session.customerId,
+      priority: "standard",
+      safeTitle: "Privacy Governance Request",
+      safeBody: "Account closure request pending Super Admin review — tap to open",
+      route: "/(tabs)/tasks",
+    });
     const resendApiKey = process.env.RESEND_API_KEY?.trim();
     if (resendApiKey) {
       const fromEmail = process.env.JOURNEY_LEAD_FROM_EMAIL?.trim() || "bookings@searchmyvacation.com";

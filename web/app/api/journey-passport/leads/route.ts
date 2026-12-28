@@ -141,6 +141,21 @@ export async function POST(request: Request) {
       },
     });
 
+    try {
+      const { dispatchRoleTargetedPushEvent } = await import("@/lib/portal/push-events");
+      await dispatchRoleTargetedPushEvent({
+        alertType: "new_inbound_lead",
+        entityId: parsed.value.passportReference,
+        priority: "standard",
+        safeTitle: "New inbound lead",
+        safeBody: `New Journey Passport enquiry (${parsed.value.passportReference}) — tap to review`,
+        route: "/(tabs)/tasks",
+        dealCode: parsed.value.passportReference,
+      });
+    } catch (pushErr) {
+      console.error("[journey-passport/leads] non-blocking push error:", pushErr);
+    }
+
     emitDiagnosticLog({
       event: "lead_submission_success",
       level: "info",

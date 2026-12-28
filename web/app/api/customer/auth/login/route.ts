@@ -8,6 +8,8 @@ import {
   verifyCustomerPasswordInSupabase,
 } from "@/lib/customer-auth/supabase-server";
 import { setStaffAuthCookies } from "@/lib/portal/staff-session";
+import { decodeVerifiedJwtSessionId, registerStaffDeviceSession } from "@/lib/portal/staff-devices";
+import { noStoreJson } from "@/lib/portal/trip-helpers";
 
 export const runtime = "nodejs";
 
@@ -63,7 +65,19 @@ export async function POST(request: Request) {
         );
       }
 
-      const response = NextResponse.json({
+      let sessionId: string | null = null;
+      let deviceId: string | null = null;
+      if (authVerify.accessToken && authVerify.user?.id) {
+        sessionId = decodeVerifiedJwtSessionId(authVerify.accessToken);
+        const reg = await registerStaffDeviceSession({
+          userId: authVerify.user.id,
+          sessionId,
+          fallbackPlatform: "web",
+        });
+        deviceId = reg.deviceId || null;
+      }
+
+      const response = noStoreJson({
         ok: true,
         kind: "staff",
         redirectTo: "/portal/dashboard",
@@ -71,7 +85,10 @@ export async function POST(request: Request) {
         accessToken: authVerify.accessToken || null,
         refreshToken: authVerify.refreshToken || null,
         expiresIn: authVerify.expiresIn || 3600,
+        sessionId,
+        deviceId,
         staff: {
+          userId: staff.userId,
           fullName: staff.fullName,
           email: staff.email,
           role: staff.role,

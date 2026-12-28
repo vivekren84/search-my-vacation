@@ -11,7 +11,8 @@ import {
   STAFF_REFRESH_COOKIE,
   verifyCookieMutationCsrf,
 } from "@/lib/portal/staff-session";
-import { getAdminHeaders } from "@/lib/portal/trip-helpers";
+import { getAdminHeaders, noStoreJson } from "@/lib/portal/trip-helpers";
+import { decodeVerifiedJwtSessionId, validateStaffDeviceSession } from "@/lib/portal/staff-devices";
 
 export const runtime = "nodejs";
 
@@ -21,17 +22,17 @@ export async function POST(request: Request) {
   const usingCookie = !body.refreshToken && Boolean(cookieRefresh);
 
   if (usingCookie && !verifyCookieMutationCsrf(request)) {
-    return NextResponse.json({ ok: false, message: "CSRF origin check failed." }, { status: 403 });
+    return noStoreJson({ ok: false, message: "CSRF origin check failed." }, { status: 403 });
   }
 
   const refreshToken = body.refreshToken?.trim() || cookieRefresh;
   if (!refreshToken) {
-    return NextResponse.json({ ok: false, message: "Refresh token required." }, { status: 401 });
+    return noStoreJson({ ok: false, message: "Refresh token required." }, { status: 401 });
   }
 
   const refreshed = await refreshSupabaseStaffSession(refreshToken);
   if (!refreshed.success || !refreshed.accessToken || !refreshed.refreshToken || !refreshed.user?.id) {
-    const res = NextResponse.json({ ok: false, message: "Session expired. Please sign in again." }, { status: 401 });
+    const res = noStoreJson({ ok: false, message: "Session expired. Please sign in again." }, { status: 401 });
     clearStaffAuthCookies(res);
     return res;
   }
@@ -46,16 +47,40 @@ export async function POST(request: Request) {
     const wuRows = wuRes?.ok ? ((await wuRes.json()) as Array<{ user_id?: string }>) : [];
     if (!wuRows[0]?.user_id) {
       await revokeSupabaseUserSessions(refreshed.user.id);
-      const res = NextResponse.json(
+      const res = noStoreJson(
         { ok: false, message: "Account has been deactivated or lacks staff access." },
         { status: 403 }
       );
       clearStaffAuthCookies(res);
       return res;
     }
+
+    // Enforce revoked_at IS NULL and 24h login_at ceiling without resetting login_at or bumping last_active_at
+    const sessionId = decodeVerifiedJwtSessionId(refreshed.accessToken);
+    const deviceCheck = await validateStaffDeviceSession({
+      userId: refreshed.user.id,
+      sessionId,
+      authSource: usingCookie ? "cookie" : "bearer",
+      skipActivityBump: true,
+    });
+    if (!deviceCheck.ok) {
+      const res = noStoreJson(
+        {
+          ok: false,
+          code: deviceCheck.code || "DEVICE_REVOKED",
+          message:
+            deviceCheck.code === "SESSION_EXPIRED_DAILY"
+              ? "Daily 24-hour session expired. Please sign in again."
+              : "Device session has been revoked. Please sign in again.",
+        },
+        { status: 401 }
+      );
+      clearStaffAuthCookies(res);
+      return res;
+    }
   }
 
-  const response = NextResponse.json({
+  const response = noStoreJson({
     ok: true,
     accessToken: refreshed.accessToken,
     refreshToken: refreshed.refreshToken,

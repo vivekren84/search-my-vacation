@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getSupabaseAdminConfig } from "@/lib/supabase/admin";
 import { getAdminHeaders } from "@/lib/portal/trip-helpers";
+import { dispatchRoleTargetedPushEvent } from "@/lib/portal/push-events";
 import {
   getAuthenticatedCustomerFromCookies,
   getCustomerWithPreferencesById,
@@ -140,6 +141,16 @@ export async function POST(request: Request) {
       { status: 500 }
     );
   }
+
+  void dispatchRoleTargetedPushEvent({
+    roles: ["super_admin"],
+    alertType: "identifier_change_request",
+    entityId: session.customerId,
+    priority: "standard",
+    safeTitle: "Profile Change Request",
+    safeBody: "Client identifier change request pending review — tap to open",
+    route: "/(tabs)/tasks",
+  });
 
   const resendApiKey = process.env.RESEND_API_KEY?.trim();
   if (resendApiKey) {

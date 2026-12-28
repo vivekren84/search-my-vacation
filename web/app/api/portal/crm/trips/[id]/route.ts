@@ -395,6 +395,24 @@ export async function POST(
           comment: `Scope Amendment submitted for approval: ${scopeSummary}`,
         });
 
+        try {
+          const { dispatchRoleTargetedPushEvent } = await import("@/lib/portal/push-events");
+          const dealCode = String(trip.deal_reference_id || id);
+          await dispatchRoleTargetedPushEvent({
+            roles: ["super_admin", "administrator", "privilege_user"],
+            alertType: "financial_approval_pending",
+            entityId: `${id}:${Date.now()}`,
+            priority: "standard",
+            safeTitle: "Financial approval pending",
+            safeBody: `Amendment on ${dealCode} awaiting financial approval — tap to review`,
+            route: `/deal/${id}`,
+            dealId: id,
+            dealCode,
+          });
+        } catch (pushErr) {
+          console.error("[crm/trips/[id]] non-blocking push error:", pushErr);
+        }
+
         return NextResponse.json({
           ok: true,
           pendingApproval: true,

@@ -1,4 +1,3 @@
-import { NextResponse } from "next/server";
 import { getSupabaseAdminConfig } from "@/lib/supabase/admin";
 import {
   ADMIN_ONLY_ROLES,
@@ -6,6 +5,7 @@ import {
   getAdminHeaders,
   hasProhibitedBrandTerm,
   logTripEvent,
+  noStoreJson,
   requireStaffCaller,
   resolveStaffCaller,
 } from "@/lib/portal/trip-helpers";
@@ -66,7 +66,7 @@ export async function GET(request: Request) {
 
     const config = getSupabaseAdminConfig();
     if (!config) {
-      return NextResponse.json(
+      return noStoreJson(
         { ok: false, message: "Database configuration missing." },
         { status: 500 }
       );
@@ -82,7 +82,7 @@ export async function GET(request: Request) {
 
     const [tripsRes, custRes, staffRes, payRes, bookRes] = await Promise.all([
       fetch(tripsUrl, { headers, signal: AbortSignal.timeout(6000) }),
-      fetch(`${projectUrl}/rest/v1/workspace_customers?select=*`, {
+      fetch(`${projectUrl}/rest/v1/workspace_customers?select=id,customer_code,primary_name,primary_mobile,secondary_mobile,primary_email,is_archived,zoho_synced,needs_contact_enrichment`, {
         headers,
         signal: AbortSignal.timeout(6000),
       }),
@@ -102,7 +102,7 @@ export async function GET(request: Request) {
 
     if (!tripsRes.ok) {
       const errText = await tripsRes.text();
-      return NextResponse.json(
+      return noStoreJson(
         { ok: false, message: `Failed to query trips: ${errText}` },
         { status: 502 }
       );
@@ -238,7 +238,7 @@ export async function GET(request: Request) {
         )
       : tripItems;
 
-    return NextResponse.json({
+    return noStoreJson({
       ok: true,
       trips: filtered,
       staffOptions: staffList.map((s) => ({
@@ -249,7 +249,7 @@ export async function GET(request: Request) {
     });
   } catch (err: any) {
     console.error("Trips GET error:", err);
-    return NextResponse.json(
+    return noStoreJson(
       { ok: false, message: err.message || "Failed to load trips." },
       { status: 500 }
     );
@@ -266,7 +266,7 @@ export async function POST(request: Request) {
     const body = await request.json();
 
     if (body.dealReferenceId !== undefined || body.deal_reference_id !== undefined || body.customerCode !== undefined || body.customer_code !== undefined) {
-      return NextResponse.json(
+      return noStoreJson(
         {
           ok: false,
           message:
@@ -277,7 +277,7 @@ export async function POST(request: Request) {
     }
 
     if (hasProhibitedBrandTerm(body)) {
-      return NextResponse.json(
+      return noStoreJson(
         {
           ok: false,
           message:
@@ -319,7 +319,7 @@ export async function POST(request: Request) {
     } = body;
 
     if (!destination || typeof destination !== "string" || !destination.trim()) {
-      return NextResponse.json(
+      return noStoreJson(
         { ok: false, message: "Trip destination is required." },
         { status: 400 }
       );
@@ -327,7 +327,7 @@ export async function POST(request: Request) {
 
     const config = getSupabaseAdminConfig();
     if (!config) {
-      return NextResponse.json(
+      return noStoreJson(
         { ok: false, message: "Database configuration missing." },
         { status: 500 }
       );
@@ -386,7 +386,7 @@ export async function POST(request: Request) {
       const msg = String(errBody.message || errBody.details || "");
       if (msg.includes("DUPLICATE_CUSTOMER:")) {
         const parts = msg.split("DUPLICATE_CUSTOMER:")[1].split(":");
-        return NextResponse.json(
+        return noStoreJson(
           {
             ok: false,
             duplicateCustomer: {
@@ -399,7 +399,7 @@ export async function POST(request: Request) {
           { status: 409 }
         );
       }
-      return NextResponse.json(
+      return noStoreJson(
         { ok: false, message: msg || "Failed to create journey." },
         { status: 400 }
       );
@@ -436,7 +436,7 @@ export async function POST(request: Request) {
       }
     }
 
-    return NextResponse.json({
+    return noStoreJson({
       ok: true,
       tripId: result.trip_id,
       dealReferenceId: result.deal_reference_id,
@@ -445,7 +445,7 @@ export async function POST(request: Request) {
     });
   } catch (err: any) {
     console.error("Trips POST error:", err);
-    return NextResponse.json(
+    return noStoreJson(
       { ok: false, message: err.message || "Failed to create trip deal." },
       { status: 500 }
     );
@@ -507,34 +507,34 @@ export async function PATCH(request: Request) {
     } = body;
 
     if (!id || typeof id !== "string") {
-      return NextResponse.json(
+      return noStoreJson(
         { ok: false, message: "Trip ID is required for updates." },
         { status: 400 }
       );
     }
 
     if (destination !== undefined && (!destination || typeof destination !== "string" || !destination.trim())) {
-      return NextResponse.json(
+      return noStoreJson(
         { ok: false, message: "Trip destination cannot be empty." },
         { status: 400 }
       );
     }
 
     if (dealStage && !VALID_DEAL_STAGES.has(dealStage)) {
-      return NextResponse.json({ ok: false, message: `Invalid deal stage: ${dealStage}` }, { status: 400 });
+      return noStoreJson({ ok: false, message: `Invalid deal stage: ${dealStage}` }, { status: 400 });
     }
     if (paymentStatus && !VALID_PAYMENT_STATUSES.has(paymentStatus)) {
-      return NextResponse.json({ ok: false, message: `Invalid payment status: ${paymentStatus}` }, { status: 400 });
+      return noStoreJson({ ok: false, message: `Invalid payment status: ${paymentStatus}` }, { status: 400 });
     }
     if (tripStatus && !VALID_TRIP_STATUSES.has(tripStatus)) {
-      return NextResponse.json({ ok: false, message: `Invalid trip status: ${tripStatus}` }, { status: 400 });
+      return noStoreJson({ ok: false, message: `Invalid trip status: ${tripStatus}` }, { status: 400 });
     }
     if (travelPartyType && !VALID_PARTY_TYPES.has(travelPartyType)) {
-      return NextResponse.json({ ok: false, message: `Invalid travel party type: ${travelPartyType}` }, { status: 400 });
+      return noStoreJson({ ok: false, message: `Invalid travel party type: ${travelPartyType}` }, { status: 400 });
     }
 
     if (hasProhibitedBrandTerm(body)) {
-      return NextResponse.json(
+      return noStoreJson(
         {
           ok: false,
           message:
@@ -546,7 +546,7 @@ export async function PATCH(request: Request) {
 
     const config = getSupabaseAdminConfig();
     if (!config) {
-      return NextResponse.json(
+      return noStoreJson(
         { ok: false, message: "Database configuration missing." },
         { status: 500 }
       );
@@ -560,11 +560,11 @@ export async function PATCH(request: Request) {
       { headers, signal: AbortSignal.timeout(5000) }
     );
     if (!existingRes.ok) {
-      return NextResponse.json({ ok: false, message: "Failed to locate trip record." }, { status: 502 });
+      return noStoreJson({ ok: false, message: "Failed to locate trip record." }, { status: 502 });
     }
     const existingRows: any[] = await existingRes.json();
     if (!existingRows || existingRows.length === 0) {
-      return NextResponse.json({ ok: false, message: "Trip record not found." }, { status: 404 });
+      return noStoreJson({ ok: false, message: "Trip record not found." }, { status: 404 });
     }
     const existingTrip = existingRows[0];
 
@@ -576,7 +576,7 @@ export async function PATCH(request: Request) {
     // Soft-Archive RBAC (super_admin / administrator only)
     if (isArchived !== undefined && Boolean(isArchived) !== Boolean(existingTrip.is_archived)) {
       if (!ADMIN_ONLY_ROLES.has(effectiveRole)) {
-        return NextResponse.json(
+        return noStoreJson(
           { ok: false, message: "Permission Denied: Only Administrators or Super Admin can archive journeys." },
           { status: 403 }
         );
@@ -614,7 +614,7 @@ export async function PATCH(request: Request) {
             todayIso <= existingTrip.end_date);
 
         if (isTripActiveNow && effectiveRole !== "super_admin") {
-          return NextResponse.json(
+          return noStoreJson(
             {
               ok: false,
               message:
@@ -645,7 +645,7 @@ export async function PATCH(request: Request) {
         );
         const ownerRows: any[] = ownerCheckRes.ok ? await ownerCheckRes.json() : [];
         if (!ownerRows || ownerRows.length === 0) {
-          return NextResponse.json(
+          return noStoreJson(
             {
               ok: false,
               message:
@@ -724,13 +724,13 @@ export async function PATCH(request: Request) {
           caller.email === "vivek@searchmyvacation.com" ||
           (Boolean(caller.userId) && caller.userId === existingTrip.lead_owner_id);
         if (!isOwnerOrSuperAdmin) {
-          return NextResponse.json(
+          return noStoreJson(
             { ok: false, message: "Only the assigned Travel Advisor or Super Admin can revert an Active journey." },
             { status: 403 }
           );
         }
         if (!postponementReason || !String(postponementReason).trim()) {
-          return NextResponse.json(
+          return noStoreJson(
             { ok: false, message: "Postponement Reason is required when reverting an Active journey to Confirmed & Booked." },
             { status: 400 }
           );
@@ -744,7 +744,7 @@ export async function PATCH(request: Request) {
       }
 
       if (isReopening && !DIRECT_FINANCIAL_ROLES.has(effectiveRole)) {
-        return NextResponse.json(
+        return noStoreJson(
           { ok: false, message: "Permission Denied: Only Privilege User, Administrator, or Super Admin can re-open a Lost or On Hold deal." },
           { status: 403 }
         );
@@ -758,19 +758,19 @@ export async function PATCH(request: Request) {
         const effectiveDuration = tripPatch.duration_label !== undefined ? tripPatch.duration_label : existingTrip.duration_label;
 
         if (effectiveQuote <= 0) {
-          return NextResponse.json(
+          return noStoreJson(
             { ok: false, message: "Stage Gate: Quote Price must be greater than ₹0 before moving to Booked/Won." },
             { status: 400 }
           );
         }
         if (!effectiveStart && !effectiveMonth) {
-          return NextResponse.json(
+          return noStoreJson(
             { ok: false, message: "Stage Gate: Confirmed travel start date or travel month is required before moving to Booked/Won." },
             { status: 400 }
           );
         }
         if (!effectiveNights && !effectiveDuration && !(tripPatch.end_date || existingTrip.end_date)) {
-          return NextResponse.json(
+          return noStoreJson(
             { ok: false, message: "Stage Gate: Travel duration / nights is required before moving to Booked/Won." },
             { status: 400 }
           );
@@ -781,7 +781,7 @@ export async function PATCH(request: Request) {
       } else if (nextStage === "On Hold") {
         const effectiveHold = tripPatch.hold_reason ?? existingTrip.hold_reason;
         if (!effectiveHold) {
-          return NextResponse.json(
+          return noStoreJson(
             { ok: false, message: "Stage Gate: A structured Hold Reason is required to move a journey On Hold." },
             { status: 400 }
           );
@@ -789,7 +789,7 @@ export async function PATCH(request: Request) {
       } else if (nextStage === "Lost") {
         const effectiveLoss = tripPatch.loss_reason ?? existingTrip.loss_reason;
         if (!effectiveLoss) {
-          return NextResponse.json(
+          return noStoreJson(
             { ok: false, message: "Stage Gate: A structured Loss Reason is required to mark a journey Lost." },
             { status: 400 }
           );
@@ -799,7 +799,7 @@ export async function PATCH(request: Request) {
       } else if (nextStage === "Cancelled") {
         const effectiveCancel = tripPatch.cancellation_reason ?? existingTrip.cancellation_reason;
         if (!effectiveCancel) {
-          return NextResponse.json(
+          return noStoreJson(
             { ok: false, message: "Stage Gate: A Cancellation Reason is required to cancel a confirmed journey." },
             { status: 400 }
           );
@@ -824,7 +824,7 @@ export async function PATCH(request: Request) {
     if (bookingProbability !== undefined) {
       const probNum = Number(bookingProbability);
       if (![0, 20, 40, 60, 80, 100].includes(probNum)) {
-        return NextResponse.json(
+        return noStoreJson(
           { ok: false, message: "Invalid booking probability. Allowed values: 20, 40, 60, 80, 100." },
           { status: 400 }
         );
@@ -842,7 +842,7 @@ export async function PATCH(request: Request) {
           ? Number(tripPatch.booking_probability)
           : Number(existingTrip.booking_probability || 0);
       if (effectiveProb <= 0) {
-        return NextResponse.json(
+        return noStoreJson(
           {
             ok: false,
             message: "Booking probability (20%–100%) is required when moving a trip to Curation & Quotes.",
@@ -901,10 +901,28 @@ export async function PATCH(request: Request) {
 
       if (!approvalRes.ok) {
         const errText = await approvalRes.text();
-        return NextResponse.json(
+        return noStoreJson(
           { ok: false, message: `Failed to submit financial approval request: ${errText}` },
           { status: 502 }
         );
+      }
+
+      try {
+        const { dispatchRoleTargetedPushEvent } = await import("@/lib/portal/push-events");
+        const dealCode = String(existingTrip.deal_reference_id || id);
+        await dispatchRoleTargetedPushEvent({
+          roles: ["super_admin", "administrator", "privilege_user"],
+          alertType: "financial_approval_pending",
+          entityId: `${id}:${Date.now()}`,
+          priority: "standard",
+          safeTitle: "Financial approval pending",
+          safeBody: `Financial update on ${dealCode} awaiting approval — tap to review`,
+          route: `/deal/${id}`,
+          dealId: id,
+          dealCode,
+        });
+      } catch (pushErr) {
+        console.error("[crm/trips] non-blocking push error:", pushErr);
       }
     }
 
@@ -920,7 +938,7 @@ export async function PATCH(request: Request) {
 
     if (!patchRes.ok) {
       const errText = await patchRes.text();
-      return NextResponse.json(
+      return noStoreJson(
         { ok: false, message: `Failed to update trip: ${errText}` },
         { status: 502 }
       );
@@ -1014,7 +1032,7 @@ export async function PATCH(request: Request) {
       }
     }
 
-    return NextResponse.json({
+    return noStoreJson({
       ok: true,
       trip: updatedTrip,
       pendingFinancialApproval,
@@ -1024,7 +1042,7 @@ export async function PATCH(request: Request) {
     });
   } catch (err: any) {
     console.error("Trips PATCH error:", err);
-    return NextResponse.json(
+    return noStoreJson(
       { ok: false, message: err.message || "Failed to update trip." },
       { status: 500 }
     );

@@ -91,8 +91,18 @@ export async function deleteSupabaseUserByEmail(email: string): Promise<{
       console.warn("Supabase auth.users query warning:", e.message);
     }
 
-    // 2. Delete from public.workspace_users (reassign audit log FK if needed)
+    // 2. Revoke active devices/push tokens & Supabase sessions, then delete from public.workspace_users
     if (authUserId) {
+      try {
+        const { revokeAllStaffDevicesForUser } = await import("@/lib/portal/staff-devices");
+        await revokeAllStaffDevicesForUser({
+          userId: authUserId,
+          reason: "staff_deleted",
+        });
+      } catch (e: any) {
+        console.warn("Staff device revocation warning on delete:", e.message);
+      }
+      await revokeSupabaseUserSessions(authUserId);
       try {
         const delWuRes = await fetch(`${projectUrl}/rest/v1/workspace_users?user_id=eq.${authUserId}`, {
           method: "DELETE",
@@ -217,9 +227,31 @@ export async function setSupabaseUserActiveStatus(
         signal: AbortSignal.timeout(6000),
       });
 
-      // 2b. Immediately revoke active Supabase Auth sessions when deactivating
+      // 2b. Immediately revoke active Supabase Auth sessions & staff_devices when deactivating
       if (!active) {
         await revokeSupabaseUserSessions(authUserId);
+        await fetch(
+          `${projectUrl}/rest/v1/staff_devices?user_id=eq.${encodeURIComponent(authUserId)}&revoked_at=is.null`,
+          {
+            method: "PATCH",
+            headers,
+            body: JSON.stringify({
+              revoked_at: nowIso,
+              revoked_by: actorId || null,
+              revoke_reason: "staff_deactivated",
+            }),
+            signal: AbortSignal.timeout(5000),
+          }
+        ).catch(() => {});
+        await fetch(
+          `${projectUrl}/rest/v1/device_push_tokens?user_id=eq.${encodeURIComponent(authUserId)}`,
+          {
+            method: "PATCH",
+            headers,
+            body: JSON.stringify({ is_active: false, updated_at: nowIso }),
+            signal: AbortSignal.timeout(5000),
+          }
+        ).catch(() => {});
       }
 
       // 3. Log event to public.workspace_audit_log
