@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { getSupabaseAdminConfig } from "@/lib/supabase/admin";
-import { getAdminHeaders, hasProhibitedBrandTerm, logTripEvent, resolveStaffCaller } from "@/lib/portal/trip-helpers";
+import { checkDeskUserTripOwnership, getAdminHeaders, hasProhibitedBrandTerm, logTripEvent, resolveStaffCaller } from "@/lib/portal/trip-helpers";
 import { renderOfficialLetterheadHtml, type LetterheadTemplateType } from "@/lib/portal/letterhead-templates";
 
 export const runtime = "nodejs";
@@ -56,6 +56,11 @@ export async function POST(
   if (!trip) {
     return NextResponse.json({ ok: false, message: "Trip not found" }, { status: 404 });
   }
+  const ownershipBlock = checkDeskUserTripOwnership({
+    caller,
+    existingLeadOwnerId: (trip.lead_owner_id as string | null) ?? null,
+  });
+  if (ownershipBlock) return ownershipBlock;
 
   const cust = trip.workspace_customers as {
     primary_name?: string;

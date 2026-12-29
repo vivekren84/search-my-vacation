@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { getSupabaseAdminConfig } from "@/lib/supabase/admin";
-import { getAdminHeaders, logTripEvent, resolveStaffCaller } from "@/lib/portal/trip-helpers";
+import { getAdminHeaders, logTripEvent, requireTripOwnershipForDeskUser, resolveStaffCaller } from "@/lib/portal/trip-helpers";
 
 export const runtime = "nodejs";
 
@@ -35,6 +35,13 @@ export async function POST(
   if (!config) {
     return NextResponse.json({ ok: false, message: "Database not configured" }, { status: 500 });
   }
+  const ownershipBlock = await requireTripOwnershipForDeskUser({
+    projectUrl: config.projectUrl,
+    secretKey: config.secretKey,
+    tripId: id,
+    caller,
+  });
+  if (ownershipBlock) return ownershipBlock;
 
   const body = (await request.json().catch(() => ({}))) as {
     incidentType?: string;

@@ -1,11 +1,13 @@
 import { NextResponse } from "next/server";
 import { getSupabaseAdminConfig } from "@/lib/supabase/admin";
 import {
+  checkDeskUserTripOwnership,
   computeFormula1Financials,
   DIRECT_FINANCIAL_ROLES,
   getAdminHeaders,
   hasProhibitedBrandTerm,
   logTripEvent,
+  noStoreJson,
   resolveStaffCaller,
 } from "@/lib/portal/trip-helpers";
 
@@ -182,6 +184,18 @@ export async function POST(
     if (!trip) {
       return NextResponse.json({ ok: false, message: "Journey not found." }, { status: 404 });
     }
+
+    if (caller.authStatus !== 200 || !caller.email) {
+      return noStoreJson(
+        { ok: false, code: caller.authCode || "UNAUTHORIZED", message: "Unauthorized" },
+        { status: caller.authStatus === 403 ? 403 : 401 }
+      );
+    }
+    const ownershipBlock = checkDeskUserTripOwnership({
+      caller,
+      existingLeadOwnerId: trip.lead_owner_id ?? null,
+    });
+    if (ownershipBlock) return ownershipBlock;
 
     // 1. Clone Journey (US-154-02)
     if (action === "clone") {
@@ -405,7 +419,7 @@ export async function POST(
             priority: "standard",
             safeTitle: "Financial approval pending",
             safeBody: `Amendment on ${dealCode} awaiting financial approval — tap to review`,
-            route: `/deal/${id}`,
+            route: `/(tabs)/trips/${id}`,
             dealId: id,
             dealCode,
           });

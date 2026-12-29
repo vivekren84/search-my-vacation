@@ -1,6 +1,6 @@
-import { NextResponse } from "next/server";
 import { AUTHORIZED_STAFF_ACCOUNTS, portalOtpStore, findStaffByEmailOrPhone } from "../store";
 import { getSupabaseStaffUserByEmailOrPhone } from "@/lib/supabase/admin";
+import { noStoreJson } from "@/lib/portal/trip-helpers";
 
 export const runtime = "nodejs";
 
@@ -10,7 +10,7 @@ export async function POST(request: Request) {
     const { identifier, channel } = body;
 
     if (!identifier || typeof identifier !== "string" || !identifier.trim()) {
-      return NextResponse.json(
+      return noStoreJson(
         { ok: false, message: "Please enter your email or registered mobile number." },
         { status: 400 }
       );
@@ -29,14 +29,14 @@ export async function POST(request: Request) {
 
     if (!staff) {
       // PO MANDATED GUARDRAIL MESSAGE
-      return NextResponse.json(
+      return noStoreJson(
         { ok: false, message: "Account not recognized. Traveller accounts opening soon" },
         { status: 404 }
       );
     }
 
     if (staff.status === "Inactive" || staff.deactivatedAt) {
-      return NextResponse.json(
+      return noStoreJson(
         { ok: false, message: "Account has been deactivated. Please contact your Super Administrator." },
         { status: 403 }
       );
@@ -44,7 +44,7 @@ export async function POST(request: Request) {
 
     // Require first-time password setup before allowing single-channel OTP sign in
     if (staff.requiresPasswordChange) {
-      return NextResponse.json(
+      return noStoreJson(
         {
           ok: false,
           message:
@@ -166,7 +166,7 @@ export async function POST(request: Request) {
 
     const destination = channel === "sms" ? `${staff.phoneE164} & ${staff.email}` : staff.email;
 
-    return NextResponse.json({
+    return noStoreJson({
       ok: true,
       destination,
       channel: channel === "sms" ? "sms" : "email",
@@ -179,7 +179,7 @@ export async function POST(request: Request) {
     });
   } catch (err: any) {
     console.error("Portal OTP send error:", err);
-    return NextResponse.json(
+    return noStoreJson(
       { ok: false, message: "Failed to dispatch verification code. Please try again." },
       { status: 500 }
     );

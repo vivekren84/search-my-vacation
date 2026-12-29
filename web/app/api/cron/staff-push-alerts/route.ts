@@ -1,7 +1,6 @@
-import { NextResponse } from "next/server";
 import { getSupabaseAdminConfig } from "@/lib/supabase/admin";
 import { verifyCronSecret } from "@/lib/portal/cron-auth";
-import { getAdminHeaders } from "@/lib/portal/trip-helpers";
+import { getAdminHeaders, noStoreJson } from "@/lib/portal/trip-helpers";
 import { getIstDateIso, isTerminalTripRecord } from "@/shared/placard-rules";
 import {
   dispatchStaffPushAlerts,
@@ -14,12 +13,12 @@ export const dynamic = "force-dynamic";
 
 export async function GET(request: Request) {
   if (!verifyCronSecret(request)) {
-    return NextResponse.json({ ok: false, message: "Unauthorized" }, { status: 401 });
+    return noStoreJson({ ok: false, message: "Unauthorized" }, { status: 401 });
   }
 
   const config = getSupabaseAdminConfig();
   if (!config) {
-    return NextResponse.json({ ok: false, message: "Database not configured" }, { status: 500 });
+    return noStoreJson({ ok: false, message: "Database not configured" }, { status: 500 });
   }
 
   const headers = getAdminHeaders(config.secretKey);
@@ -35,7 +34,7 @@ export async function GET(request: Request) {
 
   const acquired = lockRes?.ok ? Boolean(await lockRes.json().catch(() => false)) : false;
   if (!acquired) {
-    return NextResponse.json({ ok: true, skipped: true, reason: "lease_held" });
+    return noStoreJson({ ok: true, skipped: true, reason: "lease_held" });
   }
 
   try {
@@ -198,7 +197,7 @@ export async function GET(request: Request) {
       queuedCount += r.queued;
     }
 
-    return NextResponse.json({
+    return noStoreJson({
       ok: true,
       receiptsChecked,
       digestsSent,

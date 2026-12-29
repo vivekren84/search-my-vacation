@@ -59,3 +59,20 @@ export interface StaffAuthSessionResponse {
     phoneE164?: string;
   };
 }
+
+export interface StaffLoginRequest {
+  identifier: string;
+  password: string;
+  device?: Partial<MobileDeviceMetadata>;
+}
+
+export interface StaffOtpVerifyRequest {
+  identifier: string;
+  code: string;
+  device?: Partial<MobileDeviceMetadata>;
+}
+
+export interface StaffRefreshRequest {
+  refreshToken?: string;
+  device?: Partial<MobileDeviceMetadata>;
+}

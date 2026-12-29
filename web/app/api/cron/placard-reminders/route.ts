@@ -96,7 +96,7 @@ async function runPlacardReminderCron(request: Request) {
             alertType: "t2_placard",
             dealId: String(t.id),
             dealCode,
-            route: `/deal/${String(t.id)}`,
+            route: `/(tabs)/trips/${String(t.id)}`,
           },
         });
       }

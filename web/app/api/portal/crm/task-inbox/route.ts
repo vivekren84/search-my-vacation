@@ -2,7 +2,7 @@ import { isRaahiCrmEnabled } from "@/config/raahi.config";
 import { getSupabaseAdminConfig } from "@/lib/supabase/admin";
 import { getIstDateIso } from "@/lib/portal/placard-reminders";
 import { isQuote45DayAlertDue } from "@/lib/portal/quote-alerts";
-import { DIRECT_FINANCIAL_ROLES, getAdminHeaders, logTripEvent, noStoreJson, resolveStaffCaller } from "@/lib/portal/trip-helpers";
+import { DIRECT_FINANCIAL_ROLES, FINANCIAL_VIEW_ROLES, getAdminHeaders, logTripEvent, noStoreJson, resolveStaffCaller } from "@/lib/portal/trip-helpers";
 
 export const runtime = "nodejs";
 
@@ -43,6 +43,7 @@ export async function GET(request: Request) {
 
   const { searchParams } = new URL(request.url);
   const canViewTeam = DIRECT_FINANCIAL_ROLES.has(caller.role);
+  const canViewFinancialTasks = FINANCIAL_VIEW_ROLES.has(caller.role);
   const scope = canViewTeam && searchParams.get("scope") === "team" ? "team" : "mine";
   const headers = getAdminHeaders(config.secretKey);
 
@@ -59,7 +60,7 @@ export async function GET(request: Request) {
       `${config.projectUrl}/rest/v1/workspace_trips?deal_stage=in.(Enquiry,In%20Progress,Proposal%20Sent,Booked/Won,In%20Travel,On%20Hold)&select=id,deal_reference_id,destination,trip_type,deal_stage,trip_status,is_archived,lead_owner_id,start_date,end_date,travel_month,travel_year,booking_probability,quote_45d_alert_done_at,quote_expiry_date,quote_status,balance_due,visa_status,visa_appointment_date,visa_reminder_enabled,updated_at,workspace_customers(primary_name)&order=updated_at.asc&limit=300`,
       { method: "GET", headers, signal: AbortSignal.timeout(6000) }
     ),
-    canViewTeam
+    canViewFinancialTasks
       ? fetch(
           `${config.projectUrl}/rest/v1/workspace_vendor_payouts?payout_status=neq.Paid&select=id,trip_id,tranche_label,amount_inr,due_date,payout_status,workspace_trips(deal_reference_id,destination,lead_owner_id,workspace_customers(primary_name))&order=due_date.asc&limit=100`,
           { method: "GET", headers, signal: AbortSignal.timeout(5000) }
@@ -288,8 +289,8 @@ export async function GET(request: Request) {
     }
   }
 
-  // 4. Vendor Payout Due Alerts (privilege_user+ only)
-  if (canViewTeam) {
+  // 4. Vendor Payout Due Alerts (read-only display for FINANCIAL_VIEW_ROLES; execution gated on payouts route)
+  if (canViewFinancialTasks) {
     for (const p of payouts) {
       const trip = p.workspace_trips as {
         deal_reference_id?: string;
@@ -467,6 +468,12 @@ export async function POST(request: Request) {
       return noStoreJson({ ok: false, message: "Failed to mark callback task completed" }, { status: 500 });
     }
   } else if ((body.action === "approve" || body.action === "reject" || body.action === "done") && taskId.startsWith("idchg-")) {
+    if (!DIRECT_FINANCIAL_ROLES.has(caller.role)) {
+      return noStoreJson(
+        { ok: false, message: "Only Privilege User, Administrator, or Super Admin can action identifier change requests" },
+        { status: 403 }
+      );
+    }
     const chgId = taskId.slice(6);
     const lookupRes = await fetch(
       `${config.projectUrl}/rest/v1/customer_identifier_change_requests?id=eq.${encodeURIComponent(chgId)}&select=id,customer_id,field_type,current_value,requested_value,status&limit=1`,
