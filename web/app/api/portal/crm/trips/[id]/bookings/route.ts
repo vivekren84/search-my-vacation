@@ -4,6 +4,7 @@ import {
   getAdminHeaders,
   hasProhibitedBrandTerm,
   logTripEvent,
+  requireTripOwnershipForDeskUser,
   resolveStaffCaller,
 } from "@/lib/portal/trip-helpers";
 
@@ -94,6 +95,14 @@ export async function POST(
     }
 
     const caller = await resolveStaffCaller(request, callerEmail, callerName, callerRole);
+    const ownershipBlock = await requireTripOwnershipForDeskUser({
+      projectUrl: config.projectUrl,
+      secretKey: config.secretKey,
+      tripId: id,
+      caller,
+    });
+    if (ownershipBlock) return ownershipBlock;
+
     const headers = getAdminHeaders(config.secretKey, { Prefer: "return=representation" });
 
     const insertRes = await fetch(`${config.projectUrl}/rest/v1/workspace_trip_bookings`, {
@@ -161,6 +170,14 @@ export async function PATCH(
     }
 
     const caller = await resolveStaffCaller(request, callerEmail, callerName, callerRole);
+    const ownershipBlock = await requireTripOwnershipForDeskUser({
+      projectUrl: config.projectUrl,
+      secretKey: config.secretKey,
+      tripId: id,
+      caller,
+    });
+    if (ownershipBlock) return ownershipBlock;
+
     const headers = getAdminHeaders(config.secretKey, { Prefer: "return=representation" });
 
     const patch: Record<string, any> = { updated_at: new Date().toISOString() };
@@ -213,6 +230,15 @@ export async function DELETE(
     if (!config) {
       return NextResponse.json({ ok: false, message: "Database configuration missing." }, { status: 500 });
     }
+    const caller = await resolveStaffCaller(request);
+    const ownershipBlock = await requireTripOwnershipForDeskUser({
+      projectUrl: config.projectUrl,
+      secretKey: config.secretKey,
+      tripId: id,
+      caller,
+    });
+    if (ownershipBlock) return ownershipBlock;
+
     const headers = getAdminHeaders(config.secretKey);
     await fetch(
       `${config.projectUrl}/rest/v1/workspace_trip_bookings?id=eq.${encodeURIComponent(bookingId)}&trip_id=eq.${encodeURIComponent(id)}`,

@@ -1,5 +1,5 @@
 import { getSupabaseAdminConfig } from "@/lib/supabase/admin";
-import { DIRECT_FINANCIAL_ROLES, getAdminHeaders, logTripEvent, noStoreJson, resolveStaffCaller } from "@/lib/portal/trip-helpers";
+import { DIRECT_FINANCIAL_ROLES, FINANCIAL_VIEW_ROLES, getAdminHeaders, logTripEvent, noStoreJson, resolveStaffCaller } from "@/lib/portal/trip-helpers";
 
 export const runtime = "nodejs";
 
@@ -53,8 +53,8 @@ export async function GET(
   if (!caller.email) {
     return noStoreJson({ ok: false, message: "Unauthorized" }, { status: 401 });
   }
-  if (!DIRECT_FINANCIAL_ROLES.has(caller.role)) {
-    return noStoreJson({ ok: false, message: "Financial access restricted to Privilege User or above" }, { status: 403 });
+  if (!FINANCIAL_VIEW_ROLES.has(caller.role)) {
+    return noStoreJson({ ok: false, message: "Financial access restricted to active staff." }, { status: 403 });
   }
 
   const config = getSupabaseAdminConfig();

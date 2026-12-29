@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { getSupabaseAdminConfig } from "@/lib/supabase/admin";
-import { getAdminHeaders, resolveStaffCaller } from "@/lib/portal/trip-helpers";
+import { getAdminHeaders, requireTripOwnershipForDeskUser, resolveStaffCaller } from "@/lib/portal/trip-helpers";
 
 export const runtime = "nodejs";
 
@@ -50,6 +50,13 @@ export async function POST(
     if (!config) {
       return NextResponse.json({ ok: false, message: "Database configuration missing." }, { status: 500 });
     }
+    const ownershipBlock = await requireTripOwnershipForDeskUser({
+      projectUrl: config.projectUrl,
+      secretKey: config.secretKey,
+      tripId: id,
+      caller,
+    });
+    if (ownershipBlock) return ownershipBlock;
 
     const safeName = fileName.replace(/[^a-zA-Z0-9._-]/g, "_");
     const storagePath = `${id}/${Date.now()}_${safeName}`;

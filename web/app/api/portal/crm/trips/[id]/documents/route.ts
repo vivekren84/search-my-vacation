@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { getSupabaseAdminConfig } from "@/lib/supabase/admin";
-import { getAdminHeaders, resolveStaffCaller } from "@/lib/portal/trip-helpers";
+import { getAdminHeaders, requireTripOwnershipForDeskUser, resolveStaffCaller } from "@/lib/portal/trip-helpers";
 
 export const runtime = "nodejs";
 
@@ -120,6 +120,14 @@ export async function POST(
       }
 
       const caller = await resolveStaffCaller(request, body.callerEmail || "", body.callerName || "", body.callerRole || "");
+      const ownershipBlock = await requireTripOwnershipForDeskUser({
+        projectUrl: config.projectUrl,
+        secretKey: config.secretKey,
+        tripId: id,
+        caller,
+      });
+      if (ownershipBlock) return ownershipBlock;
+
       return saveDocumentMetadataAndSyncReadiness({
         config,
         tripId: id,
@@ -151,6 +159,14 @@ export async function POST(
     }
 
     const caller = await resolveStaffCaller(request, callerEmail, callerName, callerRole);
+    const ownershipBlock = await requireTripOwnershipForDeskUser({
+      projectUrl: config.projectUrl,
+      secretKey: config.secretKey,
+      tripId: id,
+      caller,
+    });
+    if (ownershipBlock) return ownershipBlock;
+
     const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, "_");
     const storagePath = `${id}/${Date.now()}_${safeName}`;
     const arrayBuf = await file.arrayBuffer();

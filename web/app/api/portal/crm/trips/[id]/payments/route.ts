@@ -5,6 +5,7 @@ import {
   getAdminHeaders,
   hasProhibitedBrandTerm,
   logTripEvent,
+  requireTripOwnershipForDeskUser,
   resolveStaffCaller,
   syncTripPaymentStatus,
 } from "@/lib/portal/trip-helpers";
@@ -75,6 +76,14 @@ export async function POST(
     }
 
     const caller = await resolveStaffCaller(request, callerEmail, callerName, callerRole);
+    const ownershipBlock = await requireTripOwnershipForDeskUser({
+      projectUrl: config.projectUrl,
+      secretKey: config.secretKey,
+      tripId: id,
+      caller,
+    });
+    if (ownershipBlock) return ownershipBlock;
+
     const isDirect = DIRECT_FINANCIAL_ROLES.has(caller.role);
     const nowIso = new Date().toISOString();
     const headers = getAdminHeaders(config.secretKey, { Prefer: "return=representation" });

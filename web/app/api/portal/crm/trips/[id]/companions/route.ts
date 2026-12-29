@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { getSupabaseAdminConfig } from "@/lib/supabase/admin";
-import { getAdminHeaders, hasProhibitedBrandTerm, requireStaffCaller } from "@/lib/portal/trip-helpers";
+import { getAdminHeaders, hasProhibitedBrandTerm, requireStaffCaller, requireTripOwnershipForDeskUser } from "@/lib/portal/trip-helpers";
 import { validateHouseholdMemberInput } from "@/lib/validations/household";
 
 export const runtime = "nodejs";
@@ -38,6 +38,14 @@ export async function POST(
     if (!config) {
       return NextResponse.json({ ok: false, message: "Database configuration missing." }, { status: 500 });
     }
+    const ownershipBlock = await requireTripOwnershipForDeskUser({
+      projectUrl: config.projectUrl,
+      secretKey: config.secretKey,
+      tripId: id,
+      caller: auth.caller,
+    });
+    if (ownershipBlock) return ownershipBlock;
+
     const headers = getAdminHeaders(config.secretKey, { Prefer: "return=representation" });
 
     let resolvedCompanionId = companionId;
@@ -161,6 +169,14 @@ export async function DELETE(
     if (!config) {
       return NextResponse.json({ ok: false, message: "Database configuration missing." }, { status: 500 });
     }
+    const ownershipBlock = await requireTripOwnershipForDeskUser({
+      projectUrl: config.projectUrl,
+      secretKey: config.secretKey,
+      tripId: id,
+      caller: auth.caller,
+    });
+    if (ownershipBlock) return ownershipBlock;
+
     await fetch(
       `${config.projectUrl}/rest/v1/workspace_trip_companions?id=eq.${encodeURIComponent(linkId)}&trip_id=eq.${encodeURIComponent(id)}`,
       { method: "DELETE", headers: getAdminHeaders(config.secretKey), signal: AbortSignal.timeout(5000) }

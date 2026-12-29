@@ -49,5 +49,9 @@ export async function GET(request: Request) {
     };
   });
 
-  return noStoreJson({ ok: true, devices: enriched });
+  return noStoreJson({
+    ok: true,
+    currentDeviceId: auth.caller.deviceId || null,
+    devices: enriched,
+  });
 }

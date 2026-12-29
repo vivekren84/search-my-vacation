@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { getSupabaseAdminConfig } from "@/lib/supabase/admin";
-import { DIRECT_FINANCIAL_ROLES, getAdminHeaders, logTripEvent, resolveStaffCaller } from "@/lib/portal/trip-helpers";
+import { checkDeskUserTripOwnership, DIRECT_FINANCIAL_ROLES, getAdminHeaders, logTripEvent, resolveStaffCaller } from "@/lib/portal/trip-helpers";
 import { deriveBillNumberFromPo, enqueueZohoSyncJob, zohoBooksRequest } from "@/lib/zoho/books-client";
 
 export const runtime = "nodejs";
@@ -45,6 +45,11 @@ export async function POST(
   if (!trip) {
     return NextResponse.json({ ok: false, message: "Trip not found" }, { status: 404 });
   }
+  const ownershipBlock = checkDeskUserTripOwnership({
+    caller,
+    existingLeadOwnerId: (trip.lead_owner_id as string | null) ?? null,
+  });
+  if (ownershipBlock) return ownershipBlock;
 
   // CRM-17-13 Guardrail: Never fire outbound SO/INV creation for already-reconciled Zoho deals
   if (

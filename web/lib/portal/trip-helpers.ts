@@ -24,6 +24,13 @@ export const DIRECT_FINANCIAL_ROLES = new Set([
   "privilege_user",
 ]);
 
+export const FINANCIAL_VIEW_ROLES = new Set([
+  "super_admin",
+  "administrator",
+  "privilege_user",
+  "desk_user",
+]);
+
 export const ADMIN_ONLY_ROLES = new Set(["super_admin", "administrator"]);
 
 export function hasProhibitedBrandTerm(payload: unknown): boolean {
@@ -237,6 +244,100 @@ export async function requireStaffCaller(
     }
   }
   return { ok: true, caller };
+}
+
+/**
+ * Rule A.3 Ownership Guard:
+ * - privilege_user, administrator, super_admin: unrestricted.
+ * - desk_user: may only mutate journeys assigned to them (lead_owner_id === caller.userId),
+ *   or self-assign an unassigned journey (lead_owner_id === null -> caller.userId) when
+ *   allowUnassignedSelfAssign is true.
+ */
+export function checkDeskUserTripOwnership(params: {
+  caller: ResolvedStaffCaller;
+  existingLeadOwnerId: string | null | undefined;
+  allowUnassignedSelfAssign?: boolean;
+  requestedLeadOwnerId?: string | null | undefined;
+}): NextResponse | null {
+  const { caller, existingLeadOwnerId, allowUnassignedSelfAssign, requestedLeadOwnerId } = params;
+  if (caller.role !== "desk_user") {
+    return null;
+  }
+
+  if (existingLeadOwnerId) {
+    if (!caller.userId || existingLeadOwnerId !== caller.userId) {
+      return noStoreJson(
+        {
+          ok: false,
+          code: "FORBIDDEN",
+          message: "Forbidden: Desk Advisors can only modify journeys assigned to them.",
+        },
+        { status: 403 }
+      );
+    }
+    if (requestedLeadOwnerId !== undefined && (requestedLeadOwnerId || null) !== caller.userId) {
+      return noStoreJson(
+        {
+          ok: false,
+          code: "FORBIDDEN",
+          message: "Forbidden: Desk Advisors cannot reassign an owned journey.",
+        },
+        { status: 403 }
+      );
+    }
+    return null;
+  }
+
+  if (allowUnassignedSelfAssign && caller.userId && requestedLeadOwnerId === caller.userId) {
+    return null;
+  }
+
+  return noStoreJson(
+    {
+      ok: false,
+      code: "FORBIDDEN",
+      message: "Forbidden: Self-assign this unassigned journey before modifying it.",
+    },
+    { status: 403 }
+  );
+}
+
+/**
+ * Fetches trip lead_owner_id and enforces Rule A.3 for desk_user callers on sub-routes.
+ * Returns null when permitted, or a 401/403/404 NextResponse when blocked.
+ */
+export async function requireTripOwnershipForDeskUser(params: {
+  projectUrl: string;
+  secretKey: string;
+  tripId: string;
+  caller: ResolvedStaffCaller;
+}): Promise<NextResponse | null> {
+  const { projectUrl, secretKey, tripId, caller } = params;
+  if (caller.authStatus !== 200 || !caller.email) {
+    return noStoreJson(
+      { ok: false, code: caller.authCode || "UNAUTHORIZED", message: "Unauthorized" },
+      { status: caller.authStatus === 403 ? 403 : 401 }
+    );
+  }
+  if (caller.role !== "desk_user") {
+    return null;
+  }
+  const res = await fetch(
+    `${projectUrl}/rest/v1/workspace_trips?id=eq.${encodeURIComponent(tripId)}&select=id,lead_owner_id&limit=1`,
+    { headers: getAdminHeaders(secretKey), signal: AbortSignal.timeout(5000) }
+  );
+  if (!res.ok) {
+    return noStoreJson({ ok: false, message: "Failed to verify trip ownership." }, { status: 502 });
+  }
+  const rows = (await res.json()) as Array<{ id: string; lead_owner_id?: string | null }>;
+  const trip = rows?.[0];
+  if (!trip) {
+    return noStoreJson({ ok: false, message: "Journey not found." }, { status: 404 });
+  }
+  return checkDeskUserTripOwnership({
+    caller,
+    existingLeadOwnerId: trip.lead_owner_id ?? null,
+  });
 }
 
 export async function logTripEvent(params: {

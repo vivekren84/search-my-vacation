@@ -1,7 +1,9 @@
 import { getSupabaseAdminConfig } from "@/lib/supabase/admin";
 import {
   ADMIN_ONLY_ROLES,
+  checkDeskUserTripOwnership,
   DIRECT_FINANCIAL_ROLES,
+  FINANCIAL_VIEW_ROLES,
   getAdminHeaders,
   hasProhibitedBrandTerm,
   logTripEvent,
@@ -62,7 +64,7 @@ export async function GET(request: Request) {
     const channel = searchParams.get("channel")?.trim();
     const includeArchived = searchParams.get("includeArchived") === "true";
 
-    const isFinancialAuthorized = DIRECT_FINANCIAL_ROLES.has(auth.caller.role);
+    const isFinancialAuthorized = FINANCIAL_VIEW_ROLES.has(auth.caller.role);
 
     const config = getSupabaseAdminConfig();
     if (!config) {
@@ -569,6 +571,20 @@ export async function PATCH(request: Request) {
     const existingTrip = existingRows[0];
 
     const caller = await resolveStaffCaller(request, callerEmail, callerName, callerRole);
+    if (caller.authStatus !== 200 || !caller.email) {
+      return noStoreJson(
+        { ok: false, code: caller.authCode || "UNAUTHORIZED", message: "Unauthorized" },
+        { status: caller.authStatus === 403 ? 403 : 401 }
+      );
+    }
+    const ownershipBlock = checkDeskUserTripOwnership({
+      caller,
+      existingLeadOwnerId: existingTrip.lead_owner_id ?? null,
+      allowUnassignedSelfAssign: true,
+      requestedLeadOwnerId: leadOwnerId,
+    });
+    if (ownershipBlock) return ownershipBlock;
+
     const effectiveRole = caller.role;
     const nowIso = new Date().toISOString();
     const tripPatch: Record<string, any> = { updated_at: nowIso };
@@ -917,7 +933,7 @@ export async function PATCH(request: Request) {
           priority: "standard",
           safeTitle: "Financial approval pending",
           safeBody: `Financial update on ${dealCode} awaiting approval — tap to review`,
-          route: `/deal/${id}`,
+          route: `/(tabs)/trips/${id}`,
           dealId: id,
           dealCode,
         });

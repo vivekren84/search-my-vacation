@@ -4,6 +4,7 @@ import {
   getAdminHeaders,
   hasProhibitedBrandTerm,
   logTripEvent,
+  requireTripOwnershipForDeskUser,
   resolveStaffCaller,
 } from "@/lib/portal/trip-helpers";
 import {
@@ -65,6 +66,13 @@ export async function POST(
   if (!config) {
     return NextResponse.json({ ok: false, message: "Database not configured" }, { status: 500 });
   }
+  const ownershipBlock = await requireTripOwnershipForDeskUser({
+    projectUrl: config.projectUrl,
+    secretKey: config.secretKey,
+    tripId: id,
+    caller,
+  });
+  if (ownershipBlock) return ownershipBlock;
   const headers = getAdminHeaders(config.secretKey, { Prefer: "return=representation" });
 
   // Fetch latest snapshot to compute version_number + diff_summary

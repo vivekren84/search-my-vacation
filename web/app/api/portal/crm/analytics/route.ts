@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { getSupabaseAdminConfig } from "@/lib/supabase/admin";
-import { ADMIN_ONLY_ROLES, DIRECT_FINANCIAL_ROLES, getAdminHeaders, resolveStaffCaller } from "@/lib/portal/trip-helpers";
+import { ADMIN_ONLY_ROLES, DIRECT_FINANCIAL_ROLES, FINANCIAL_VIEW_ROLES, getAdminHeaders, resolveStaffCaller } from "@/lib/portal/trip-helpers";
 
 export const runtime = "nodejs";
 
@@ -22,6 +22,7 @@ export async function GET(request: Request) {
 
   const isExecutive = ADMIN_ONLY_ROLES.has(caller.role);
   const isPrivilege = DIRECT_FINANCIAL_ROLES.has(caller.role) && !isExecutive;
+  const canViewFinancials = FINANCIAL_VIEW_ROLES.has(caller.role);
   const isDesk = !isExecutive && !isPrivilege;
 
   if (format === "csv" && !isExecutive) {
@@ -34,7 +35,7 @@ export async function GET(request: Request) {
       `${config.projectUrl}/rest/v1/workspace_trips?select=id,deal_reference_id,deal_channel,customer_id,lead_owner_id,destination,travel_year,deal_stage,quote_price,actual_cost,gst_amount,profit,amount_received,balance_due,start_date&limit=2000`,
       { method: "GET", headers, signal: AbortSignal.timeout(8000) }
     ),
-    !isDesk
+    canViewFinancials
       ? fetch(
           `${config.projectUrl}/rest/v1/workspace_vendor_payouts?payout_status=neq.Paid&select=amount_inr,due_date,payout_status`,
           { method: "GET", headers, signal: AbortSignal.timeout(5000) }
@@ -50,12 +51,28 @@ export async function GET(request: Request) {
     trips = trips.filter((t) => String(t.travel_year || "") === yearFilter);
   }
 
-  // desk_user: Personal pipeline snapshot ONLY (zero company margins, vendor net costs, or cashflow totals)
+  const wonTrips = trips.filter((t) =>
+    ["Booked/Won", "In Travel", "Complete"].includes(String(t.deal_stage || ""))
+  );
+  const totalReceivable = wonTrips.reduce((s, t) => s + Math.max(0, Number(t.balance_due ?? 0)), 0);
+  const payouts = payoutsRes && payoutsRes.ok ? ((await payoutsRes.json()) as Array<{ amount_inr?: number; due_date?: string }>) : [];
+  const todayIso = new Date().toISOString().slice(0, 10);
+  const totalVendorPayable = payouts.reduce((s, p) => s + Number(p.amount_inr ?? 0), 0);
+  const overdueVendorPayable = payouts
+    .filter((p) => (p.due_date || "") < todayIso)
+    .reduce((s, p) => s + Number(p.amount_inr ?? 0), 0);
+  const totalQuotePrice = wonTrips.reduce((s, t) => s + Number(t.quote_price ?? 0), 0);
+  const totalActualCost = wonTrips.reduce((s, t) => s + Number(t.actual_cost ?? 0), 0);
+  const totalNetProfit = wonTrips.reduce((s, t) => s + Number(t.profit ?? 0), 0);
+  const totalGstAmount = wonTrips.reduce((s, t) => s + Number(t.gst_amount ?? 0), 0);
+  const avgMarginPercent =
+    totalQuotePrice > 0 ? Math.round((totalNetProfit / totalQuotePrice) * 1000) / 10 : 0;
+
+  // desk_user: Personal pipeline snapshot + read-only margins & schedules (Rule B)
   if (isDesk) {
     const myTrips = caller.userId
       ? trips.filter((t) => String(t.lead_owner_id || "") === caller.userId)
       : [];
-    const todayIso = new Date().toISOString().slice(0, 10);
     return NextResponse.json({
       ok: true,
       tier: "desk_user",
@@ -68,6 +85,18 @@ export async function GET(request: Request) {
           (t) => typeof t.start_date === "string" && t.start_date >= todayIso && t.deal_stage === "Booked/Won"
         ).length,
       },
+      margins: {
+        totalQuotePrice,
+        totalActualCost,
+        totalNetProfit,
+        avgMarginPercent,
+        totalGstAmount,
+      },
+      schedules: {
+        totalReceivable,
+        totalVendorPayable,
+        overdueVendorPayable,
+      },
     });
   }
 
@@ -76,17 +105,6 @@ export async function GET(request: Request) {
     const st = String(t.deal_stage || "Enquiry");
     stageCounts[st] = (stageCounts[st] || 0) + 1;
   }
-
-  const wonTrips = trips.filter((t) =>
-    ["Booked/Won", "In Travel", "Complete"].includes(String(t.deal_stage || ""))
-  );
-  const totalReceivable = wonTrips.reduce((s, t) => s + Math.max(0, Number(t.balance_due ?? 0)), 0);
-  const payouts = payoutsRes && payoutsRes.ok ? ((await payoutsRes.json()) as Array<{ amount_inr?: number; due_date?: string }>) : [];
-  const todayIso = new Date().toISOString().slice(0, 10);
-  const totalVendorPayable = payouts.reduce((s, p) => s + Number(p.amount_inr ?? 0), 0);
-  const overdueVendorPayable = payouts
-    .filter((p) => (p.due_date || "") < todayIso)
-    .reduce((s, p) => s + Number(p.amount_inr ?? 0), 0);
 
   if (isPrivilege) {
     return NextResponse.json({
@@ -106,13 +124,7 @@ export async function GET(request: Request) {
   }
 
   // super_admin & administrator: Full Executive Margin, 5% GST, Cashflow & Repeat Share
-  const totalQuotePrice = wonTrips.reduce((s, t) => s + Number(t.quote_price ?? 0), 0);
-  const totalActualCost = wonTrips.reduce((s, t) => s + Number(t.actual_cost ?? 0), 0);
-  const totalNetProfit = wonTrips.reduce((s, t) => s + Number(t.profit ?? 0), 0);
-  const totalGstAmount = wonTrips.reduce((s, t) => s + Number(t.gst_amount ?? 0), 0);
   const totalCollected = wonTrips.reduce((s, t) => s + Number(t.amount_received ?? 0), 0);
-  const avgMarginPercent =
-    totalQuotePrice > 0 ? Math.round((totalNetProfit / totalQuotePrice) * 1000) / 10 : 0;
 
   const custCounts = new Map<string, number>();
   for (const t of wonTrips) {

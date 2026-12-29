@@ -10,6 +10,7 @@ import { SessionIdleGuard } from "@/components/portal/SessionIdleGuard";
 import { EditTripModal, EditableTrip, StaffOption } from "@/components/portal/EditTripModal";
 import { EditCustomerModal, EditableCustomer } from "@/components/portal/EditCustomerModal";
 import { EditStaffModal, EditableStaffMember } from "@/components/portal/EditStaffModal";
+import { ActiveStaffDevicesPanel } from "@/components/portal/ActiveStaffDevicesPanel";
 import { ItineraryBuilderPanel } from "@/components/portal/ItineraryBuilderPanel";
 import { NewJourneyModal, CustomerLookupOption, InboundLeadPrefill } from "@/components/portal/NewJourneyModal";
 import { InboundLeadsModal } from "@/components/portal/InboundLeadsModal";
@@ -4018,6 +4019,8 @@ COMMERCIAL & PRICING GOVERNANCE:
                 ))}
               </div>
             </div>
+
+            {isSuperAdmin && <ActiveStaffDevicesPanel teamMembers={teamMembers} />}
 
             {/* Section 2: Vendors & Document Vault */}
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">

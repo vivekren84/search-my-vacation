@@ -1033,7 +1033,7 @@ function UnifiedLoginInner({ passwordRotationTitle }: { passwordRotationTitle: s
       )}
 
       <footer className="px-6 py-4 text-center text-xs text-[#5B3712]/70 dark:text-zinc-500 border-t border-[#e4d2b5]/60 dark:border-white/5">
-        © {new Date().getFullYear()} Search My Vacation. Bespoke slow-travel journeys &amp; advisory workspace.
+        {`© ${new Date().getFullYear()} Search My Vacation. Bespoke slow-travel journeys & advisory workspace.`}
       </footer>
     </div>
   );
