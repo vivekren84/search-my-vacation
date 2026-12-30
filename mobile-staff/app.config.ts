@@ -3,7 +3,8 @@ import type { ConfigContext, ExpoConfig } from "expo/config";
 export default ({ config }: ConfigContext): ExpoConfig => {
   const googleServicesFile = process.env.GOOGLE_SERVICES_JSON?.trim() || undefined;
   const iosUrlScheme = process.env.EXPO_PUBLIC_GOOGLE_IOS_URL_SCHEME?.trim() || undefined;
-  const easProjectId = process.env.EAS_PROJECT_ID?.trim() || undefined;
+  const easProjectId = process.env.EAS_PROJECT_ID?.trim() || "33325a94-943e-4456-a3f1-bba4ff4108e7";
+
 
   const plugins: ExpoConfig["plugins"] = [
     "expo-router",
