@@ -54,7 +54,7 @@ const EMPTY_BUCKET_COPY: Record<TripBucketFilter, string> = {
 
 function fmtInr(n: number | null | undefined): string {
   if (n === null || n === undefined) return "—";
-  return `₹${Number(n).toLocaleString("en-IN")}`;
+  return `₹${Math.round(Number(n)).toLocaleString("en-IN")}`;
 }
 
 export default function TripsScreen() {
@@ -167,45 +167,47 @@ export default function TripsScreen() {
         </View>
       </View>
 
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        style={[styles.filterBar, { borderBottomColor: colors.border }]}
-        contentContainerStyle={styles.filterBarContent}
-      >
-        {(
-          [
-            { id: "active", label: `Active (${counts.active})` },
-            { id: "on_hold", label: `On Hold (${counts.on_hold})` },
-            { id: "complete", label: `Complete (${counts.complete})` },
-            { id: "lost_cancelled", label: `Lost/Cancelled (${counts.lost_cancelled})` },
-          ] as Array<{ id: TripBucketFilter; label: string }>
-        ).map((chip) => {
-          const active = bucketFilter === chip.id;
-          return (
-            <Pressable
-              key={chip.id}
-              onPress={() => setBucketFilter(chip.id)}
-              style={[
-                styles.filterChip,
-                {
-                  borderColor: active ? colors.accentGold : colors.border,
-                  backgroundColor: active ? colors.accentGold : colors.surface,
-                },
-              ]}
-            >
-              <Text
+      <View style={[styles.filterBarWrap, { borderBottomColor: colors.border }]}>
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          style={styles.filterBar}
+          contentContainerStyle={styles.filterBarContent}
+        >
+          {(
+            [
+              { id: "active", label: `Active (${counts.active})` },
+              { id: "on_hold", label: `On Hold (${counts.on_hold})` },
+              { id: "complete", label: `Complete (${counts.complete})` },
+              { id: "lost_cancelled", label: `Lost/Cancelled (${counts.lost_cancelled})` },
+            ] as Array<{ id: TripBucketFilter; label: string }>
+          ).map((chip) => {
+            const active = bucketFilter === chip.id;
+            return (
+              <Pressable
+                key={chip.id}
+                onPress={() => setBucketFilter(chip.id)}
                 style={[
-                  styles.filterChipTxt,
-                  { color: active ? colors.accentText : colors.textSecondary },
+                  styles.filterChip,
+                  {
+                    borderColor: active ? colors.accentGold : colors.border,
+                    backgroundColor: active ? colors.accentGold : colors.surface,
+                  },
                 ]}
               >
-                {chip.label}
-              </Text>
-            </Pressable>
-          );
-        })}
-      </ScrollView>
+                <Text
+                  style={[
+                    styles.filterChipTxt,
+                    { color: active ? colors.accentText : colors.textSecondary },
+                  ]}
+                >
+                  {chip.label}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </ScrollView>
+      </View>
 
       {totalDueReminders > 0 && !bannerDismissed && (
         <View
@@ -242,6 +244,7 @@ export default function TripsScreen() {
         <FlatList
           data={filteredTrips}
           keyExtractor={(item) => item.id}
+          style={styles.listFlex}
           contentContainerStyle={styles.list}
           refreshControl={
             <RefreshControl
@@ -374,10 +377,32 @@ const styles = StyleSheet.create({
   sub: { fontSize: 12, marginTop: 2 },
   countPill: { borderWidth: 1, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4 },
   countText: { fontSize: 11, fontWeight: "700" },
-  filterBar: { flexGrow: 0, borderBottomWidth: 1 },
-  filterBarContent: { paddingHorizontal: 16, paddingVertical: 10, gap: 8 },
-  filterChip: { borderWidth: 1, borderRadius: 999, paddingHorizontal: 12, paddingVertical: 6 },
-  filterChipTxt: { fontSize: 11, fontWeight: "800" },
+  filterBarWrap: { flexShrink: 0, borderBottomWidth: 1 },
+  filterBar: { flexGrow: 0, flexShrink: 0 },
+  filterBarContent: {
+    flexDirection: "row",
+    alignItems: "center",
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    gap: 8,
+  },
+  filterChip: {
+    borderWidth: 1,
+    borderRadius: 999,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    minHeight: 34,
+    justifyContent: "center",
+    alignItems: "center",
+  },
+  filterChipTxt: {
+    fontSize: 12,
+    lineHeight: 16,
+    fontWeight: "700",
+    includeFontPadding: false,
+    textAlignVertical: "center",
+  },
+  listFlex: { flex: 1 },
   reminderBanner: {
     flexDirection: "row",
     alignItems: "center",
