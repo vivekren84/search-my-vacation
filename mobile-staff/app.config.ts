@@ -9,6 +9,7 @@ export default ({ config }: ConfigContext): ExpoConfig => {
   const plugins: ExpoConfig["plugins"] = [
     "expo-router",
     "expo-secure-store",
+    "@react-native-vector-icons/ionicons",
     [
       "expo-splash-screen",
       {
