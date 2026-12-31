@@ -1,9 +1,10 @@
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   FlatList,
   Pressable,
   RefreshControl,
+  ScrollView,
   StyleSheet,
   Text,
   View,
@@ -25,9 +26,35 @@ import {
   type ActionRemindersData,
 } from "@/src/components/ActionRemindersModal";
 
+type TripBucketFilter = "active" | "on_hold" | "complete" | "lost_cancelled";
+
+function classifyTripBucket(trip: TripListItem): TripBucketFilter | "archived" {
+  const ds = (trip.dealStage || "").trim().toLowerCase();
+  const ts = (trip.tripStatus || "").trim().toLowerCase();
+  if (trip.isArchived === true || ds === "archived") return "archived";
+  if (["lost", "cancelled"].includes(ds) || ["lost", "cancelled"].includes(ts)) {
+    return "lost_cancelled";
+  }
+  if (ds === "on hold" || ts === "on hold") return "on_hold";
+  if (
+    ["completed", "complete", "closed won"].includes(ds) ||
+    ["completed", "complete", "returned"].includes(ts)
+  ) {
+    return "complete";
+  }
+  return "active";
+}
+
+const EMPTY_BUCKET_COPY: Record<TripBucketFilter, string> = {
+  active: "No active journeys found.",
+  on_hold: "No journeys on hold.",
+  complete: "No completed journeys found.",
+  lost_cancelled: "No lost or cancelled journeys found.",
+};
+
 function fmtInr(n: number | null | undefined): string {
   if (n === null || n === undefined) return "—";
-  return `₹${Number(n).toLocaleString("en-IN")}`;
+  return `₹${Math.round(Number(n)).toLocaleString("en-IN")}`;
 }
 
 export default function TripsScreen() {
@@ -35,6 +62,7 @@ export default function TripsScreen() {
   const { colors } = useSmvTheme();
   const { staff, biometricLocked } = useAuth();
   const [trips, setTrips] = useState<TripListItem[]>([]);
+  const [bucketFilter, setBucketFilter] = useState<TripBucketFilter>("active");
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -93,6 +121,32 @@ export default function TripsScreen() {
     void load();
   }, [load]);
 
+  const { buckets, counts } = useMemo(() => {
+    const grouped: Record<TripBucketFilter, TripListItem[]> = {
+      active: [],
+      on_hold: [],
+      complete: [],
+      lost_cancelled: [],
+    };
+    for (const t of trips) {
+      const b = classifyTripBucket(t);
+      if (b !== "archived") {
+        grouped[b].push(t);
+      }
+    }
+    return {
+      buckets: grouped,
+      counts: {
+        active: grouped.active.length,
+        on_hold: grouped.on_hold.length,
+        complete: grouped.complete.length,
+        lost_cancelled: grouped.lost_cancelled.length,
+      },
+    };
+  }, [trips]);
+
+  const filteredTrips = buckets[bucketFilter];
+
   const totalDueReminders =
     reminders.placards.length +
     reminders.departures.length +
@@ -109,8 +163,50 @@ export default function TripsScreen() {
           </Text>
         </View>
         <View style={[styles.countPill, { backgroundColor: colors.warningBg, borderColor: colors.accentGold }]}>
-          <Text style={[styles.countText, { color: colors.accentGold }]}>{trips.length} Active</Text>
+          <Text style={[styles.countText, { color: colors.accentGold }]}>{counts.active} Active</Text>
         </View>
+      </View>
+
+      <View style={[styles.filterBarWrap, { borderBottomColor: colors.border }]}>
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          style={styles.filterBar}
+          contentContainerStyle={styles.filterBarContent}
+        >
+          {(
+            [
+              { id: "active", label: `Active (${counts.active})` },
+              { id: "on_hold", label: `On Hold (${counts.on_hold})` },
+              { id: "complete", label: `Complete (${counts.complete})` },
+              { id: "lost_cancelled", label: `Lost/Cancelled (${counts.lost_cancelled})` },
+            ] as Array<{ id: TripBucketFilter; label: string }>
+          ).map((chip) => {
+            const active = bucketFilter === chip.id;
+            return (
+              <Pressable
+                key={chip.id}
+                onPress={() => setBucketFilter(chip.id)}
+                style={[
+                  styles.filterChip,
+                  {
+                    borderColor: active ? colors.accentGold : colors.border,
+                    backgroundColor: active ? colors.accentGold : colors.surface,
+                  },
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.filterChipTxt,
+                    { color: active ? colors.accentText : colors.textSecondary },
+                  ]}
+                >
+                  {chip.label}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </ScrollView>
       </View>
 
       {totalDueReminders > 0 && !bannerDismissed && (
@@ -146,8 +242,9 @@ export default function TripsScreen() {
         </View>
       ) : (
         <FlatList
-          data={trips}
+          data={filteredTrips}
           keyExtractor={(item) => item.id}
+          style={styles.listFlex}
           contentContainerStyle={styles.list}
           refreshControl={
             <RefreshControl
@@ -162,7 +259,7 @@ export default function TripsScreen() {
           ListEmptyComponent={
             <View style={[styles.emptyCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
               <Text style={[styles.emptyText, { color: colors.textMuted }]}>
-                No active journeys found.
+                {EMPTY_BUCKET_COPY[bucketFilter]}
               </Text>
             </View>
           }
@@ -217,7 +314,9 @@ export default function TripsScreen() {
                   {item.customerName}
                 </Text>
                 <Text style={[styles.meta, { color: colors.textMuted }]}>
-                  {item.dealStage} · {item.durationLabel} · Prob {item.bookingProbability}%
+                  {item.dealStage}
+                  {item.tripStatus ? ` · ${item.tripStatus}` : ""} · {item.durationLabel} · Prob{" "}
+                  {item.bookingProbability}%
                 </Text>
 
                 <View style={[styles.finRow, { borderTopColor: colors.border }]}>
@@ -278,6 +377,32 @@ const styles = StyleSheet.create({
   sub: { fontSize: 12, marginTop: 2 },
   countPill: { borderWidth: 1, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4 },
   countText: { fontSize: 11, fontWeight: "700" },
+  filterBarWrap: { flexShrink: 0, borderBottomWidth: 1 },
+  filterBar: { flexGrow: 0, flexShrink: 0 },
+  filterBarContent: {
+    flexDirection: "row",
+    alignItems: "center",
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    gap: 8,
+  },
+  filterChip: {
+    borderWidth: 1,
+    borderRadius: 999,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    minHeight: 34,
+    justifyContent: "center",
+    alignItems: "center",
+  },
+  filterChipTxt: {
+    fontSize: 12,
+    lineHeight: 16,
+    fontWeight: "700",
+    includeFontPadding: false,
+    textAlignVertical: "center",
+  },
+  listFlex: { flex: 1 },
   reminderBanner: {
     flexDirection: "row",
     alignItems: "center",
