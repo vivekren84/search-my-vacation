@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useState } from "react";
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Switch, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useSmvTheme, type ThemePreference } from "@/src/theme/tokens";
@@ -24,6 +24,30 @@ export default function ProfileScreen() {
     lockApp,
     signOut,
   } = useAuth();
+
+  const [locking, setLocking] = useState(false);
+  const [signingOut, setSigningOut] = useState(false);
+  const authActionBusy = locking || signingOut;
+
+  const handleLockApp = async () => {
+    if (authActionBusy) return;
+    setLocking(true);
+    try {
+      await lockApp();
+    } finally {
+      setLocking(false);
+    }
+  };
+
+  const handleSignOut = async () => {
+    if (authActionBusy) return;
+    setSigningOut(true);
+    try {
+      await signOut();
+    } finally {
+      setSigningOut(false);
+    }
+  };
 
   return (
     <SafeAreaView style={[styles.safe, { backgroundColor: colors.background }]}>
@@ -85,7 +109,7 @@ export default function ProfileScreen() {
               disabled={!biometricAvailable}
               onValueChange={(v) => void toggleBiometrics(v)}
               trackColor={{ false: colors.border, true: colors.accentGold }}
-              thumbColor={colors.surface}
+              thumbColor={biometricEnabled ? "#FAF7F1" : colors.isDark ? "#E4D2B5" : "#FFFFFF"}
             />
           </View>
           {biometricNote && (
@@ -148,23 +172,44 @@ export default function ProfileScreen() {
 
         {biometricEnabled && (
           <Pressable
-            onPress={() => void lockApp()}
+            onPress={() => void handleLockApp()}
+            disabled={authActionBusy}
             style={[
               styles.lockBtn,
-              { backgroundColor: colors.warningBg, borderColor: colors.accentGold },
+              {
+                backgroundColor: colors.warningBg,
+                borderColor: colors.accentGold,
+                opacity: authActionBusy ? 0.65 : 1,
+              },
             ]}
           >
-            <Text style={[styles.lockBtnTxt, { color: colors.accentGold }]}>
-              Lock App (Keep Biometrics Ready)
-            </Text>
+            {locking ? (
+              <ActivityIndicator size="small" color={colors.accentGold} />
+            ) : (
+              <Text style={[styles.lockBtnTxt, { color: colors.accentGold }]}>
+                Lock App (Keep Biometrics Ready)
+              </Text>
+            )}
           </Pressable>
         )}
 
         <Pressable
-          onPress={() => void signOut()}
-          style={[styles.signOutBtn, { backgroundColor: colors.dangerBg, borderColor: colors.danger }]}
+          onPress={() => void handleSignOut()}
+          disabled={authActionBusy}
+          style={[
+            styles.signOutBtn,
+            {
+              backgroundColor: colors.dangerBg,
+              borderColor: colors.danger,
+              opacity: authActionBusy ? 0.65 : 1,
+            },
+          ]}
         >
-          <Text style={[styles.signOutTxt, { color: colors.danger }]}>Sign Out This Device</Text>
+          {signingOut ? (
+            <ActivityIndicator size="small" color={colors.danger} />
+          ) : (
+            <Text style={[styles.signOutTxt, { color: colors.danger }]}>Sign Out This Device</Text>
+          )}
         </Pressable>
       </ScrollView>
     </SafeAreaView>

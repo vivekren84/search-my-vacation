@@ -1,6 +1,6 @@
 import React from "react";
-import { Text } from "react-native";
 import { Tabs } from "expo-router";
+import { Ionicons } from "@react-native-vector-icons/ionicons/static";
 import { useSmvTheme } from "@/src/theme/tokens";
 import { useAuth } from "@/src/context/AuthContext";
 
@@ -29,14 +29,26 @@ export default function TabsLayout() {
         name="trips"
         options={{
           title: "Trips",
-          tabBarIcon: ({ color }) => <Text style={{ color, fontSize: 16 }}>🧭</Text>,
+          tabBarIcon: ({ color, focused }) => (
+            <Ionicons
+              name={focused ? "compass" : "compass-outline"}
+              size={22}
+              color={color}
+            />
+          ),
         }}
       />
       <Tabs.Screen
         name="tasks"
         options={{
           title: "Tasks",
-          tabBarIcon: ({ color }) => <Text style={{ color, fontSize: 16 }}>✓</Text>,
+          tabBarIcon: ({ color, focused }) => (
+            <Ionicons
+              name={focused ? "checkmark-circle" : "checkmark-circle-outline"}
+              size={22}
+              color={color}
+            />
+          ),
         }}
       />
       <Tabs.Screen
@@ -44,14 +56,26 @@ export default function TabsLayout() {
         options={{
           title: "Devices",
           href: isSuperAdmin ? undefined : null,
-          tabBarIcon: ({ color }) => <Text style={{ color, fontSize: 16 }}>📱</Text>,
+          tabBarIcon: ({ color, focused }) => (
+            <Ionicons
+              name={focused ? "phone-portrait" : "phone-portrait-outline"}
+              size={21}
+              color={color}
+            />
+          ),
         }}
       />
       <Tabs.Screen
         name="profile"
         options={{
           title: "Profile",
-          tabBarIcon: ({ color }) => <Text style={{ color, fontSize: 16 }}>👤</Text>,
+          tabBarIcon: ({ color, focused }) => (
+            <Ionicons
+              name={focused ? "person" : "person-outline"}
+              size={21}
+              color={color}
+            />
+          ),
         }}
       />
       <Tabs.Screen name="trips/[id]" options={{ href: null }} />
