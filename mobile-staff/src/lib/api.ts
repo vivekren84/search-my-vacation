@@ -264,6 +264,7 @@ export interface TripListItem {
   profit: number | null;
   balanceDue: number;
   bookingProbability: number;
+  isArchived?: boolean;
   isFinancialRestricted: boolean;
 }
 
