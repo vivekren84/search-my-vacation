@@ -1,3 +1,4 @@
+import crypto from "node:crypto";
 import { AUTHORIZED_STAFF_ACCOUNTS, portalOtpStore, findStaffByEmailOrPhone } from "../store";
 import {
   getSupabaseStaffUserByEmailOrPhone,
@@ -9,6 +10,13 @@ import { noStoreJson } from "@/lib/portal/trip-helpers";
 import type { MobileDeviceMetadata } from "@/shared/constants";
 
 export const runtime = "nodejs";
+
+function safeCodeEqual(a: string, b: string): boolean {
+  const bufA = Buffer.from(a, "utf8");
+  const bufB = Buffer.from(b, "utf8");
+  if (bufA.length !== bufB.length) return false;
+  return crypto.timingSafeEqual(bufA, bufB);
+}
 
 export async function POST(request: Request) {
   try {
@@ -50,11 +58,23 @@ export async function POST(request: Request) {
 
     const inputCode = code.trim();
 
-    // Check code match (or developer test code 123456 if in dev/preview)
-    const isDevMatch =
-      process.env.NODE_ENV !== "production" && inputCode === "123456";
+    const preprodTestCode =
+      process.env.VERCEL_ENV === "preview" ? process.env.PREPROD_TEST_OTP_CODE?.trim() || "" : "";
+    const preprodTestEmail = process.env.PREPROD_TEST_OTP_EMAIL?.trim().toLowerCase() || "";
+    const isPreprodTestMatch =
+      Boolean(preprodTestCode) &&
+      (!preprodTestEmail || preprodTestEmail === staff.email.toLowerCase()) &&
+      safeCodeEqual(inputCode, preprodTestCode);
 
-    if ((challenge && challenge.code === inputCode) || isDevMatch) {
+    const isLocalDevMatch =
+      process.env.VERCEL_ENV !== "production" &&
+      process.env.VERCEL_ENV !== "preview" &&
+      process.env.NODE_ENV !== "production" &&
+      safeCodeEqual(inputCode, "123456");
+
+    const isChallengeMatch = Boolean(challenge && safeCodeEqual(challenge.code, inputCode));
+
+    if (isChallengeMatch || isPreprodTestMatch || isLocalDevMatch) {
       // Clear challenge BEFORE minting so OTP cannot be replayed
       portalOtpStore.deleteChallenge(staff.email);
       portalOtpStore.deleteChallenge(staff.phoneE164);

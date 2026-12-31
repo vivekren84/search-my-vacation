@@ -59,7 +59,7 @@ const initialAccounts: Record<string, AuthorizedStaffAccount> = {
     role: "super_admin",
     email: "vivek@searchmyvacation.com",
     phoneE164: "+918925838541",
-    password: "TemporaryDefaultPass#2026",
+    password: "",
     status: "Active",
     requiresPasswordChange: false,
     invitedAt: "2026-11-01",
