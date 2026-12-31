@@ -18,7 +18,7 @@ const nextConfig: NextConfig = {
   allowedDevOrigins: ["192.168.29.82"],
   serverExternalPackages: ["pdfkit"],
   async headers() {
-    return [
+    const baseHeaders = [
       {
         source: "/:path*",
         headers: [
@@ -42,6 +42,15 @@ const nextConfig: NextConfig = {
         headers: [{ key: "X-Robots-Tag", value: "noindex, nofollow" }],
       },
     ];
+
+    if (process.env.VERCEL_ENV === "preview") {
+      baseHeaders.push({
+        source: "/:path*",
+        headers: [{ key: "X-Robots-Tag", value: "noindex, nofollow" }],
+      });
+    }
+
+    return baseHeaders;
   },
   async redirects() {
     return [
