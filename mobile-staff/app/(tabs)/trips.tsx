@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
   FlatList,
@@ -12,7 +12,18 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
 import { useSmvTheme } from "@/src/theme/tokens";
 import { useAuth } from "@/src/context/AuthContext";
-import { apiFetchTrips, type TripListItem } from "@/src/lib/api";
+import {
+  apiFetchDepartureReminders,
+  apiFetchPendingTestimonials,
+  apiFetchPlacardReminders,
+  apiFetchQuoteAlerts,
+  apiFetchTrips,
+  type TripListItem,
+} from "@/src/lib/api";
+import {
+  ActionRemindersModal,
+  type ActionRemindersData,
+} from "@/src/components/ActionRemindersModal";
 
 function fmtInr(n: number | null | undefined): string {
   if (n === null || n === undefined) return "—";
@@ -22,16 +33,53 @@ function fmtInr(n: number | null | undefined): string {
 export default function TripsScreen() {
   const router = useRouter();
   const { colors } = useSmvTheme();
-  const { staff } = useAuth();
+  const { staff, biometricLocked } = useAuth();
   const [trips, setTrips] = useState<TripListItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [reminders, setReminders] = useState<ActionRemindersData>({
+    placards: [],
+    departures: [],
+    quotes: [],
+    reviews: [],
+  });
+  const [remindersOpen, setRemindersOpen] = useState(false);
+  const [bannerDismissed, setBannerDismissed] = useState(false);
+  const autoOpenedOnceRef = useRef(false);
+
+  const loadReminders = useCallback(async () => {
+    if (!staff || biometricLocked) return;
+    const isSuperAdmin = staff.role === "super_admin";
+    const [placRes, depRes, quoteRes, revRes] = await Promise.all([
+      apiFetchPlacardReminders().catch(() => ({ ok: false, reminders: [] })),
+      apiFetchDepartureReminders().catch(() => ({ ok: false, reminders: [] })),
+      apiFetchQuoteAlerts().catch(() => ({ ok: false, alerts: [] })),
+      isSuperAdmin
+        ? apiFetchPendingTestimonials().catch(() => ({ testimonials: [], pendingCount: 0 }))
+        : Promise.resolve({ testimonials: [], pendingCount: 0 }),
+    ]);
+
+    const next: ActionRemindersData = {
+      placards: Array.isArray(placRes.reminders) ? placRes.reminders : [],
+      departures: Array.isArray(depRes.reminders) ? depRes.reminders : [],
+      quotes: Array.isArray(quoteRes.alerts) ? quoteRes.alerts : [],
+      reviews: isSuperAdmin && Array.isArray(revRes.testimonials) ? revRes.testimonials : [],
+    };
+    setReminders(next);
+
+    const total =
+      next.placards.length + next.departures.length + next.quotes.length + next.reviews.length;
+    if (total > 0 && !autoOpenedOnceRef.current) {
+      autoOpenedOnceRef.current = true;
+      setRemindersOpen(true);
+    }
+  }, [staff, biometricLocked]);
 
   const load = useCallback(async () => {
     setError(null);
     try {
-      const res = await apiFetchTrips();
+      const [res] = await Promise.all([apiFetchTrips(), loadReminders()]);
       setTrips(Array.isArray(res.trips) ? res.trips : []);
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : "Failed to load journeys.");
@@ -39,11 +87,17 @@ export default function TripsScreen() {
       setLoading(false);
       setRefreshing(false);
     }
-  }, []);
+  }, [loadReminders]);
 
   useEffect(() => {
     void load();
   }, [load]);
+
+  const totalDueReminders =
+    reminders.placards.length +
+    reminders.departures.length +
+    reminders.quotes.length +
+    reminders.reviews.length;
 
   return (
     <SafeAreaView style={[styles.safe, { backgroundColor: colors.background }]}>
@@ -58,6 +112,27 @@ export default function TripsScreen() {
           <Text style={[styles.countText, { color: colors.accentGold }]}>{trips.length} Active</Text>
         </View>
       </View>
+
+      {totalDueReminders > 0 && !bannerDismissed && (
+        <View
+          style={[
+            styles.reminderBanner,
+            { backgroundColor: colors.warningBg, borderColor: colors.accentGold },
+          ]}
+        >
+          <Pressable
+            onPress={() => setRemindersOpen(true)}
+            style={styles.reminderBannerMain}
+          >
+            <Text style={[styles.reminderBannerTxt, { color: colors.accentGold }]}>
+              🔔 {totalDueReminders} Action {totalDueReminders === 1 ? "Reminder" : "Reminders"} Due · Tap to Review
+            </Text>
+          </Pressable>
+          <Pressable onPress={() => setBannerDismissed(true)} style={styles.reminderDismiss}>
+            <Text style={[styles.reminderDismissTxt, { color: colors.textMuted }]}>✕</Text>
+          </Pressable>
+        </View>
+      )}
 
       {error && (
         <View style={[styles.errBox, { backgroundColor: colors.dangerBg, borderColor: colors.danger }]}>
@@ -176,6 +251,15 @@ export default function TripsScreen() {
           }}
         />
       )}
+
+      <ActionRemindersModal
+        visible={remindersOpen}
+        role={staff?.role || "desk_user"}
+        data={reminders}
+        onClose={() => setRemindersOpen(false)}
+        onOpenTrip={(tripId) => router.push(`/(tabs)/trips/${tripId}`)}
+        onRefresh={loadReminders}
+      />
     </SafeAreaView>
   );
 }
@@ -194,6 +278,20 @@ const styles = StyleSheet.create({
   sub: { fontSize: 12, marginTop: 2 },
   countPill: { borderWidth: 1, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4 },
   countText: { fontSize: 11, fontWeight: "700" },
+  reminderBanner: {
+    flexDirection: "row",
+    alignItems: "center",
+    marginHorizontal: 16,
+    marginTop: 12,
+    borderWidth: 1,
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+  },
+  reminderBannerMain: { flex: 1 },
+  reminderBannerTxt: { fontSize: 12, fontWeight: "800" },
+  reminderDismiss: { paddingLeft: 10, paddingVertical: 2 },
+  reminderDismissTxt: { fontSize: 13, fontWeight: "700" },
   errBox: { margin: 16, borderWidth: 1, borderRadius: 12, padding: 12 },
   errText: { fontSize: 12, fontWeight: "600" },
   center: { flex: 1, alignItems: "center", justifyContent: "center" },

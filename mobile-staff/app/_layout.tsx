@@ -1,4 +1,4 @@
-import React, { useEffect } from "react";
+import React, { useEffect, useRef } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
 import { Stack, useRouter, useSegments } from "expo-router";
 import { StatusBar } from "expo-status-bar";
@@ -10,11 +10,33 @@ import { AuthProvider, useAuth } from "@/src/context/AuthContext";
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
+function resolveSafeInternalRoute(data?: Record<string, unknown>): string | null {
+  if (!data) return null;
+  const route = typeof data.route === "string" ? data.route.trim() : "";
+  if (
+    route === "/(tabs)/trips" ||
+    route === "/(tabs)/tasks" ||
+    route === "/(tabs)/profile" ||
+    route === "/(tabs)/devices" ||
+    /^\/\(tabs\)\/trips\/[A-Za-z0-9-]+$/.test(route)
+  ) {
+    return route;
+  }
+  const dealId = typeof data.dealId === "string" ? data.dealId.trim() : "";
+  if (/^[A-Za-z0-9-]+$/.test(dealId)) {
+    return `/(tabs)/trips/${dealId}`;
+  }
+  return null;
+}
+
 function RootNavigator() {
   const router = useRouter();
   const segments = useSegments();
   const { colors } = useSmvTheme();
-  const { loading, staff, biometricLocked, unlockWithBiometrics, signOut } = useAuth();
+  const { loading, staff, biometricLocked, biometricNote, unlockWithBiometrics, signOut } =
+    useAuth();
+  const lastNotificationResponse = Notifications.useLastNotificationResponse();
+  const handledColdStartIdRef = useRef<string | null>(null);
 
   useEffect(() => {
     if (!loading) {
@@ -33,21 +55,37 @@ function RootNavigator() {
     }
   }, [loading, staff, segments, router]);
 
-  // Notification tap deep-link routing (/(tabs)/trips/[id] or /(tabs)/tasks)
+  // Cold-start notification tap routing (deferred until unlocked & authenticated)
+  useEffect(() => {
+    if (loading || !staff || biometricLocked || !lastNotificationResponse) return;
+    const reqId = lastNotificationResponse.notification.request.identifier;
+    if (handledColdStartIdRef.current === reqId) return;
+
+    const target = resolveSafeInternalRoute(
+      lastNotificationResponse.notification.request.content.data as
+        | Record<string, unknown>
+        | undefined
+    );
+    handledColdStartIdRef.current = reqId;
+    Notifications.clearLastNotificationResponseAsync().catch(() => {});
+    if (target) {
+      router.push(target as never);
+    }
+  }, [loading, staff, biometricLocked, lastNotificationResponse, router]);
+
+  // Foreground / background notification tap routing
   useEffect(() => {
     const sub = Notifications.addNotificationResponseReceivedListener((response) => {
-      const data = response.notification.request.content.data as
-        | { route?: string; dealId?: string }
-        | undefined;
-      if (!staff) return;
-      if (data?.route && typeof data.route === "string") {
-        router.push(data.route as never);
-      } else if (data?.dealId) {
-        router.push(`/(tabs)/trips/${data.dealId}` as never);
+      if (!staff || biometricLocked) return;
+      const target = resolveSafeInternalRoute(
+        response.notification.request.content.data as Record<string, unknown> | undefined
+      );
+      if (target) {
+        router.push(target as never);
       }
     });
     return () => sub.remove();
-  }, [staff, router]);
+  }, [staff, biometricLocked, router]);
 
   if (loading) {
     return (
@@ -72,6 +110,9 @@ function RootNavigator() {
           <Text style={[styles.lockSub, { color: colors.textMuted }]}>
             Verify with biometrics to resume your Advisory Workspace session.
           </Text>
+          {biometricNote && (
+            <Text style={[styles.lockNote, { color: colors.danger }]}>{biometricNote}</Text>
+          )}
           <Pressable
             onPress={() => void unlockWithBiometrics()}
             style={[styles.primaryBtn, { backgroundColor: colors.accentGold }]}
@@ -133,6 +174,7 @@ const styles = StyleSheet.create({
   brand: { fontSize: 12, fontWeight: "800", letterSpacing: 1.5 },
   lockTitle: { fontSize: 20, fontWeight: "700" },
   lockSub: { fontSize: 13, lineHeight: 19 },
+  lockNote: { fontSize: 12, fontWeight: "600" },
   primaryBtn: {
     marginTop: 8,
     paddingVertical: 14,

@@ -1,3 +1,4 @@
+import crypto from "node:crypto";
 import { AUTHORIZED_STAFF_ACCOUNTS, portalOtpStore, findStaffByEmailOrPhone } from "../store";
 import { getSupabaseStaffUserByEmailOrPhone } from "@/lib/supabase/admin";
 import { noStoreJson } from "@/lib/portal/trip-helpers";
@@ -55,7 +56,7 @@ export async function POST(request: Request) {
     }
 
     // Generate cryptographic 6-digit OTP
-    const code = Math.floor(100000 + Math.random() * 900000).toString();
+    const code = crypto.randomInt(100000, 1000000).toString();
     const expiresAt = Date.now() + 10 * 60 * 1000; // 10 minutes
 
     // Store in memory challenges cache for both email and phone identifiers
@@ -78,6 +79,36 @@ export async function POST(request: Request) {
 
     const resendApiKey = process.env.RESEND_API_KEY;
     const fromEmail = process.env.JOURNEY_LEAD_FROM_EMAIL || "bookings@searchmyvacation.com";
+    const smsApiKey = process.env.SMS_PROVIDER_API_KEY;
+    const senderId = process.env.SMS_PROVIDER_SENDER_ID;
+    const templateId = process.env.SMS_PROVIDER_TEMPLATE_ID;
+    const smsConfigured = Boolean(smsApiKey && senderId && templateId);
+
+    const preprodTestOtp = process.env.PREPROD_TEST_OTP_CODE?.trim() || "";
+    const preprodTestEmail = process.env.PREPROD_TEST_OTP_EMAIL?.trim().toLowerCase() || "";
+    const isPreviewTestAllowed =
+      process.env.VERCEL_ENV === "preview" &&
+      Boolean(preprodTestOtp) &&
+      (!preprodTestEmail || preprodTestEmail === staff.email.toLowerCase());
+
+    const destination = channel === "sms" ? `${staff.phoneE164} & ${staff.email}` : staff.email;
+
+    if (!resendApiKey && (!smsConfigured || channel !== "sms") && isPreviewTestAllowed) {
+      return noStoreJson({
+        ok: true,
+        destination,
+        channel: channel === "sms" ? "sms" : "email",
+        staff: {
+          fullName: staff.fullName,
+          email: staff.email,
+          role: staff.role,
+        },
+        message: "Verification code ready for Pre-Prod test account.",
+      });
+    }
+
+    let deliveredEmail = false;
+    let deliveredSms = false;
 
     // Dispatch via Resend for email channel OR as guaranteed fallback for SMS channel
     if (resendApiKey) {
@@ -129,6 +160,8 @@ export async function POST(request: Request) {
 
         if (!emailResponse.ok) {
           console.error("Resend delivery failed:", await emailResponse.text());
+        } else {
+          deliveredEmail = true;
         }
       } catch (err) {
         console.error("Resend API error:", err);
@@ -137,14 +170,10 @@ export async function POST(request: Request) {
 
     // Dispatch via SMS provider for sms channel if configured
     if (channel === "sms") {
-      const smsApiKey = process.env.SMS_PROVIDER_API_KEY;
-      const senderId = process.env.SMS_PROVIDER_SENDER_ID;
-      const templateId = process.env.SMS_PROVIDER_TEMPLATE_ID;
-
       if (smsApiKey && senderId && templateId) {
         try {
           const mobileDigits = staff.phoneE164.replace(/\D/g, "");
-          await fetch("https://control.msg91.com/api/v5/otp", {
+          const smsRes = await fetch("https://control.msg91.com/api/v5/otp", {
             method: "POST",
             headers: {
               authkey: smsApiKey,
@@ -158,13 +187,24 @@ export async function POST(request: Request) {
               otp_expiry: 10,
             }),
           });
+          if (smsRes.ok) {
+            deliveredSms = true;
+          }
         } catch (smsErr) {
           console.error("MSG91 SMS delivery error:", smsErr);
         }
       }
     }
 
-    const destination = channel === "sms" ? `${staff.phoneE164} & ${staff.email}` : staff.email;
+    if (!deliveredEmail && !deliveredSms && !isPreviewTestAllowed) {
+      return noStoreJson(
+        {
+          ok: false,
+          message: "Verification code delivery provider is not configured or failed.",
+        },
+        { status: 503 }
+      );
+    }
 
     return noStoreJson({
       ok: true,

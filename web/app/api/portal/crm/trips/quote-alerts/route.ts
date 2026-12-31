@@ -6,7 +6,7 @@ import {
   isQuote45DayAlertDue,
   isSnoozedForAdvisor,
 } from "@/lib/portal/quote-alerts";
-import { getAdminHeaders, logTripEvent, resolveStaffCaller } from "@/lib/portal/trip-helpers";
+import { DIRECT_FINANCIAL_ROLES, getAdminHeaders, logTripEvent, resolveStaffCaller } from "@/lib/portal/trip-helpers";
 
 export const runtime = "nodejs";
 
@@ -151,6 +151,12 @@ export async function POST(request: Request) {
   const caller = await resolveStaffCaller(request);
   if (!caller.email) {
     return NextResponse.json({ ok: false, message: "Unauthorized" }, { status: 401 });
+  }
+  if (!DIRECT_FINANCIAL_ROLES.has(caller.role)) {
+    return NextResponse.json(
+      { ok: false, message: "Forbidden: Desk Advisors have read-only access to quote alerts." },
+      { status: 403 }
+    );
   }
 
   const config = getSupabaseAdminConfig();

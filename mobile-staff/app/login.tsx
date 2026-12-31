@@ -21,6 +21,10 @@ export default function LoginScreen() {
     sendOtp,
     verifyOtp,
     signInWithGoogle,
+    signInWithBiometrics,
+    hasBiometricSignIn,
+    biometricEnabled,
+    biometricNote,
     revokedBanner,
     clearRevokedBanner,
   } = useAuth();
@@ -37,6 +41,18 @@ export default function LoginScreen() {
   const cycleTheme = () => {
     const next = preference === "system" ? "light" : preference === "light" ? "dark" : "system";
     setPreference(next);
+  };
+
+  const handleBiometricSignIn = async () => {
+    setError(null);
+    setBusy(true);
+    try {
+      await signInWithBiometrics();
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : "Biometric sign-in failed.");
+    } finally {
+      setBusy(false);
+    }
   };
 
   const handleGoogle = async () => {
@@ -181,6 +197,22 @@ export default function LoginScreen() {
             <Text style={[styles.cardDesc, { color: colors.textMuted }]}>
               Invite-only access for bespoke journeys &amp; advisory operations.
             </Text>
+
+            {hasBiometricSignIn ? (
+              <Pressable
+                onPress={() => void handleBiometricSignIn()}
+                disabled={busy}
+                style={[styles.primaryBtn, { backgroundColor: colors.accentGold }]}
+              >
+                <Text style={[styles.primaryBtnText, { color: colors.accentText }]}>
+                  Sign in with Biometrics
+                </Text>
+              </Pressable>
+            ) : biometricEnabled ? (
+              <Text style={[styles.cardDesc, { color: colors.accentGold }]}>
+                {biometricNote || "Sign in once with credentials to re-enable biometric sign-in."}
+              </Text>
+            ) : null}
 
             <Pressable
               onPress={() => void handleGoogle()}

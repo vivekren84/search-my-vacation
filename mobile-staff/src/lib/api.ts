@@ -200,6 +200,25 @@ export async function apiGoogleMobileSignIn(payload: {
   return data;
 }
 
+export async function apiRefreshSession(
+  refreshToken: string,
+  device?: Partial<MobileDeviceMetadata>
+): Promise<StaffAuthSessionResponse> {
+  const body: StaffRefreshRequest = { refreshToken, ...(device ? { device } : {}) };
+  const { status, data } = await rawFetch<StaffAuthSessionResponse>("/api/portal/auth/refresh", {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
+  if (status >= 400 || !data.ok) {
+    throw new SmvApiError(
+      data.message || "Session expired. Please sign in again.",
+      status,
+      data.code
+    );
+  }
+  return data;
+}
+
 export async function apiLogout() {
   return authedFetch<{ ok: boolean; message?: string }>("/api/portal/auth/logout", {
     method: "POST",
@@ -311,5 +330,132 @@ export async function apiRevokeAdminDevice(deviceId: string) {
   return authedFetch<{ ok: boolean; message?: string }>(
     `/api/portal/admin/devices/${encodeURIComponent(deviceId)}/revoke`,
     { method: "POST" }
+  );
+}
+
+// === Action Reminders & Moderation ===
+export interface DuePlacardReminderItem {
+  tripId: string;
+  dealReferenceId: string;
+  customerName: string;
+  destination: string;
+  startDate: string;
+  dealStage: string;
+  leadOwnerName: string;
+  snoozeCount: number;
+  lastSnoozedBy: string | null;
+}
+
+export interface DueDepartureReminderItem {
+  tripId: string;
+  dealReferenceId: string;
+  customerName: string;
+  destination: string;
+  startDate: string;
+  endDate: string;
+  dealStage: string;
+  leadOwnerName: string;
+  snoozeCount: number;
+  lastSnoozedBy: string | null;
+}
+
+export interface QuoteAlertItem {
+  alertKey: string;
+  kind: "quote_45d" | "zero_cost" | "prob_unset";
+  tripId: string;
+  dealReferenceId: string;
+  customerName: string;
+  destination: string;
+  targetDateIso: string | null;
+  isTentativeMonth: boolean;
+  quotePrice: number;
+  actualCost: number;
+  bookingProbability: number;
+  leadOwnerName: string;
+}
+
+export interface PendingTestimonialItem {
+  id: string;
+  source: "google_business" | "google_form" | "manual";
+  author_name: string;
+  rating: number;
+  review_text: string;
+  published_text: string;
+  destination_or_trip?: string | null;
+  status: "pending" | "approved" | "rejected";
+  created_at: string;
+}
+
+export async function apiFetchPlacardReminders() {
+  return authedFetch<{ ok: boolean; reminders: DuePlacardReminderItem[] }>(
+    "/api/portal/crm/trips/placard-reminders"
+  );
+}
+
+export async function apiActionPlacardReminder(
+  tripId: string,
+  action: "sent" | "snooze" | "na" | "reset"
+) {
+  return authedFetch<{ ok: boolean; message?: string }>(
+    "/api/portal/crm/trips/placard-reminders",
+    { method: "POST", body: JSON.stringify({ tripId, action }) }
+  );
+}
+
+export async function apiFetchDepartureReminders() {
+  return authedFetch<{ ok: boolean; reminders: DueDepartureReminderItem[] }>(
+    "/api/portal/crm/trips/departure-reminders"
+  );
+}
+
+export async function apiActionDepartureReminder(
+  tripId: string,
+  action: "departed" | "snooze" | "reset"
+) {
+  return authedFetch<{ ok: boolean; message?: string }>(
+    "/api/portal/crm/trips/departure-reminders",
+    { method: "POST", body: JSON.stringify({ tripId, action }) }
+  );
+}
+
+export async function apiFetchQuoteAlerts() {
+  return authedFetch<{ ok: boolean; alerts: QuoteAlertItem[] }>(
+    "/api/portal/crm/trips/quote-alerts"
+  );
+}
+
+export async function apiActionQuoteAlert(payload: {
+  tripId: string;
+  action:
+    | "snooze_45d"
+    | "done_45d"
+    | "mark_lost"
+    | "snooze_zero_cost"
+    | "ack_prob_unset"
+    | "set_probability";
+  confirmedBooking?: boolean;
+  bookingProbability?: number;
+}) {
+  return authedFetch<{ ok: boolean; message?: string }>(
+    "/api/portal/crm/trips/quote-alerts",
+    { method: "POST", body: JSON.stringify(payload) }
+  );
+}
+
+export async function apiFetchPendingTestimonials() {
+  return authedFetch<{ testimonials: PendingTestimonialItem[]; pendingCount: number }>(
+    "/api/portal/testimonials?status=pending"
+  );
+}
+
+export async function apiModerateTestimonial(payload: {
+  id: string;
+  status: "approved" | "rejected";
+  published_text?: string;
+  destination_or_trip?: string | null;
+}) {
+  return authedFetch<{ ok: boolean; testimonial?: PendingTestimonialItem }>(
+    "/api/portal/testimonials",
+    { method: "PATCH", body: JSON.stringify(payload) }
   );
 }

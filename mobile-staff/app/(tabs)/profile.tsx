@@ -1,12 +1,29 @@
 import React from "react";
-import { Pressable, ScrollView, StyleSheet, Switch, Text, View } from "react-native";
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Switch, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useSmvTheme, type ThemePreference } from "@/src/theme/tokens";
 import { useAuth } from "@/src/context/AuthContext";
 
+function formatSyncTime(iso: string | null): string {
+  if (!iso) return "Never";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "Never";
+  return d.toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" });
+}
+
 export default function ProfileScreen() {
   const { colors, preference, setPreference } = useSmvTheme();
-  const { staff, biometricEnabled, toggleBiometrics, signOut } = useAuth();
+  const {
+    staff,
+    biometricEnabled,
+    biometricAvailable,
+    biometricNote,
+    pushStatus,
+    toggleBiometrics,
+    refreshPushToken,
+    lockApp,
+    signOut,
+  } = useAuth();
 
   return (
     <SafeAreaView style={[styles.safe, { backgroundColor: colors.background }]}>
@@ -56,19 +73,92 @@ export default function ProfileScreen() {
         <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border }]}>
           <View style={styles.switchRow}>
             <View style={{ flex: 1 }}>
-              <Text style={[styles.switchTitle, { color: colors.textPrimary }]}>Biometric Unlock</Text>
+              <Text style={[styles.switchTitle, { color: colors.textPrimary }]}>
+                Biometric Lock &amp; Quick Sign-In
+              </Text>
               <Text style={[styles.meta, { color: colors.textMuted }]}>
-                Require fingerprint or face unlock on app resume
+                Lock on app resume and unlock cold starts with device biometrics
               </Text>
             </View>
             <Switch
               value={biometricEnabled}
+              disabled={!biometricAvailable}
               onValueChange={(v) => void toggleBiometrics(v)}
               trackColor={{ false: colors.border, true: colors.accentGold }}
               thumbColor={colors.surface}
             />
           </View>
+          {biometricNote && (
+            <Text style={[styles.noteText, { color: colors.warning }]}>{biometricNote}</Text>
+          )}
         </View>
+
+        <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+          <Text style={[styles.secTitle, { color: colors.textSecondary }]}>Push Notifications</Text>
+          <View style={styles.kvRow}>
+            <Text style={[styles.kvKey, { color: colors.textMuted }]}>Permission</Text>
+            <Text
+              style={[
+                styles.kvVal,
+                {
+                  color:
+                    pushStatus.permission === "granted"
+                      ? colors.success
+                      : pushStatus.permission === "denied" || pushStatus.permission === "error"
+                        ? colors.danger
+                        : colors.textPrimary,
+                },
+              ]}
+            >
+              {pushStatus.permission.toUpperCase()}
+            </Text>
+          </View>
+          <View style={styles.kvRow}>
+            <Text style={[styles.kvKey, { color: colors.textMuted }]}>Device Token</Text>
+            <Text style={[styles.kvVal, { color: colors.textPrimary }]} numberOfLines={1}>
+              {pushStatus.maskedToken}
+            </Text>
+          </View>
+          <View style={styles.kvRow}>
+            <Text style={[styles.kvKey, { color: colors.textMuted }]}>Last Synced</Text>
+            <Text style={[styles.kvVal, { color: colors.textPrimary }]}>
+              {formatSyncTime(pushStatus.lastSyncedAt)}
+            </Text>
+          </View>
+          {pushStatus.lastError && (
+            <Text style={[styles.noteText, { color: colors.danger }]}>{pushStatus.lastError}</Text>
+          )}
+          <Pressable
+            onPress={() => void refreshPushToken()}
+            disabled={pushStatus.syncing}
+            style={[
+              styles.secondaryBtn,
+              { borderColor: colors.accentGold, backgroundColor: colors.surfaceElevated },
+            ]}
+          >
+            {pushStatus.syncing ? (
+              <ActivityIndicator size="small" color={colors.accentGold} />
+            ) : (
+              <Text style={[styles.secondaryBtnTxt, { color: colors.accentGold }]}>
+                Refresh Push Token
+              </Text>
+            )}
+          </Pressable>
+        </View>
+
+        {biometricEnabled && (
+          <Pressable
+            onPress={() => void lockApp()}
+            style={[
+              styles.lockBtn,
+              { backgroundColor: colors.warningBg, borderColor: colors.accentGold },
+            ]}
+          >
+            <Text style={[styles.lockBtnTxt, { color: colors.accentGold }]}>
+              Lock App (Keep Biometrics Ready)
+            </Text>
+          </Pressable>
+        )}
 
         <Pressable
           onPress={() => void signOut()}
@@ -104,6 +194,20 @@ const styles = StyleSheet.create({
   themeBtnTxt: { fontSize: 11, fontWeight: "800" },
   switchRow: { flexDirection: "row", alignItems: "center", gap: 12 },
   switchTitle: { fontSize: 14, fontWeight: "700" },
+  kvRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: 8 },
+  kvKey: { fontSize: 12 },
+  kvVal: { fontSize: 12, fontWeight: "700", flexShrink: 1 },
+  noteText: { fontSize: 12, fontWeight: "600" },
+  secondaryBtn: {
+    borderWidth: 1,
+    borderRadius: 10,
+    paddingVertical: 10,
+    alignItems: "center",
+    marginTop: 4,
+  },
+  secondaryBtnTxt: { fontSize: 12, fontWeight: "800" },
+  lockBtn: { borderWidth: 1, borderRadius: 14, paddingVertical: 14, alignItems: "center" },
+  lockBtnTxt: { fontSize: 14, fontWeight: "800" },
   signOutBtn: { borderWidth: 1, borderRadius: 14, paddingVertical: 14, alignItems: "center" },
   signOutTxt: { fontSize: 14, fontWeight: "800" },
 });
