@@ -26,27 +26,90 @@ import {
   type ActionRemindersData,
 } from "@/src/components/ActionRemindersModal";
 
-type TripBucketFilter = "active" | "on_hold" | "complete" | "lost_cancelled";
+type TripBucketFilter =
+  | "enquiries"
+  | "planning"
+  | "confirmed"
+  | "travel"
+  | "on_hold"
+  | "complete"
+  | "lost_cancelled";
 
-function classifyTripBucket(trip: TripListItem): TripBucketFilter | "archived" {
+function classifyTripBucket(
+  trip: TripListItem,
+  todayIso: string
+): TripBucketFilter | "archived" {
   const ds = (trip.dealStage || "").trim().toLowerCase();
   const ts = (trip.tripStatus || "").trim().toLowerCase();
+  const ps = (trip.paymentStatus || "").trim().toLowerCase();
+
   if (trip.isArchived === true || ds === "archived") return "archived";
   if (["lost", "cancelled"].includes(ds) || ["lost", "cancelled"].includes(ts)) {
     return "lost_cancelled";
   }
   if (ds === "on hold" || ts === "on hold") return "on_hold";
   if (
-    ["completed", "complete", "closed won"].includes(ds) ||
-    ["completed", "complete", "returned"].includes(ts)
+    ts.includes("complete") ||
+    ts.includes("returned") ||
+    ds === "completed" ||
+    ds === "complete" ||
+    ds === "closed won"
   ) {
     return "complete";
   }
-  return "active";
+
+  const isDateInFlight =
+    ds.includes("book") &&
+    Boolean(trip.startDate) &&
+    Boolean(trip.endDate) &&
+    todayIso >= (trip.startDate || "") &&
+    todayIso <= (trip.endDate || "");
+
+  if (
+    isDateInFlight ||
+    ts === "in progress" ||
+    ts.includes("in travel") ||
+    ts.includes("travel") ||
+    ts.includes("active") ||
+    ts.includes("on tour") ||
+    ds.includes("in travel")
+  ) {
+    return "travel";
+  }
+
+  if (
+    ds.includes("book") ||
+    ds.includes("won") ||
+    ds.includes("deposit") ||
+    ps.includes("advance") ||
+    ps.includes("paid") ||
+    ps.includes("won") ||
+    ts.includes("confirmed") ||
+    ts.includes("booked")
+  ) {
+    return "confirmed";
+  }
+
+  if (
+    ds === "in progress" ||
+    ds.includes("progress") ||
+    ds.includes("proposal") ||
+    ds.includes("quote") ||
+    ds.includes("plan") ||
+    ds.includes("discussion") ||
+    ts.includes("quote")
+  ) {
+    return "planning";
+  }
+
+  return "enquiries";
 }
 
 const EMPTY_BUCKET_COPY: Record<TripBucketFilter, string> = {
-  active: "No active journeys found.",
+  enquiries: "No new enquiries found.",
+  planning: "No journeys in planning.",
+  confirmed: "No confirmed journeys found.",
+  travel: "No journeys currently in travel.",
   on_hold: "No journeys on hold.",
   complete: "No completed journeys found.",
   lost_cancelled: "No lost or cancelled journeys found.",
@@ -62,7 +125,7 @@ export default function TripsScreen() {
   const { colors } = useSmvTheme();
   const { staff, biometricLocked } = useAuth();
   const [trips, setTrips] = useState<TripListItem[]>([]);
-  const [bucketFilter, setBucketFilter] = useState<TripBucketFilter>("active");
+  const [bucketFilter, setBucketFilter] = useState<TripBucketFilter>("enquiries");
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -121,27 +184,42 @@ export default function TripsScreen() {
     void load();
   }, [load]);
 
-  const { buckets, counts } = useMemo(() => {
+  const { buckets, counts, activeTotal } = useMemo(() => {
+    const todayIso = new Date().toLocaleDateString("en-CA", {
+      timeZone: "Asia/Kolkata",
+    });
     const grouped: Record<TripBucketFilter, TripListItem[]> = {
-      active: [],
+      enquiries: [],
+      planning: [],
+      confirmed: [],
+      travel: [],
       on_hold: [],
       complete: [],
       lost_cancelled: [],
     };
     for (const t of trips) {
-      const b = classifyTripBucket(t);
+      const b = classifyTripBucket(t, todayIso);
       if (b !== "archived") {
         grouped[b].push(t);
       }
     }
+    const nextCounts = {
+      enquiries: grouped.enquiries.length,
+      planning: grouped.planning.length,
+      confirmed: grouped.confirmed.length,
+      travel: grouped.travel.length,
+      on_hold: grouped.on_hold.length,
+      complete: grouped.complete.length,
+      lost_cancelled: grouped.lost_cancelled.length,
+    };
     return {
       buckets: grouped,
-      counts: {
-        active: grouped.active.length,
-        on_hold: grouped.on_hold.length,
-        complete: grouped.complete.length,
-        lost_cancelled: grouped.lost_cancelled.length,
-      },
+      counts: nextCounts,
+      activeTotal:
+        nextCounts.enquiries +
+        nextCounts.planning +
+        nextCounts.confirmed +
+        nextCounts.travel,
     };
   }, [trips]);
 
@@ -163,7 +241,7 @@ export default function TripsScreen() {
           </Text>
         </View>
         <View style={[styles.countPill, { backgroundColor: colors.warningBg, borderColor: colors.accentGold }]}>
-          <Text style={[styles.countText, { color: colors.accentGold }]}>{counts.active} Active</Text>
+          <Text style={[styles.countText, { color: colors.accentGold }]}>{activeTotal} Active</Text>
         </View>
       </View>
 
@@ -176,7 +254,10 @@ export default function TripsScreen() {
         >
           {(
             [
-              { id: "active", label: `Active (${counts.active})` },
+              { id: "enquiries", label: `Enquiries (${counts.enquiries})` },
+              { id: "planning", label: `Planning (${counts.planning})` },
+              { id: "confirmed", label: `Confirmed (${counts.confirmed})` },
+              { id: "travel", label: `In Travel (${counts.travel})` },
               { id: "on_hold", label: `On Hold (${counts.on_hold})` },
               { id: "complete", label: `Complete (${counts.complete})` },
               { id: "lost_cancelled", label: `Lost/Cancelled (${counts.lost_cancelled})` },
