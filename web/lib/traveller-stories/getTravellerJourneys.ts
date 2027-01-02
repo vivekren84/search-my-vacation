@@ -48,6 +48,7 @@ interface TravellerMetadata {
   status: "approved" | "pending" | string;
   journeys: Array<{
     journeyId: string;
+    slug?: string;
     title: string;
     destination: string;
     travelMonth: string;
@@ -350,7 +351,7 @@ export async function getApprovedTravellerJourneys(): Promise<TravellerJourneyCa
         journey.heroImage,
       );
 
-      let slug = slugify(journey.title);
+      let slug = journey.slug ? slugify(journey.slug) : slugify(journey.title);
       if (usedSlugs.has(slug)) {
         slug = `${slug}-${slugify(journey.journeyId)}`;
       }

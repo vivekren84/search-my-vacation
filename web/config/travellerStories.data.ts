@@ -20,7 +20,7 @@ export type ExperienceType =
   | "Solo"
   | "Weekend Getaway"
   | "Spiritual / Heritage"
-  | "Heritage & Luxury"
+  | "Heritage & Premier"
   | "Adventure Vacation"
   | "Girls' Getaway";
 
@@ -117,7 +117,7 @@ export const travellerStories: readonly TravellerStory[] = [
     displayOrder: 6,
     name: "Karthik R",
     destination: "Rajasthan",
-    experience: "Heritage & Luxury",
+    experience: "Heritage & Premier",
     travelMonth: "January",
     travelYear: 2024,
     route: ["Jaipur", "Udaipur", "Mount Abu", "Jaisalmer", "Jodhpur"],

@@ -2,6 +2,7 @@ import type { MetadataRoute } from "next";
 import { DESTINATION_GUIDES } from "@/config/destination-guides.config";
 import { INSPIRATION_GUIDES } from "@/config/inspiration-guides.config";
 import { getApprovedTravellerJourneys } from "@/lib/traveller-stories/getTravellerJourneys";
+import { isStoryIndexed } from "@/lib/traveller-stories/storyIndexPolicy";
 
 const SITE_ORIGIN = "https://www.searchmyvacation.com";
 
@@ -61,12 +62,14 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   }));
 
   const stories = await getApprovedTravellerJourneys().catch(() => []);
-  const storyEntries: MetadataRoute.Sitemap = stories.map((story) => ({
-    url: `${SITE_ORIGIN}/traveller-stories/${story.slug}`,
-    lastModified: storyLastModified(story.travelYear, story.travelMonth),
-    changeFrequency: "monthly",
-    priority: 0.75,
-  }));
+  const storyEntries: MetadataRoute.Sitemap = stories
+    .filter((story) => isStoryIndexed(story.slug))
+    .map((story) => ({
+      url: `${SITE_ORIGIN}/traveller-stories/${story.slug}`,
+      lastModified: storyLastModified(story.travelYear, story.travelMonth),
+      changeFrequency: "monthly",
+      priority: 0.75,
+    }));
 
   return [...staticEntries, ...destinationEntries, ...inspirationEntries, ...storyEntries];
 }
