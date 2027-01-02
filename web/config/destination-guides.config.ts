@@ -73,7 +73,13 @@ export const DESTINATION_GUIDES: readonly DestinationGuide[] = [
       { question: "Are flights included in the starting land package?", answer: "No. Land journeys exclude flights so we can pair your preferred departure city and airline timings separately at actuals." },
     ],
     relatedSlugs: ["kerala", "rajasthan", "andaman"],
-    storyLinks: [],
+    storyLinks: [
+      {
+        slug: "heaven-on-earth",
+        title: "Heaven on Earth: A Family Journey Through Kashmir",
+        traveller: "SMV Traveller",
+      },
+    ],
     startingFromLandInr: 16999,
     startingFromNightsLabel: "4N / 5D",
     startingFromBasis: "Normal season · Per person on twin-sharing (2 adults) · 3-Star Comfort All-In Curated Land Journey",
@@ -108,9 +114,14 @@ export const DESTINATION_GUIDES: readonly DestinationGuide[] = [
     relatedSlugs: ["andaman", "sri-lanka", "kashmir"],
     storyLinks: [
       {
-        slug: "tea-hills-fresh-air-and-family-time-in-munnar",
-        title: "Tea hills, fresh air and family time in Munnar",
-        traveller: "Vinoth Viswanathan",
+        slug: "a-quiet-family-escape-in-misty-munnar",
+        title: "A quiet family escape in misty Munnar",
+        traveller: "Sudharsan",
+      },
+      {
+        slug: "backwaters-beaches-and-beautiful-family-moments",
+        title: "Backwaters, Beaches and Beautiful Family Moments",
+        traveller: "SMV Family",
       },
     ],
     startingFromLandInr: 11999,
@@ -145,7 +156,18 @@ export const DESTINATION_GUIDES: readonly DestinationGuide[] = [
       { question: "Can we include Jaisalmer or Ranthambore?", answer: "Yes, we customise circuits to add desert camps or wildlife safaris based on your preferred pace." },
     ],
     relatedSlugs: ["kashmir", "kerala", "dubai"],
-    storyLinks: [],
+    storyLinks: [
+      {
+        slug: "five-cities-across-rajasthan",
+        title: "Five cities across Rajasthan",
+        traveller: "Karthik Ramanathan",
+      },
+      {
+        slug: "into-the-wild-our-ranthambore-adventure",
+        title: "Into the Wild: Our Ranthambore Adventure",
+        traveller: "SMV Traveller",
+      },
+    ],
     startingFromLandInr: 34999,
     startingFromNightsLabel: "6N / 7D (Jaipur, Jodhpur & Udaipur)",
     startingFromBasis: "Normal season · Jaipur, Jodhpur & Udaipur · Per person on twin-sharing (2 adults) · 3-Star Comfort All-In Curated Land Journey",
@@ -219,7 +241,13 @@ export const DESTINATION_GUIDES: readonly DestinationGuide[] = [
       { question: "How do GST and TCS apply to Bali land packages?", answer: "Our starting anchor includes GST; TCS applies separately on international packages as per prevailing Indian tax regulations." },
     ],
     relatedSlugs: ["vietnam", "singapore", "malaysia"],
-    storyLinks: [],
+    storyLinks: [
+      {
+        slug: "our-love-story-unfolded-in-bali",
+        title: "Our Love Story Unfolded in Bali",
+        traveller: "SMV Couple",
+      },
+    ],
     startingFromLandInr: 34999,
     startingFromNightsLabel: "5N / 6D",
     startingFromBasis: "Normal season · Per person on twin-sharing (2 adults) · 3-Star Comfort All-In Curated Land Journey",
@@ -254,7 +282,13 @@ export const DESTINATION_GUIDES: readonly DestinationGuide[] = [
       { question: "Is Abu Dhabi easy to add to a 4N/5D Dubai trip?", answer: "Yes, it is a comfortable 90-minute private highway drive each way." },
     ],
     relatedSlugs: ["singapore", "rajasthan", "malaysia"],
-    storyLinks: [],
+    storyLinks: [
+      {
+        slug: "a-family-getaway-filled-with-wonder-in-the-uae",
+        title: "A Family Getaway Filled with Wonder in the UAE",
+        traveller: "SMV Family",
+      },
+    ],
     startingFromLandInr: 32799,
     startingFromNightsLabel: "4N / 5D",
     startingFromBasis: "Normal season · Per person on twin-sharing (2 adults) · 3-Star Comfort All-In Curated Land Journey",
@@ -333,6 +367,11 @@ export const DESTINATION_GUIDES: readonly DestinationGuide[] = [
         title: "Celebrating love across Malaysia and Singapore",
         traveller: "Vidhya Lakshmi",
       },
+      {
+        slug: "a-first-girls-only-international-adventure",
+        title: "A First Girls-Only International Adventure in Malaysia",
+        traveller: "SMV Group",
+      },
     ],
     startingFromLandInr: 26999,
     startingFromNightsLabel: "3N / 4D (Kuala Lumpur & Malacca)",
@@ -404,11 +443,6 @@ export const DESTINATION_GUIDES: readonly DestinationGuide[] = [
     ],
     relatedSlugs: ["kerala", "andaman", "malaysia"],
     storyLinks: [
-      {
-        slug: "exploring-sri-lanka-together-one-memory-at-a-time",
-        title: "Exploring Sri Lanka together, one memory at a time",
-        traveller: "Madhangi",
-      },
       {
         slug: "three-generations-one-unforgettable-sri-lanka-journey",
         title: "Three generations, one unforgettable Sri Lanka journey",

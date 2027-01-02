@@ -803,6 +803,12 @@ export default function HolidayCalendarPreviewClient({
             </div>
             <div className="flex flex-wrap items-center gap-3">
               <Link
+                href="/travel-inspiration/weekend-getaways-from-chennai"
+                className="inline-flex min-h-[42px] items-center rounded-full border border-[#EADFD2] bg-[#FAF7F1] px-5 py-2 text-xs font-semibold text-[#231F1D] transition hover:border-[#F5951C] dark:border-white/15 dark:bg-white/5 dark:text-[#FAF7F1]"
+              >
+                Weekend Getaways from Chennai →
+              </Link>
+              <Link
                 href="/destinations"
                 className="inline-flex min-h-[42px] items-center rounded-full border border-[#F5951C] px-5 py-2 text-xs font-semibold text-[#231F1D] transition hover:bg-[#F5951C]/15 dark:text-[#FAF7F1]"
               >

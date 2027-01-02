@@ -15,6 +15,7 @@ import { getTestimonialForJourney } from "@/lib/traveller-stories/getTestimonial
 import { getRelatedJourneys } from "@/lib/traveller-stories/relatedJourneys";
 import { DESTINATION_GUIDES } from "@/config/destination-guides.config";
 import { siteBrand } from "@/config/brand.config";
+import { getStoryDisplayTitle, isStoryIndexed } from "@/lib/traveller-stories/storyIndexPolicy";
 
 /**
  * Traveller Stories — journey detail page
@@ -53,21 +54,25 @@ export async function generateMetadata({ params }: PageParams): Promise<Metadata
     return { title: "Traveller Story" };
   }
 
+  const displayTitle = getStoryDisplayTitle(journey.slug, journey.title);
   const description = `${journey.travellerName}'s ${journey.destination} journey with Search My Vacation.`;
   const ogImage = journey.heroImage?.src || siteBrand.assets.openGraphImage;
   const fullUrl = `https://www.searchmyvacation.com/traveller-stories/${journey.slug}`;
 
   return {
-    title: journey.title,
+    title: displayTitle,
     description,
+    robots: isStoryIndexed(journey.slug)
+      ? { index: true, follow: true }
+      : { index: false, follow: true },
     alternates: { canonical: `/traveller-stories/${journey.slug}` },
     openGraph: {
-      title: `${journey.title} | ${siteBrand.name}`,
+      title: `${displayTitle} | ${siteBrand.name}`,
       description,
       url: fullUrl,
       siteName: siteBrand.name,
       type: "article",
-      images: [{ url: ogImage, alt: journey.title }],
+      images: [{ url: ogImage, alt: displayTitle }],
     },
   };
 }
@@ -188,7 +193,7 @@ export default async function TravellerStoryDetailPage({ params }: PageParams) {
 
               {/* 2. Journey title */}
               <h1 className="mt-5 text-balance font-serif text-[clamp(2.25rem,5vw,3.5rem)] font-normal leading-[1.05] tracking-[-.04em]">
-                {journey.title}
+                {getStoryDisplayTitle(journey.slug, journey.title)}
               </h1>
 
               {/* 3. Traveller name */}
