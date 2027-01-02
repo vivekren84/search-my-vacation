@@ -55,3 +55,38 @@ export async function GET(request: Request) {
     devices: enriched,
   });
 }
+
+/**
+ * DELETE /api/portal/admin/devices
+ * Clears historical revoked staff_devices rows (revoked_at IS NOT NULL).
+ * Active sessions are never touched. Restricted strictly to super_admin.
+ */
+export async function DELETE(request: Request) {
+  const auth = await requireStaffCaller(request, ["super_admin"], { skipActivityBump: true });
+  if (!auth.ok) return auth.response;
+
+  const config = getSupabaseAdminConfig();
+  if (!config) {
+    return noStoreJson({ ok: false, message: "Database configuration missing." }, { status: 500 });
+  }
+
+  const res = await fetch(
+    `${config.projectUrl}/rest/v1/staff_devices?revoked_at=not.is.null`,
+    {
+      method: "DELETE",
+      headers: getAdminHeaders(config.secretKey, { Prefer: "return=representation" }),
+      signal: AbortSignal.timeout(6000),
+    }
+  );
+
+  if (!res.ok) {
+    return noStoreJson({ ok: false, message: "Failed to clear revoked device history." }, { status: 502 });
+  }
+
+  const deletedRows = (await res.json().catch(() => [])) as Array<{ id?: string }>;
+  return noStoreJson({
+    ok: true,
+    deletedCount: Array.isArray(deletedRows) ? deletedRows.length : 0,
+    message: "Revoked device history cleared.",
+  });
+}

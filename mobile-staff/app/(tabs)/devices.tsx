@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
@@ -14,6 +14,7 @@ import { usePreventScreenCapture } from "expo-screen-capture";
 import { useSmvTheme } from "@/src/theme/tokens";
 import { useAuth } from "@/src/context/AuthContext";
 import {
+  apiClearRevokedDevices,
   apiFetchAdminDevices,
   apiRevokeAdminDevice,
   type AdminDeviceItem,
@@ -27,12 +28,54 @@ export default function AdminDevicesScreen() {
 
   const [devices, setDevices] = useState<AdminDeviceItem[]>([]);
   const [currentDeviceId, setCurrentDeviceId] = useState<string | null>(null);
+  const [viewFilter, setViewFilter] = useState<"active" | "revoked">("active");
+  const [clearing, setClearing] = useState(false);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
-    if (!isSuperAdmin) {
+    const { activeCount, revokedCount, visibleDevices } = useMemo(() => {
+    const active: AdminDeviceItem[] = [];
+    const revoked: AdminDeviceItem[] = [];
+    for (const d of devices) {
+      if (d.revoked_at) revoked.push(d);
+      else active.push(d);
+    }
+    return {
+      activeCount: active.length,
+      revokedCount: revoked.length,
+      visibleDevices: viewFilter === "active" ? active : revoked,
+    };
+  }, [devices, viewFilter]);
+
+  const confirmClearRevoked = () => {
+    if (clearing || revokedCount === 0) return;
+    Alert.alert(
+      "Clear Revoked History",
+      `Remove all ${revokedCount} revoked session records? Active sessions are untouched.`,
+      [
+        { text: "Cancel", style: "cancel" },
+        {
+          text: "Clear All",
+          style: "destructive",
+          onPress: async () => {
+            setClearing(true);
+            try {
+              await apiClearRevokedDevices();
+              await load();
+            } catch (err: unknown) {
+              setError(err instanceof Error ? err.message : "Failed to clear revoked history.");
+            } finally {
+              setClearing(false);
+            }
+          },
+        },
+      ]
+    );
+  };
+
+  if (!isSuperAdmin) {
       setLoading(false);
       return;
     }
@@ -75,6 +118,46 @@ export default function AdminDevicesScreen() {
     );
   };
 
+  const { activeCount, revokedCount, visibleDevices } = useMemo(() => {
+    const active: AdminDeviceItem[] = [];
+    const revoked: AdminDeviceItem[] = [];
+    for (const d of devices) {
+      if (d.revoked_at) revoked.push(d);
+      else active.push(d);
+    }
+    return {
+      activeCount: active.length,
+      revokedCount: revoked.length,
+      visibleDevices: viewFilter === "active" ? active : revoked,
+    };
+  }, [devices, viewFilter]);
+
+  const confirmClearRevoked = () => {
+    if (clearing || revokedCount === 0) return;
+    Alert.alert(
+      "Clear Revoked History",
+      `Remove all ${revokedCount} revoked session records? Active sessions are untouched.`,
+      [
+        { text: "Cancel", style: "cancel" },
+        {
+          text: "Clear All",
+          style: "destructive",
+          onPress: async () => {
+            setClearing(true);
+            try {
+              await apiClearRevokedDevices();
+              await load();
+            } catch (err: unknown) {
+              setError(err instanceof Error ? err.message : "Failed to clear revoked history.");
+            } finally {
+              setClearing(false);
+            }
+          },
+        },
+      ]
+    );
+  };
+
   if (!isSuperAdmin) {
     return (
       <SafeAreaView style={[styles.safe, { backgroundColor: colors.background }]}>
@@ -91,6 +174,50 @@ export default function AdminDevicesScreen() {
     <SafeAreaView style={[styles.safe, { backgroundColor: colors.background }]}>
       <View style={[styles.header, { borderBottomColor: colors.border }]}>
         <Text style={[styles.title, { color: colors.textPrimary }]}>Active Staff Devices</Text>
+        {revokedCount > 0 && (
+          <Pressable
+            onPress={confirmClearRevoked}
+            disabled={clearing}
+            style={[styles.clearBtn, { borderColor: colors.danger, backgroundColor: colors.dangerBg }]}
+          >
+            <Text style={[styles.clearBtnTxt, { color: colors.danger }]}>
+              {clearing ? "Clearing..." : "Clear Revoked"}
+            </Text>
+          </Pressable>
+        )}
+      </View>
+
+      <View style={[styles.filterRow, { borderBottomColor: colors.border }]}>
+        {(
+          [
+            { id: "active", label: `Active (${activeCount})` },
+            { id: "revoked", label: `Revoked (${revokedCount})` },
+          ] as const
+        ).map((chip) => {
+          const active = viewFilter === chip.id;
+          return (
+            <Pressable
+              key={chip.id}
+              onPress={() => setViewFilter(chip.id)}
+              style={[
+                styles.filterChip,
+                {
+                  borderColor: active ? colors.accentGold : colors.border,
+                  backgroundColor: active ? colors.accentGold : colors.surface,
+                },
+              ]}
+            >
+              <Text
+                style={[
+                  styles.filterChipTxt,
+                  { color: active ? colors.accentText : colors.textSecondary },
+                ]}
+              >
+                {chip.label}
+              </Text>
+            </Pressable>
+          );
+        })}
       </View>
 
       {error && (
@@ -105,9 +232,18 @@ export default function AdminDevicesScreen() {
         </View>
       ) : (
         <FlatList
-          data={devices}
+          data={visibleDevices}
           keyExtractor={(d) => d.id}
           contentContainerStyle={styles.list}
+          ListEmptyComponent={
+            <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+              <Text style={{ color: colors.textMuted, fontSize: 13 }}>
+                {viewFilter === "active"
+                  ? "No active staff device sessions."
+                  : "No revoked device history."}
+              </Text>
+            </View>
+          }
           refreshControl={
             <RefreshControl
               refreshing={refreshing}
@@ -172,8 +308,31 @@ export default function AdminDevicesScreen() {
 
 const styles = StyleSheet.create({
   safe: { flex: 1 },
-  header: { paddingHorizontal: 16, paddingVertical: 14, borderBottomWidth: 1 },
+  header: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    paddingHorizontal: 16,
+    paddingVertical: 14,
+    borderBottomWidth: 1,
+  },
   title: { fontSize: 18, fontWeight: "800" },
+  clearBtn: { borderWidth: 1, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 5 },
+  clearBtnTxt: { fontSize: 11, fontWeight: "700" },
+  filterRow: {
+    flexDirection: "row",
+    gap: 8,
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    borderBottomWidth: 1,
+  },
+  filterChip: {
+    borderWidth: 1,
+    borderRadius: 999,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+  },
+  filterChipTxt: { fontSize: 12, fontWeight: "700" },
   center: { flex: 1, alignItems: "center", justifyContent: "center" },
   errBox: { margin: 16, borderWidth: 1, borderRadius: 12, padding: 12 },
   list: { padding: 16, gap: 10 },

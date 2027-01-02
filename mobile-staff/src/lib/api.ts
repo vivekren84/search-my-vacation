@@ -334,6 +334,13 @@ export async function apiRevokeAdminDevice(deviceId: string) {
   );
 }
 
+export async function apiClearRevokedDevices() {
+  return authedFetch<{ ok: boolean; deletedCount?: number; message?: string }>(
+    "/api/portal/admin/devices",
+    { method: "DELETE" }
+  );
+}
+
 // === Action Reminders & Moderation ===
 export interface DuePlacardReminderItem {
   tripId: string;

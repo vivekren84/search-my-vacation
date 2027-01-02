@@ -71,6 +71,9 @@ export function ActiveStaffDevicesPanel({
   const [error, setError] = useState<string | null>(null);
   const [confirmDeviceId, setConfirmDeviceId] = useState<string | null>(null);
   const [revokingId, setRevokingId] = useState<string | null>(null);
+  const [viewFilter, setViewFilter] = useState<"active" | "revoked">("active");
+  const [confirmClearRevoked, setConfirmClearRevoked] = useState(false);
+  const [clearingRevoked, setClearingRevoked] = useState(false);
 
   const emailByUserId = new Map<string, string>();
   for (const m of teamMembers) {
@@ -125,7 +128,33 @@ export function ActiveStaffDevicesPanel({
     }
   }
 
+  async function handleClearRevoked() {
+    setClearingRevoked(true);
+    setError(null);
+    try {
+      const res = await fetch("/api/portal/admin/devices", {
+        method: "DELETE",
+        cache: "no-store",
+      });
+      const data = await res.json().catch(() => null);
+      if (!res.ok || !data?.ok) {
+        setError(data?.message || "Failed to clear revoked device history.");
+        return;
+      }
+      setConfirmClearRevoked(false);
+      await loadDevices();
+    } catch {
+      setError("Network error while clearing revoked device history.");
+    } finally {
+      setClearingRevoked(false);
+    }
+  }
+
   const activeCount = devices.filter((d) => !d.revoked_at).length;
+  const revokedCount = devices.length - activeCount;
+  const visibleDevices = devices.filter((d) =>
+    viewFilter === "active" ? !d.revoked_at : Boolean(d.revoked_at)
+  );
 
   return (
     <div className="rounded-2xl border border-[#E2E8F0] dark:border-white/10 bg-white dark:bg-[#121215] p-5 space-y-4 shadow-sm">
@@ -141,10 +170,65 @@ export function ActiveStaffDevicesPanel({
             </p>
           </div>
         </div>
-        <div className="flex items-center gap-2.5">
-          <span className="text-xs text-[#F5951C] font-semibold">
-            {activeCount} Active
-          </span>
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="inline-flex rounded-xl border border-[#CBD5E1] dark:border-white/15 bg-[#F8FAFC] dark:bg-[#09090B] p-0.5 text-[11px]">
+            <button
+              type="button"
+              onClick={() => {
+                setViewFilter("active");
+                setConfirmClearRevoked(false);
+              }}
+              className={`px-2.5 py-1 rounded-lg font-bold transition ${
+                viewFilter === "active"
+                  ? "bg-[#F5951C] text-[#0F172A]"
+                  : "text-[#475569] dark:text-zinc-400 hover:text-[#0F172A] dark:hover:text-white"
+              }`}
+            >
+              Active ({activeCount})
+            </button>
+            <button
+              type="button"
+              onClick={() => setViewFilter("revoked")}
+              className={`px-2.5 py-1 rounded-lg font-bold transition ${
+                viewFilter === "revoked"
+                  ? "bg-[#F5951C] text-[#0F172A]"
+                  : "text-[#475569] dark:text-zinc-400 hover:text-[#0F172A] dark:hover:text-white"
+              }`}
+            >
+              Revoked ({revokedCount})
+            </button>
+          </div>
+
+          {revokedCount > 0 &&
+            (confirmClearRevoked ? (
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  disabled={clearingRevoked}
+                  onClick={() => void handleClearRevoked()}
+                  className="rounded-xl bg-rose-600 hover:bg-rose-500 px-3 py-1 text-xs font-semibold text-white disabled:opacity-50 transition"
+                >
+                  {clearingRevoked ? "Clearing..." : "Confirm Clear"}
+                </button>
+                <button
+                  type="button"
+                  disabled={clearingRevoked}
+                  onClick={() => setConfirmClearRevoked(false)}
+                  className="rounded-xl border border-[#CBD5E1] dark:border-white/20 px-2.5 py-1 text-xs font-semibold text-[#475569] dark:text-zinc-300 transition"
+                >
+                  Cancel
+                </button>
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setConfirmClearRevoked(true)}
+                className="rounded-xl border border-rose-500/30 bg-rose-500/10 hover:bg-rose-500/20 px-3 py-1 text-xs font-semibold text-rose-700 dark:text-rose-300 transition"
+              >
+                Clear Revoked
+              </button>
+            ))}
+
           <button
             type="button"
             onClick={() => void loadDevices()}
@@ -173,13 +257,15 @@ export function ActiveStaffDevicesPanel({
         <div className="p-6 text-center text-xs text-[#64748B] dark:text-zinc-400">
           Loading active staff devices...
         </div>
-      ) : devices.length === 0 ? (
+      ) : visibleDevices.length === 0 ? (
         <div className="p-6 text-center text-xs text-[#64748B] dark:text-zinc-400 rounded-xl bg-[#F8FAFC] dark:bg-[#09090B] border border-[#E2E8F0] dark:border-white/5">
-          No staff device sessions recorded yet.
+          {viewFilter === "active"
+            ? "No active staff device sessions."
+            : "No revoked device history."}
         </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
-          {devices.map((d) => {
+          {visibleDevices.map((d) => {
             const isRevoked = Boolean(d.revoked_at);
             const isSelf = Boolean(currentDeviceId && d.id === currentDeviceId);
             const badge = platformBadge(d.platform);
