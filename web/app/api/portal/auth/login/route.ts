@@ -71,20 +71,14 @@ export async function POST(request: Request) {
 
     if (authVerify.success && authVerify.accessToken && authVerify.refreshToken) {
       isPasswordValid = true;
-      if (inputPass === "TemporaryDefaultPass#2026") {
-        requiresPasswordChange = true;
-      } else {
-        requiresPasswordChange =
-          authVerify.user?.user_metadata?.requires_password_change === true ||
-          Boolean(staff.requiresPasswordChange);
-      }
-    } else if (!hasSupabaseConfig) {
-      // 2. Offline/local fallback ONLY when Supabase is not configured (no hardcoded admin123)
-      const expectedPass = staff.password || "TemporaryDefaultPass#2026";
-      if (inputPass === expectedPass) {
+      requiresPasswordChange =
+        authVerify.user?.user_metadata?.requires_password_change === true ||
+        Boolean(staff.requiresPasswordChange);
+    } else if (!hasSupabaseConfig && staff.password) {
+      // 2. Offline/local fallback ONLY when Supabase is not configured and an explicit local password exists
+      if (inputPass === staff.password) {
         isPasswordValid = true;
-        requiresPasswordChange =
-          inputPass === "TemporaryDefaultPass#2026" || Boolean(staff.requiresPasswordChange);
+        requiresPasswordChange = Boolean(staff.requiresPasswordChange);
       }
     }
 

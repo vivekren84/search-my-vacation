@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto";
 import { NextResponse } from "next/server";
 import { AUTHORIZED_STAFF_ACCOUNTS } from "../otp/store";
 import { staffAuthService } from "@/lib/staff-portal/auth/service";
@@ -30,7 +31,10 @@ export async function POST(request: Request) {
 
     const emailCleaned = email.trim().toLowerCase();
     const phoneCleaned = phoneE164.trim();
-    const pass = temporaryPassword || "TemporaryDefaultPass#2026";
+    const pass =
+      temporaryPassword ||
+      process.env.SMV_TEMP_STAFF_PASSWORD?.trim() ||
+      `${randomBytes(15).toString("base64url")}A1!`;
 
     // Mutual exclusion: block inviting an existing customer_accounts email or mobile
     const customerConflict = await checkCustomerAccountConflict({
@@ -156,6 +160,7 @@ export async function POST(request: Request) {
     return NextResponse.json({
       ok: true,
       emailSent,
+      temporaryPassword: pass,
       message: "Invitation dispatched via email. Temporary password provided. No mobile OTP required.",
     });
   } catch (err: any) {

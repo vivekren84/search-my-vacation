@@ -259,6 +259,7 @@ export default function PortalDashboardPage() {
   const [inviteSuccess, setInviteSuccess] = useState<string | null>(null);
   const [directoryNotice, setDirectoryNotice] = useState<string | null>(null);
   const [copiedPass, setCopiedPass] = useState(false);
+  const [issuedTempPassword, setIssuedTempPassword] = useState<string | null>(null);
 
   // Master Client CRM State (US-004, US-005, US-006)
   const [clients, setClients] = useState<ClientProfileItem[]>([]);
@@ -988,7 +989,6 @@ export default function PortalDashboardPage() {
           email: newMember.email,
           phoneE164: newMember.phoneE164,
           role: newMember.role,
-          temporaryPassword: "TemporaryDefaultPass#2026",
         }),
       });
       const data = await res.json();
@@ -996,6 +996,7 @@ export default function PortalDashboardPage() {
         setInviteError(data.message || "Failed to dispatch invitation.");
         return;
       }
+      setIssuedTempPassword(typeof data.temporaryPassword === "string" ? data.temporaryPassword : null);
     } catch {
       // Offline fallback
     }
@@ -4116,18 +4117,20 @@ COMMERCIAL & PRICING GOVERNANCE:
                     Temporary Default Password:
                   </p>
                   <div className="flex justify-between items-center bg-[#0F172A] dark:bg-black/40 px-3 py-2 rounded-lg font-mono text-[#F5951C]">
-                    <span>TemporaryDefaultPass#2026</span>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        navigator.clipboard.writeText("TemporaryDefaultPass#2026");
-                        setCopiedPass(true);
-                        setTimeout(() => setCopiedPass(false), 2500);
-                      }}
-                      className="text-xs font-sans text-white/80 hover:text-white underline ml-2 cursor-pointer"
-                    >
-                      {copiedPass ? "Copied! ✓" : "Copy"}
-                    </button>
+                    <span>{issuedTempPassword || "Check invitation email"}</span>
+                    {issuedTempPassword && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          navigator.clipboard.writeText(issuedTempPassword);
+                          setCopiedPass(true);
+                          setTimeout(() => setCopiedPass(false), 2500);
+                        }}
+                        className="text-xs font-sans text-white/80 hover:text-white underline ml-2 cursor-pointer"
+                      >
+                        {copiedPass ? "Copied! ✓" : "Copy"}
+                      </button>
+                    )}
                   </div>
                   <p className="text-[10px] text-[#64748B] dark:text-white/40">
                     Security Mandate: The invited staff member will be required to configure their own permanent password upon their initial sign-in.
@@ -4218,7 +4221,7 @@ COMMERCIAL & PRICING GOVERNANCE:
                 <div className="p-3 rounded-xl bg-[#F8FAFC] dark:bg-[#09090B] border border-[#E2E8F0] dark:border-white/10 space-y-1">
                   <div className="flex justify-between items-center text-[11px]">
                     <span className="text-[#475569] dark:text-white/60">Temporary Default Password:</span>
-                    <span className="font-mono text-[#F5951C] font-semibold">TemporaryDefaultPass#2026</span>
+                    <span className="font-mono text-[#F5951C] font-semibold">Auto-generated on invite</span>
                   </div>
                   <p className="text-[10px] text-[#64748B] dark:text-white/40">
                     Invitees must configure a unique permanent password on first sign in.

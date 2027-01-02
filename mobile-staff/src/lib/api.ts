@@ -548,3 +548,49 @@ export async function apiActionTaskInbox(payload: {
     { method: "POST", body: JSON.stringify(payload) }
   );
 }
+
+// === Batch 3: Staff Profile & Password Maintenance ===
+export interface StaffProfileDetails {
+  userId: string;
+  email: string;
+  fullName: string;
+  phoneE164: string;
+  role: string;
+  professionalTitle: string;
+  department: string;
+  timezoneWorkingHours: string;
+  emergencyStandbyContact: string;
+  clientBio: string;
+}
+
+export async function apiFetchMyProfile() {
+  return authedFetch<{ ok: boolean; profile: StaffProfileDetails }>(
+    "/api/portal/profile"
+  );
+}
+
+export async function apiUpdateMyProfile(payload: {
+  email: string;
+  userId?: string;
+  fullName: string;
+  professionalTitle?: string;
+  timezoneWorkingHours?: string;
+  emergencyStandbyContact?: string;
+  clientBio?: string;
+}) {
+  return authedFetch<{ ok: boolean; message?: string }>(
+    "/api/portal/profile",
+    { method: "PUT", body: JSON.stringify(payload) }
+  );
+}
+
+export async function apiChangeMyPassword(payload: {
+  currentPassword: string;
+  newPassword: string;
+  confirmPassword: string;
+}) {
+  return authedFetch<{ ok: boolean; message?: string }>(
+    "/api/portal/profile/password",
+    { method: "POST", body: JSON.stringify(payload) }
+  );
+}

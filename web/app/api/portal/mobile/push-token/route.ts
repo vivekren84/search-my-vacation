@@ -37,6 +37,23 @@ export async function POST(request: Request) {
     return noStoreJson({ ok: false, message: "Database configuration missing." }, { status: 500 });
   }
 
+  const nowIso = new Date().toISOString();
+
+  // Deactivate prior active push tokens on this device_id when token rotates
+  await fetch(
+    `${config.projectUrl}/rest/v1/device_push_tokens?device_id=eq.${encodeURIComponent(auth.caller.deviceId)}&expo_push_token=neq.${encodeURIComponent(token)}&is_active=eq.true`,
+    {
+      method: "PATCH",
+      headers: getAdminHeaders(config.secretKey),
+      body: JSON.stringify({
+        is_active: false,
+        last_error: "rotated",
+        updated_at: nowIso,
+      }),
+      signal: AbortSignal.timeout(4000),
+    }
+  ).catch(() => {});
+
   // Upsert on expo_push_token so a shared/re-issued phone reassigns ownership cleanly
   const res = await fetch(
     `${config.projectUrl}/rest/v1/device_push_tokens?on_conflict=expo_push_token`,
@@ -52,7 +69,7 @@ export async function POST(request: Request) {
         platform,
         is_active: true,
         last_error: null,
-        updated_at: new Date().toISOString(),
+        updated_at: nowIso,
       }),
       signal: AbortSignal.timeout(5000),
     }

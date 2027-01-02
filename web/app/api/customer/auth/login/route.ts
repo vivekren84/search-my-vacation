@@ -40,19 +40,11 @@ export async function POST(request: Request) {
         );
       }
 
-      const hasSupabaseConfig = Boolean(getSupabaseAdminConfig());
       const authVerify = await verifySupabaseUserPassword(staff.email, inputPass);
-      let isPasswordValid = authVerify.success;
+      const isPasswordValid = authVerify.success;
       let requiresPasswordChange =
-        inputPass === "TemporaryDefaultPass#2026" ||
         authVerify.user?.user_metadata?.requires_password_change === true ||
         Boolean(staff.requiresPasswordChange);
-
-      if (!isPasswordValid && !hasSupabaseConfig) {
-        if (inputPass === "TemporaryDefaultPass#2026") {
-          isPasswordValid = true;
-        }
-      }
 
       if (staff.email.toLowerCase() === "vivek@searchmyvacation.com") {
         requiresPasswordChange = false;

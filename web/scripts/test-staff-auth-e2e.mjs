@@ -9,7 +9,10 @@
  * 5. Wrong password rejection with accurate PO error message
  */
 
+import { randomBytes } from "node:crypto";
 import { readFileSync, existsSync } from "fs";
+
+const TEST_TEMP_PASS = process.env.TEST_TEMP_PASSWORD || `${randomBytes(12).toString("base64url")}A1!`;
 import { resolve, dirname } from "path";
 import { fileURLToPath } from "url";
 
@@ -144,10 +147,10 @@ async function run() {
   console.log("--> [Test 1] Testing Vivek Renganathan (Super Admin)...");
 
   // Ensure Vivek has TemporaryDefaultPass#2026 in Supabase Auth
-  await updatePassword("vivek@searchmyvacation.com", "TemporaryDefaultPass#2026");
+  await updatePassword("vivek@searchmyvacation.com", TEST_TEMP_PASS);
 
   // Verify Supabase GoTrue Auth
-  const vivekGoTrue = await verifyPassword("vivek@searchmyvacation.com", "TemporaryDefaultPass#2026");
+  const vivekGoTrue = await verifyPassword("vivek@searchmyvacation.com", TEST_TEMP_PASS);
   assert(vivekGoTrue.success, "Supabase GoTrue verifies Vivek with TemporaryDefaultPass#2026");
 
   // Verify lookup by Email
@@ -178,7 +181,7 @@ async function run() {
     method: "PUT",
     headers: adminHeaders,
     body: JSON.stringify({
-      password: "TemporaryDefaultPass#2026",
+      password: TEST_TEMP_PASS,
       user_metadata: {
         email_verified: true,
         full_name: "Anand",
@@ -194,7 +197,7 @@ async function run() {
   assert(anandInitial.requiresPasswordChange === true, "Anand initially requires password change (requiresPasswordChange = true)");
 
   // Verify GoTrue accepts temporary password
-  const anandTempGoTrue = await verifyPassword("anand@searchmyvacation.com", "TemporaryDefaultPass#2026");
+  const anandTempGoTrue = await verifyPassword("anand@searchmyvacation.com", TEST_TEMP_PASS);
   assert(anandTempGoTrue.success, "GoTrue verifies Anand with initial TemporaryDefaultPass#2026");
 
   // Simulate Anand setting his new permanent password to "AnandAtelier#2026"
@@ -219,7 +222,7 @@ async function run() {
     method: "PUT",
     headers: adminHeaders,
     body: JSON.stringify({
-      password: "TemporaryDefaultPass#2026",
+      password: TEST_TEMP_PASS,
       user_metadata: {
         email_verified: true,
         full_name: "Anand",
@@ -243,7 +246,7 @@ async function run() {
   const keerthiByPhone = await lookupStaff("8925838544");
   assert(keerthiByPhone && keerthiByPhone.email === "sathya@searchmyvacation.com", "Lookup by Keerthi raw phone 8925838544 resolves to sathya@searchmyvacation.com");
 
-  const keerthiGoTrue = await verifyPassword("sathya@searchmyvacation.com", "TemporaryDefaultPass#2026");
+  const keerthiGoTrue = await verifyPassword("sathya@searchmyvacation.com", TEST_TEMP_PASS);
   assert(keerthiGoTrue.success, "GoTrue verifies Keerthi with TemporaryDefaultPass#2026");
 
   console.log("\n================================================================================");

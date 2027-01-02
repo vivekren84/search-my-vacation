@@ -91,7 +91,7 @@ console.log("  ✓ OTP bypass prevented for pending invitee accounts");
 console.log("--> [Check 4] Staff Invitation Delivery (Welcome Email Only, Zero Mobile OTP)...");
 assert(
   inviteRouteCode.includes("https://api.resend.com/emails") &&
-    inviteRouteCode.includes("TemporaryDefaultPass#2026") &&
+    inviteRouteCode.includes("randomBytes") &&
     inviteRouteCode.includes("https://www.searchmyvacation.com/portal/login"),
   "Invitation dispatches welcome email with credentials via Resend"
 );

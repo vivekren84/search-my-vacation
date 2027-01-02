@@ -9,7 +9,12 @@
  * - Self-protection guardrail: vivek@searchmyvacation.com cannot be deactivated or deleted
  */
 
+import { randomBytes } from "node:crypto";
 import { resolveSupabaseProjectUrl } from "./project";
+
+function generateSecureTempPassword(): string {
+  return `${randomBytes(15).toString("base64url")}A1!`;
+}
 
 export interface SupabaseAdminConfig {
   projectUrl: string;
@@ -613,6 +618,14 @@ export async function mintSupabaseStaffSessionByEmail(email: string): Promise<{
       signal: AbortSignal.timeout(6000),
     });
     if (!verifyRes.ok) {
+      const errJson = await verifyRes.json().catch(() => null);
+      console.error("[supabase-admin] /auth/v1/verify failed:", {
+        status: verifyRes.status,
+        error: errJson?.error,
+        error_code: errJson?.error_code,
+        msg: errJson?.msg,
+        error_description: errJson?.error_description,
+      });
       return { success: false, error: "Failed to exchange staff session token." };
     }
     const sessionData = await verifyRes.json();
@@ -864,7 +877,10 @@ export async function createOrSyncSupabaseStaffUser(params: {
       }
     }
 
-    const tempPass = params.temporaryPassword || "TemporaryDefaultPass#2026";
+    const tempPass =
+      params.temporaryPassword ||
+      process.env.SMV_TEMP_STAFF_PASSWORD?.trim() ||
+      generateSecureTempPassword();
 
     if (!authUserId) {
       // Create new user in auth.users
@@ -1181,7 +1197,7 @@ export async function getSupabaseStaffUserByEmailOrPhone(identifier: string): Pr
       phoneE164,
       role,
       requiresPasswordChange,
-      password: "TemporaryDefaultPass#2026",
+      password: "",
       status,
       deactivatedAt: wuRecord?.deactivated_at || null,
       invitedAt:
