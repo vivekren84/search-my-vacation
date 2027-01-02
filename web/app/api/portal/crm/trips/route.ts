@@ -336,6 +336,23 @@ export async function POST(request: Request) {
     }
 
     const caller = await resolveStaffCaller(request, callerEmail, callerName, callerRole);
+    if (caller.authStatus !== 200 || !caller.email) {
+      return noStoreJson(
+        {
+          ok: false,
+          code: caller.authCode || (caller.authStatus === 403 ? "FORBIDDEN" : "UNAUTHORIZED"),
+          message:
+            caller.authCode === "SESSION_EXPIRED_DAILY"
+              ? "Daily 24-hour session expired. Please sign in again."
+              : caller.authCode === "DEVICE_REVOKED"
+                ? "Device session has been revoked. Please sign in again."
+                : caller.authStatus === 403
+                  ? "Forbidden: active staff access required."
+                  : "Unauthorized",
+        },
+        { status: caller.authStatus === 403 ? 403 : 401 }
+      );
+    }
     const { projectUrl, secretKey } = config;
     const headers = getAdminHeaders(secretKey);
 

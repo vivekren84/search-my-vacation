@@ -39,6 +39,12 @@ export function getSupabaseAdminConfig(): SupabaseAdminConfig | null {
   return { projectUrl, secretKey, projectRef: projectRef! };
 }
 
+function getSupabaseAnonKey(fallbackSecretKey: string): string {
+  const pub = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY?.trim().replace(/^['"]|['"]$/g, "");
+  const anon = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY?.trim().replace(/^['"]|['"]$/g, "");
+  return pub || anon || fallbackSecretKey;
+}
+
 /**
  * Permanently delete user from Supabase auth.users and public.workspace_users
  */
@@ -487,10 +493,7 @@ export async function verifySupabaseUserPassword(
   }
 
   const { projectUrl, secretKey } = config;
-  const anonKey =
-    process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ||
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ||
-    secretKey;
+  const anonKey = getSupabaseAnonKey(secretKey);
 
   try {
     const res = await fetch(`${projectUrl}/auth/v1/token?grant_type=password`, {
@@ -549,10 +552,7 @@ export async function mintSupabaseStaffSessionByEmail(email: string): Promise<{
   }
 
   const { projectUrl, secretKey } = config;
-  const anonKey =
-    process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ||
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ||
-    secretKey;
+  const anonKey = getSupabaseAnonKey(secretKey);
   const adminHeaders = {
     apikey: secretKey,
     Authorization: `Bearer ${secretKey}`,
@@ -642,10 +642,7 @@ export async function refreshSupabaseStaffSession(refreshToken: string): Promise
   const config = getSupabaseAdminConfig();
   if (!config) return { success: false, error: "Database configuration missing." };
 
-  const anonKey =
-    process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ||
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ||
-    config.secretKey;
+  const anonKey = getSupabaseAnonKey(config.secretKey);
 
   try {
     const res = await fetch(`${config.projectUrl}/auth/v1/token?grant_type=refresh_token`, {
