@@ -2,11 +2,13 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import {
   ActivityIndicator,
   FlatList,
+  Modal,
   Pressable,
   RefreshControl,
   ScrollView,
   StyleSheet,
   Text,
+  TextInput,
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -14,6 +16,7 @@ import { useRouter } from "expo-router";
 import { useSmvTheme } from "@/src/theme/tokens";
 import { useAuth } from "@/src/context/AuthContext";
 import {
+  apiCreateTrip,
   apiFetchDepartureReminders,
   apiFetchPendingTestimonials,
   apiFetchPlacardReminders,
@@ -139,6 +142,16 @@ export default function TripsScreen() {
   const [bannerDismissed, setBannerDismissed] = useState(false);
   const autoOpenedOnceRef = useRef(false);
 
+  // New Journey modal state
+  const [newOpen, setNewOpen] = useState(false);
+  const [newDest, setNewDest] = useState("");
+  const [newName, setNewName] = useState("");
+  const [newMobile, setNewMobile] = useState("");
+  const [newScope, setNewScope] = useState<"Domestic" | "International">("Domestic");
+  const [newNotes, setNewNotes] = useState("");
+  const [creating, setCreating] = useState(false);
+  const [createErr, setCreateErr] = useState<string | null>(null);
+
   const loadReminders = useCallback(async () => {
     if (!staff || biometricLocked) return;
     const isSuperAdmin = staff.role === "super_admin";
@@ -240,8 +253,19 @@ export default function TripsScreen() {
             {staff?.fullName || "Advisor"} · {staff?.role?.replace("_", " ")}
           </Text>
         </View>
-        <View style={[styles.countPill, { backgroundColor: colors.warningBg, borderColor: colors.accentGold }]}>
-          <Text style={[styles.countText, { color: colors.accentGold }]}>{activeTotal} Active</Text>
+        <View style={styles.headerActions}>
+          <Pressable
+            onPress={() => {
+              setCreateErr(null);
+              setNewOpen(true);
+            }}
+            style={[styles.newBtn, { backgroundColor: colors.accentGold }]}
+          >
+            <Text style={[styles.newBtnTxt, { color: colors.accentText }]}>+ New</Text>
+          </Pressable>
+          <View style={[styles.countPill, { backgroundColor: colors.warningBg, borderColor: colors.accentGold }]}>
+            <Text style={[styles.countText, { color: colors.accentGold }]}>{activeTotal} Active</Text>
+          </View>
         </View>
       </View>
 
@@ -440,6 +464,122 @@ export default function TripsScreen() {
         onOpenTrip={(tripId) => router.push(`/(tabs)/trips/${tripId}`)}
         onRefresh={loadReminders}
       />
+
+      <Modal
+        visible={newOpen}
+        transparent
+        animationType="slide"
+        onRequestClose={() => setNewOpen(false)}
+      >
+        <View style={styles.modalBackdrop}>
+          <View style={[styles.modalCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+            <View style={styles.modalHeader}>
+              <Text style={[styles.modalTitle, { color: colors.textPrimary }]}>New Journey Enquiry</Text>
+              <Pressable onPress={() => setNewOpen(false)}>
+                <Text style={[styles.modalClose, { color: colors.textMuted }]}>✕</Text>
+              </Pressable>
+            </View>
+
+            {createErr && (
+              <View style={[styles.errBox, { margin: 0, backgroundColor: colors.dangerBg, borderColor: colors.danger }]}>
+                <Text style={[styles.errText, { color: colors.danger }]}>{createErr}</Text>
+              </View>
+            )}
+
+            <TextInput
+              value={newDest}
+              onChangeText={setNewDest}
+              placeholder="Destination (e.g. Kerala, Kashmir, Bali)"
+              placeholderTextColor={colors.textMuted}
+              style={[styles.input, { color: colors.textPrimary, borderColor: colors.border, backgroundColor: colors.surfaceElevated }]}
+            />
+            <TextInput
+              value={newName}
+              onChangeText={setNewName}
+              placeholder="Traveller full name (optional)"
+              placeholderTextColor={colors.textMuted}
+              style={[styles.input, { color: colors.textPrimary, borderColor: colors.border, backgroundColor: colors.surfaceElevated }]}
+            />
+            <TextInput
+              value={newMobile}
+              onChangeText={setNewMobile}
+              keyboardType="phone-pad"
+              placeholder="Traveller mobile (optional)"
+              placeholderTextColor={colors.textMuted}
+              style={[styles.input, { color: colors.textPrimary, borderColor: colors.border, backgroundColor: colors.surfaceElevated }]}
+            />
+
+            <View style={styles.scopeRow}>
+              {(["Domestic", "International"] as const).map((sc) => {
+                const active = newScope === sc;
+                return (
+                  <Pressable
+                    key={sc}
+                    onPress={() => setNewScope(sc)}
+                    style={[
+                      styles.scopeChip,
+                      {
+                        borderColor: active ? colors.accentGold : colors.border,
+                        backgroundColor: active ? colors.accentGold : colors.surfaceElevated,
+                      },
+                    ]}
+                  >
+                    <Text style={[styles.scopeTxt, { color: active ? colors.accentText : colors.textSecondary }]}>
+                      {sc}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+
+            <TextInput
+              value={newNotes}
+              onChangeText={setNewNotes}
+              multiline
+              placeholder="Initial enquiry notes (optional)"
+              placeholderTextColor={colors.textMuted}
+              style={[styles.input, styles.notesInput, { color: colors.textPrimary, borderColor: colors.border, backgroundColor: colors.surfaceElevated }]}
+            />
+
+            <Pressable
+              disabled={creating}
+              onPress={async () => {
+                if (!newDest.trim()) {
+                  setCreateErr("Destination is required.");
+                  return;
+                }
+                setCreating(true);
+                setCreateErr(null);
+                try {
+                  await apiCreateTrip({
+                    destination: newDest.trim(),
+                    primaryName: newName.trim() || undefined,
+                    primaryMobile: newMobile.trim() || undefined,
+                    tripScope: newScope,
+                    notes: newNotes.trim() || undefined,
+                  });
+                  setNewDest("");
+                  setNewName("");
+                  setNewMobile("");
+                  setNewNotes("");
+                  setNewOpen(false);
+                  setBucketFilter("enquiries");
+                  await load();
+                } catch (err: unknown) {
+                  setCreateErr(err instanceof Error ? err.message : "Failed to create journey.");
+                } finally {
+                  setCreating(false);
+                }
+              }}
+              style={[styles.createBtn, { backgroundColor: colors.accentGold }]}
+            >
+              <Text style={[styles.createBtnTxt, { color: colors.accentText }]}>
+                {creating ? "Creating..." : "Create Journey"}
+              </Text>
+            </Pressable>
+          </View>
+        </View>
+      </Modal>
     </SafeAreaView>
   );
 }
@@ -456,8 +596,39 @@ const styles = StyleSheet.create({
   },
   title: { fontSize: 18, fontWeight: "800" },
   sub: { fontSize: 12, marginTop: 2 },
+  headerActions: { flexDirection: "row", alignItems: "center", gap: 8 },
+  newBtn: { borderRadius: 999, paddingHorizontal: 12, paddingVertical: 5 },
+  newBtnTxt: { fontSize: 11, fontWeight: "800" },
   countPill: { borderWidth: 1, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4 },
   countText: { fontSize: 11, fontWeight: "700" },
+  modalBackdrop: {
+    flex: 1,
+    backgroundColor: "rgba(0,0,0,0.55)",
+    justifyContent: "flex-end",
+  },
+  modalCard: {
+    borderTopLeftRadius: 22,
+    borderTopRightRadius: 22,
+    borderWidth: 1,
+    padding: 18,
+    gap: 10,
+  },
+  modalHeader: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
+  modalTitle: { fontSize: 16, fontWeight: "800" },
+  modalClose: { fontSize: 18, fontWeight: "700", padding: 4 },
+  input: {
+    borderWidth: 1,
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    fontSize: 13,
+  },
+  notesInput: { minHeight: 68, textAlignVertical: "top" },
+  scopeRow: { flexDirection: "row", gap: 8 },
+  scopeChip: { borderWidth: 1, borderRadius: 999, paddingHorizontal: 14, paddingVertical: 7 },
+  scopeTxt: { fontSize: 12, fontWeight: "700" },
+  createBtn: { borderRadius: 12, paddingVertical: 12, alignItems: "center", marginTop: 4 },
+  createBtnTxt: { fontSize: 14, fontWeight: "800" },
   filterBarWrap: { flexShrink: 0, borderBottomWidth: 1 },
   filterBar: { flexGrow: 0, flexShrink: 0 },
   filterBarContent: {

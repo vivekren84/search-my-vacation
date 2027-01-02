@@ -460,3 +460,91 @@ export async function apiModerateTestimonial(payload: {
     { method: "PATCH", body: JSON.stringify(payload) }
   );
 }
+
+// === Batch 2C: Trip Mutations & Task Actions ===
+export async function apiCreateTrip(payload: {
+  primaryName?: string;
+  primaryMobile?: string;
+  primaryEmail?: string;
+  destination: string;
+  tripScope?: "Domestic" | "International";
+  dealChannel?: "DIRECT" | "VENDOR";
+  durationLabel?: string;
+  notes?: string;
+}) {
+  return authedFetch<{ ok: boolean; trip?: Record<string, unknown>; message?: string }>(
+    "/api/portal/crm/trips",
+    { method: "POST", body: JSON.stringify(payload) }
+  );
+}
+
+export async function apiPatchTrip(payload: {
+  id: string;
+  dealStage?: string;
+  tripStatus?: string;
+  bookingProbability?: number;
+  leadOwnerId?: string | null;
+  notes?: string;
+}) {
+  return authedFetch<{ ok: boolean; trip?: Record<string, unknown>; message?: string }>(
+    "/api/portal/crm/trips",
+    { method: "PATCH", body: JSON.stringify(payload) }
+  );
+}
+
+export async function apiAddTripBooking(
+  tripId: string,
+  payload: {
+    bookingType?: string;
+    clientFacingTitle: string;
+    internalVendorDmc?: string;
+    confirmationRef?: string;
+    bookingStatus?: string;
+    operationalNotes?: string;
+  }
+) {
+  return authedFetch<{ ok: boolean; booking?: Record<string, unknown>; message?: string }>(
+    `/api/portal/crm/trips/${encodeURIComponent(tripId)}/bookings`,
+    { method: "POST", body: JSON.stringify(payload) }
+  );
+}
+
+export async function apiAddTripPayment(
+  tripId: string,
+  payload: {
+    trancheLabel: string;
+    amountInr: number;
+    paymentMode?: "UPI" | "NEFT/IMPS" | "Card" | "Payment Gateway" | "Cash";
+    transactionRef?: string;
+    notes?: string;
+  }
+) {
+  return authedFetch<{ ok: boolean; payment?: Record<string, unknown>; message?: string }>(
+    `/api/portal/crm/trips/${encodeURIComponent(tripId)}/payments`,
+    { method: "POST", body: JSON.stringify(payload) }
+  );
+}
+
+export async function apiVerifyTripPayment(
+  tripId: string,
+  payload: { paymentId: string; decision: "Verified" | "Rejected" }
+) {
+  return authedFetch<{ ok: boolean; payment?: Record<string, unknown>; message?: string }>(
+    `/api/portal/crm/trips/${encodeURIComponent(tripId)}/payments`,
+    { method: "PATCH", body: JSON.stringify(payload) }
+  );
+}
+
+export async function apiActionTaskInbox(payload: {
+  action: "done" | "snooze" | "note" | "approve" | "reject";
+  taskId: string;
+  tripId?: string | null;
+  taskTitle?: string;
+  snoozeDays?: number;
+  note?: string;
+}) {
+  return authedFetch<{ ok: boolean; message?: string }>(
+    "/api/portal/crm/task-inbox",
+    { method: "POST", body: JSON.stringify(payload) }
+  );
+}
