@@ -35,47 +35,7 @@ export default function AdminDevicesScreen() {
   const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
-    const { activeCount, revokedCount, visibleDevices } = useMemo(() => {
-    const active: AdminDeviceItem[] = [];
-    const revoked: AdminDeviceItem[] = [];
-    for (const d of devices) {
-      if (d.revoked_at) revoked.push(d);
-      else active.push(d);
-    }
-    return {
-      activeCount: active.length,
-      revokedCount: revoked.length,
-      visibleDevices: viewFilter === "active" ? active : revoked,
-    };
-  }, [devices, viewFilter]);
-
-  const confirmClearRevoked = () => {
-    if (clearing || revokedCount === 0) return;
-    Alert.alert(
-      "Clear Revoked History",
-      `Remove all ${revokedCount} revoked session records? Active sessions are untouched.`,
-      [
-        { text: "Cancel", style: "cancel" },
-        {
-          text: "Clear All",
-          style: "destructive",
-          onPress: async () => {
-            setClearing(true);
-            try {
-              await apiClearRevokedDevices();
-              await load();
-            } catch (err: unknown) {
-              setError(err instanceof Error ? err.message : "Failed to clear revoked history.");
-            } finally {
-              setClearing(false);
-            }
-          },
-        },
-      ]
-    );
-  };
-
-  if (!isSuperAdmin) {
+    if (!isSuperAdmin) {
       setLoading(false);
       return;
     }
