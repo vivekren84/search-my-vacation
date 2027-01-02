@@ -225,7 +225,7 @@ export const COMPANION_DESTINATIONS_GRAPH: Readonly<Record<string, readonly Comp
       title: "Bali",
       relationship: "Urban Design to Island Reset",
       rationale:
-        "The quintessential Southeast Asian pairing: world-class shopping and gardens followed by barefoot luxury among the palms.",
+        "The quintessential Southeast Asian pairing: world-class shopping and gardens followed by barefoot calm among the palms.",
     },
   ],
 
@@ -242,7 +242,7 @@ export const COMPANION_DESTINATIONS_GRAPH: Readonly<Record<string, readonly Comp
       title: "Singapore",
       relationship: "Global Crossroads Comparison",
       rationale:
-        "Contrasts the bold, sunlit luxury of the Arabian Gulf with the lush equatorial green corridors of Southeast Asia.",
+        "Contrasts the bold, sunlit grandeur of the Arabian Gulf with the lush equatorial green corridors of Southeast Asia.",
     },
   ],
 };

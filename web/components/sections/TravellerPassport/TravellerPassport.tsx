@@ -160,7 +160,7 @@ export default function TravellerPassport({ isOpen, onClose, emotion }: Props) {
                   },
                   {
                     label: "Premium",
-                    desc: "Luxury, exclusivity & curated stays",
+                    desc: "Premier, private & curated stays",
                   },
                 ].map((item) => {
                   const isSelected = answers.budget === item.label;

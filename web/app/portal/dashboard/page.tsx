@@ -1606,7 +1606,7 @@ COMMERCIAL & PRICING GOVERNANCE:
       setClaudeTripCode("");
       setClaudeClientName(client.fullName);
       setClaudeClientMobile(client.phone || "");
-      setClaudeClientType(tagSummary || "Family / Bespoke Travellers");
+      setClaudeClientType(tagSummary || "Family / Curated Travellers");
       setClaudeSourceCity("");
       setClaudeBriefLocation(client.nationality || "");
       setClaudeBriefDuration("");
@@ -1617,7 +1617,7 @@ COMMERCIAL & PRICING GOVERNANCE:
           tripCode: "",
           clientName: client.fullName,
           clientMobile: client.phone || "",
-          clientType: tagSummary || "Family / Bespoke Travellers",
+          clientType: tagSummary || "Family / Curated Travellers",
           destinationDetails: client.nationality || "",
           duration: "",
           sourceCity: "",
@@ -2663,7 +2663,7 @@ COMMERCIAL & PRICING GOVERNANCE:
             <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
               <div>
                 <h2 className="text-xl font-bold tracking-tight text-[#0F172A] dark:text-white flex items-center gap-2">
-                  <span>🗺️</span> Master Client Atelier CRM
+                  <span>🗺️</span> Master Client Advisory CRM
                 </h2>
                 <p className="text-xs text-[#475569] dark:text-zinc-400">
                   1 Customer Master (CUST-XXXXX) → Many Trips (DDSMV/VDSMV) architecture with lead attribution
@@ -3311,7 +3311,7 @@ COMMERCIAL & PRICING GOVERNANCE:
             <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
               <div>
                 <h2 className="text-xl font-bold tracking-tight text-[#0F172A] dark:text-white flex items-center gap-2">
-                  <span>🏢</span> Vetted Vendor Atelier Directory
+                  <span>🏢</span> Vetted Vendor Directory
                 </h2>
                 <p className="text-xs text-[#475569] dark:text-zinc-400">
                   Curated boutique slow-travel properties, verified fleet operators, DMCs & partner agencies ({vendors.length} Total Registered Partners)
@@ -5353,7 +5353,7 @@ COMMERCIAL & PRICING GOVERNANCE:
                 </h3>
                 <p className="text-xs text-[#475569] dark:text-zinc-400">
                   {editingVendor
-                    ? `Updating details for atelier vendor partner (${editingVendor.vendor_code})`
+                    ? `Updating details for vetted vendor partner (${editingVendor.vendor_code})`
                     : "Boutique slow-travel stays, fleet cab operators, DMCs & partner agencies"}
                 </p>
               </div>

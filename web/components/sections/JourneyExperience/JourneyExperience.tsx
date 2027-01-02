@@ -35,7 +35,7 @@ const timing: Selection[] = [
 const experienceTones: Selection[] = [
   { title: "Comfortable", caption: "Thoughtful, relaxed, well-crafted", imagePosition: "object-[59%_center]" },
   { title: "Elevated", caption: "Special moments, curated experiences", imagePosition: "object-[69%_center]" },
-  { title: "Luxury", caption: "Indulgent, private, unforgettable", imagePosition: "object-[76%_center]" },
+  { title: "Premier", caption: "Indulgent, private, unforgettable", imagePosition: "object-[76%_center]" },
 ];
 
 const previews = [

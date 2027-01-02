@@ -195,7 +195,7 @@ export default function LoginScreen() {
               Staff Portal Sign In
             </Text>
             <Text style={[styles.cardDesc, { color: colors.textMuted }]}>
-              Invite-only access for bespoke journeys &amp; advisory operations.
+              Invite-only access for curated journeys &amp; advisory operations.
             </Text>
 
             {hasBiometricSignIn ? (

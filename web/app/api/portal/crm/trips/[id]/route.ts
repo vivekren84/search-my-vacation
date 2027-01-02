@@ -161,7 +161,7 @@ export async function POST(
         {
           ok: false,
           message:
-            "Brand Tone Guardrail: Prohibited terminology detected. Use terms like premier, artisanal, bespoke, or high-touch.",
+            "Brand Tone Guardrail: Prohibited terminology detected. Use terms like premier, artisanal, curated, or high-touch.",
         },
         { status: 400 }
       );

@@ -35,7 +35,7 @@ export const ADMIN_ONLY_ROLES = new Set(["super_admin", "administrator"]);
 
 export function hasProhibitedBrandTerm(payload: unknown): boolean {
   const str = typeof payload === "string" ? payload : JSON.stringify(payload || "");
-  return /\bluxury\b/i.test(str);
+  return /\b(luxury|atelier|bespoke)\b/i.test(str);
 }
 
 export function normalizeMobileE164(raw?: string | null): string | null {

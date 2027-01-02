@@ -96,8 +96,8 @@ export async function GET(request: Request) {
       fullName: wuRecord?.display_name || meta.full_name || normalizedEmail.split("@")[0],
       phoneE164: wuRecord?.registered_mobile || meta.registered_mobile || "",
       role,
-      professionalTitle: wuRecord?.professional_title || "Travel Atelier Advisor",
-      department: wuRecord?.department || "Bespoke Travel Atelier",
+      professionalTitle: wuRecord?.professional_title || "Travel Advisor",
+      department: wuRecord?.department || "Advisory Desk",
       destinationSpecializations: wuRecord?.destination_specializations || [
         "Kashmir",
         "Vietnam",
@@ -108,7 +108,7 @@ export async function GET(request: Request) {
         wuRecord?.signature_archetype || "Slow-Paced Cultural Immersion",
       clientBio:
         wuRecord?.client_bio ||
-        "Dedicated slow-travel atelier curator specializing in unhurried journeys, cultural heritage, and bespoke private moments.",
+        "Dedicated slow-travel advisor specializing in unhurried journeys, cultural heritage, and curated private moments.",
       timezoneWorkingHours:
         wuRecord?.timezone_working_hours || "Asia/Kolkata (09:30 - 18:30)",
       emergencyStandbyContact: wuRecord?.emergency_standby_contact || "",
@@ -293,7 +293,7 @@ export async function PUT(request: Request) {
 
     return NextResponse.json({
       ok: true,
-      message: "Atelier profile updated successfully.",
+      message: "Advisor profile updated successfully.",
     });
   } catch (err: any) {
     console.error("Profile PUT error:", err);

@@ -127,12 +127,12 @@ export async function POST(request: Request) {
 
     // Brand tone check: ZERO occurrences of forbidden term
     const payloadStr = JSON.stringify(body).toLowerCase();
-    if (/\bluxury\b/.test(payloadStr)) {
+    if (/\b(luxury|atelier|bespoke)\b/.test(payloadStr)) {
       return noStoreJson(
         {
           ok: false,
           message:
-            "Brand Tone Guardrail: Prohibited terminology detected. Use terms like premier, artisanal, bespoke, or high-touch.",
+            "Brand Tone Guardrail: Prohibited terminology detected. Use terms like premier, artisanal, curated, or high-touch.",
         },
         { status: 400 }
       );
@@ -230,12 +230,12 @@ export async function PATCH(request: Request) {
 
     // Brand tone check: ZERO occurrences of forbidden term
     const payloadStr = JSON.stringify(updates).toLowerCase();
-    if (/\bluxury\b/.test(payloadStr)) {
+    if (/\b(luxury|atelier|bespoke)\b/.test(payloadStr)) {
       return noStoreJson(
         {
           ok: false,
           message:
-            "Brand Tone Guardrail: Prohibited terminology detected. Use terms like premier, artisanal, bespoke, or high-touch.",
+            "Brand Tone Guardrail: Prohibited terminology detected. Use terms like premier, artisanal, curated, or high-touch.",
         },
         { status: 400 }
       );
@@ -347,7 +347,7 @@ export async function DELETE(request: Request) {
 
     return noStoreJson({
       ok: true,
-      message: "Vendor record permanently removed from atelier directory.",
+      message: "Vendor record permanently removed from vendor directory.",
     });
   } catch (err: any) {
     return noStoreJson(

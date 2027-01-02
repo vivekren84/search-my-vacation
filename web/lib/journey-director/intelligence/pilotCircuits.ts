@@ -15,7 +15,7 @@ export interface PilotRegion {
   indicativeDuration: string;
   bestMonths: string;
   pace: "Unhurried" | "Balanced" | "Active";
-  comfortTier: "Boutique Stays" | "Curated Luxury" | "Experiential Retreats";
+  comfortTier: "Boutique Stays" | "Curated Premier" | "Experiential Retreats";
   highlights: readonly string[];
   transferNotes: string;
 }
@@ -30,7 +30,7 @@ export interface PilotCircuit {
   typicalDays: string;
   bestSeason: string;
   pace: "Unhurried" | "Balanced" | "Active";
-  comfortTier: "Boutique Stays" | "Curated Luxury" | "Experiential Retreats";
+  comfortTier: "Boutique Stays" | "Curated Premier" | "Experiential Retreats";
   moodAffinities: readonly string[];
 }
 
@@ -98,7 +98,7 @@ export const PILOT_REGIONS: readonly PilotRegion[] = [
     indicativeDuration: "6–8 Days",
     bestMonths: "Sep – Mar",
     pace: "Unhurried",
-    comfortTier: "Curated Luxury",
+    comfortTier: "Curated Premier",
     highlights: [
       "Colonial spice warehouse cafes and sunset walks in historic Fort Kochi",
       "Private veranda breakfasts over endless emerald waves of Munnar tea estates",
@@ -132,7 +132,7 @@ export const PILOT_REGIONS: readonly PilotRegion[] = [
     indicativeDuration: "7–10 Days",
     bestMonths: "Oct – Apr",
     pace: "Balanced",
-    comfortTier: "Curated Luxury",
+    comfortTier: "Curated Premier",
     highlights: [
       "Vintage blue-and-cream Nilgiri Mountain Toy Train journey through eucalyptus valleys",
       "Heritage tea tastings at private heritage bungalows in quiet Coonoor",
@@ -168,7 +168,7 @@ export const PILOT_CIRCUITS: readonly PilotCircuit[] = [
     typicalDays: "7–9 Days",
     bestSeason: "Sep – Mar",
     pace: "Unhurried",
-    comfortTier: "Curated Luxury",
+    comfortTier: "Curated Premier",
     moodAffinities: ["Tropical Escape", "Relaxation", "Culture & Heritage", "Nature"],
   },
 ];

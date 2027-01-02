@@ -35,7 +35,7 @@ const timing: SceneOption[] = [
 const stylesOfTravel: SceneOption[] = [
   { title: "Comfortable", caption: "Thoughtful, relaxed, well-crafted", imageSrc: "/images/journey-experience/comfortable.png" },
   { title: "Elevated", caption: "Special moments, curated experiences", imageSrc: "/images/journey-experience/elevated.png" },
-  { title: "Luxury", caption: "Indulgent, private, unforgettable", imageSrc: "/images/journey-experience/luxury.png" },
+  { title: "Premier", caption: "Indulgent, private, unforgettable", imageSrc: "/images/journey-experience/luxury.png" },
 ];
 
 const destinations: SceneOption[] = [

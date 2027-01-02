@@ -92,7 +92,7 @@ function verifyV01PilotCircuits() {
     assert(Boolean(region.bestMonths), `V-01: Region ${region.id} has bestMonths`);
     assert(["Unhurried", "Balanced", "Active"].includes(region.pace), `V-01: Region ${region.id} has valid pace`);
     assert(
-      ["Boutique Stays", "Curated Luxury", "Experiential Retreats"].includes(region.comfortTier),
+      ["Boutique Stays", "Curated Premier", "Experiential Retreats"].includes(region.comfortTier),
       `V-01: Region ${region.id} has valid comfortTier`,
     );
     assert(region.highlights.length >= 2, `V-01: Region ${region.id} has at least 2 highlights`);
@@ -140,7 +140,7 @@ function verifyPO02TripAnchors() {
     assert(Boolean(anchor.bestMonths), `PO-02: Best months present for ${destId}`);
     assert(["Unhurried", "Balanced", "Active"].includes(anchor.pace), `PO-02: Pace valid for ${destId}`);
     assert(
-      ["Boutique Stays", "Curated Luxury", "Experiential Retreats"].includes(anchor.comfortTier),
+      ["Boutique Stays", "Curated Premier", "Experiential Retreats"].includes(anchor.comfortTier),
       `PO-02: Comfort tier valid for ${destId}`,
     );
   }

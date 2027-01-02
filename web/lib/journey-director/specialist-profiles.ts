@@ -35,7 +35,7 @@ export const journeySpecialists: readonly SpecialistProfile[] = [
     name: "Keerthi Renganathan",
     role: "Founding Journey Curator",
     specialization: "Royal Rajasthan Heritage & Living Traditions",
-    bio: "Curating bespoke journeys across the desert citadels and royal sanctuaries of Rajasthan for over a decade. Keerthi works directly with aristocratic heritage custodians and local master artisans to reveal unhurried cultural moments.",
+    bio: "Curating private journeys across the desert citadels and royal sanctuaries of Rajasthan for over a decade. Keerthi works directly with aristocratic heritage custodians and local master artisans to reveal unhurried cultural moments.",
     avatarUrl: "/images/designers/keerthi_specialist.jpg",
     assignedRegions: ["Rajasthan Regal Circuit", "Golden Triangle"],
     signatureQuote: "A true journey is not measured by destinations visited, but by the quiet intimacy of moments shared with living heritage.",
@@ -47,7 +47,7 @@ export const journeySpecialists: readonly SpecialistProfile[] = [
         caption: "Private royal barge cruise at twilight with master Mewari flute musicians.",
       },
       {
-        title: "Artisan Miniature Atelier",
+        title: "Artisan Miniature Studio",
         location: "Jaipur, Rajasthan",
         imageUrl: "/images/stories/jaipur_atelier.jpg",
         caption: "Exclusive hands-on natural pigment painting workshop for visiting families.",

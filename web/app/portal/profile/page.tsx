@@ -164,7 +164,7 @@ export default function StaffProfilePage() {
 
       const data = await res.json();
       if (res.ok && data.ok) {
-        setSaveSuccess("Advisor atelier profile successfully updated.");
+        setSaveSuccess("Advisor profile successfully updated.");
         // Sync local session display name if modified
         if (session && profile.fullName !== session.fullName) {
           const updatedSession = { ...session, fullName: profile.fullName };
@@ -173,7 +173,7 @@ export default function StaffProfilePage() {
         }
         setTimeout(() => setSaveSuccess(null), 4000);
       } else {
-        setSaveError(data.message || "Failed to update atelier profile.");
+        setSaveError(data.message || "Failed to update advisor profile.");
       }
     } catch (err: any) {
       setSaveError(err.message || "Network error while saving.");
@@ -350,7 +350,7 @@ export default function StaffProfilePage() {
         <div className="flex items-center gap-3">
           <div className="w-5 h-5 border-2 border-[#F5951C] border-t-transparent rounded-full animate-spin" />
           <span className="font-medium text-[#475569] dark:text-[#94A3B8]">
-            Loading Atelier Advisor Profile...
+            Loading Advisor Profile...
           </span>
         </div>
       </div>
@@ -359,12 +359,12 @@ export default function StaffProfilePage() {
 
   const roleLabel =
     profile.role === "super_admin"
-      ? "Super Admin / Atelier Principal"
+      ? "Super Admin / Principal"
       : profile.role === "administrator"
       ? "Administrator"
       : profile.role === "privilege_user"
       ? "Senior Travel Designer"
-      : "Travel Atelier Advisor";
+      : "Travel Advisor";
 
   return (
     <div className="min-h-screen bg-[#F8FAFC] dark:bg-[#09090B] text-[#0F172A] dark:text-[#F4F4F5] flex flex-col font-sans transition-colors duration-200">
@@ -377,7 +377,7 @@ export default function StaffProfilePage() {
           <span className="text-white/20 hidden sm:inline">|</span>
           <div className="hidden sm:flex items-center gap-2">
             <span className="text-xs uppercase tracking-widest text-[#F5951C] font-semibold">
-              Atelier Workspace
+              Advisory Workspace
             </span>
             <span className="text-white/40 text-xs">•</span>
             <span className="text-white/80 text-xs font-medium">Advisor Profile</span>
@@ -404,7 +404,7 @@ export default function StaffProfilePage() {
               Advisor Workspace Profile
             </h1>
             <p className="mt-1 text-xs sm:text-sm text-[#475569] dark:text-[#94A3B8]">
-              Manage your Slow-Travel Atelier credentials, signature archetypes, executive visuals,
+              Manage your Advisory Workspace credentials, signature archetypes, executive visuals,
               and security settings.
             </p>
           </div>
@@ -658,7 +658,7 @@ export default function StaffProfilePage() {
               <div className="flex items-center justify-between border-b border-[#E2E8F0] dark:border-white/10 pb-4">
                 <div>
                   <h2 className="text-base font-bold text-[#0F172A] dark:text-white">
-                    Atelier Professional Details
+                    Advisor Professional Details
                   </h2>
                   <p className="text-xs text-[#475569] dark:text-[#94A3B8]">
                     These details curate your advisor signature on client proposals, journey itineraries,
@@ -694,7 +694,7 @@ export default function StaffProfilePage() {
                       setProfile({ ...profile, professionalTitle: e.target.value })
                     }
                     className="w-full rounded-xl border border-[#E2E8F0] dark:border-white/15 bg-white dark:bg-[#09090B] px-3.5 py-2.5 text-xs sm:text-sm text-[#0F172A] dark:text-white focus:border-[#F5951C] focus:outline-none"
-                    placeholder="e.g. Senior Slow-Travel Atelier Curator"
+                    placeholder="e.g. Senior Slow-Travel Curator"
                   />
                 </div>
               </div>
@@ -703,14 +703,14 @@ export default function StaffProfilePage() {
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
                   <label className="block text-xs font-semibold uppercase tracking-wider text-[#475569] dark:text-white/80 mb-1.5">
-                    Department / Atelier Desk
+                    Department / Advisory Desk
                   </label>
                   <input
                     type="text"
                     value={profile.department}
                     onChange={(e) => setProfile({ ...profile, department: e.target.value })}
                     className="w-full rounded-xl border border-[#E2E8F0] dark:border-white/15 bg-white dark:bg-[#09090B] px-3.5 py-2.5 text-xs sm:text-sm text-[#0F172A] dark:text-white focus:border-[#F5951C] focus:outline-none"
-                    placeholder="e.g. Bespoke Slow-Travel Atelier"
+                    placeholder="e.g. Curated Slow-Travel Desk"
                   />
                 </div>
 
@@ -821,7 +821,7 @@ export default function StaffProfilePage() {
               {/* Client-Facing Bio / Quote */}
               <div>
                 <label className="block text-xs font-semibold uppercase tracking-wider text-[#475569] dark:text-white/80 mb-1.5">
-                  Client-Facing Atelier Bio / Quote
+                  Client-Facing Advisor Bio / Quote
                 </label>
                 <textarea
                   rows={3}
@@ -872,7 +872,7 @@ export default function StaffProfilePage() {
                   disabled={isSaving}
                   className="rounded-xl bg-[#F5951C] px-6 py-2.5 text-xs font-bold uppercase tracking-wider text-[#0F172A] hover:bg-[#e08515] transition shadow-md disabled:opacity-50"
                 >
-                  {isSaving ? "Saving Atelier Profile..." : "Update Atelier Profile"}
+                  {isSaving ? "Saving Advisor Profile..." : "Update Advisor Profile"}
                 </button>
               </div>
             </form>
@@ -1041,7 +1041,7 @@ export default function StaffProfilePage() {
                 Authorized Governance Desk:
               </p>
               <p>
-                Please contact the Super Admin / Atelier Principal:
+                Please contact the Super Admin / Principal:
               </p>
               <p className="font-mono text-[#F5951C]">
                 Vivek Renganathan — vivek@searchmyvacation.com

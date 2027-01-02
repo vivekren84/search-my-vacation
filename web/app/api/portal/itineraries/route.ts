@@ -216,7 +216,7 @@ async function insertDaysAndSegments(
         itinerary_id: itineraryId,
         day_number: Number(d.dayNumber || i + 1),
         title: (d.title || `Day ${i + 1}`).trim(),
-        destination: (d.destination || "Bespoke Circuit").trim(),
+        destination: (d.destination || "Curated Circuit").trim(),
         notes: d.notes?.trim() || null,
       }),
       signal: AbortSignal.timeout(5000),
@@ -292,12 +292,12 @@ export async function POST(request: Request) {
     }
 
     const payloadStr = JSON.stringify(body).toLowerCase();
-    if (/\bluxury\b/.test(payloadStr)) {
+    if (/\b(luxury|atelier|bespoke)\b/.test(payloadStr)) {
       return NextResponse.json(
         {
           ok: false,
           message:
-            "Brand Tone Guardrail: Prohibited terminology detected. Use terms like premier, artisanal, bespoke, or high-touch.",
+            "Brand Tone Guardrail: Prohibited terminology detected. Use terms like premier, artisanal, curated, or high-touch.",
         },
         { status: 400 }
       );
@@ -392,12 +392,12 @@ export async function PATCH(request: Request) {
     }
 
     const payloadStr = JSON.stringify(body).toLowerCase();
-    if (/\bluxury\b/.test(payloadStr)) {
+    if (/\b(luxury|atelier|bespoke)\b/.test(payloadStr)) {
       return NextResponse.json(
         {
           ok: false,
           message:
-            "Brand Tone Guardrail: Prohibited terminology detected. Use terms like premier, artisanal, bespoke, or high-touch.",
+            "Brand Tone Guardrail: Prohibited terminology detected. Use terms like premier, artisanal, curated, or high-touch.",
         },
         { status: 400 }
       );
