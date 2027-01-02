@@ -6,9 +6,14 @@ import { verifyCronSecret } from "@/lib/portal/cron-auth";
 export const runtime = "nodejs";
 
 /**
- * POST /api/portal/crm/trips/sync-in-travel
- * Frontend hydration sync: promotes any Booked/Won trips whose start_date <= today (IST) to In Travel.
+ * GET / POST /api/portal/crm/trips/sync-in-travel
+ * Promotes any Booked/Won trips whose start_date <= today (IST) to In Travel,
+ * and marks In Travel / Booked/Won trips whose end_date < today (IST) as Complete.
  */
+export async function GET(request: Request) {
+  return POST(request);
+}
+
 export async function POST(request: Request) {
   const isCron = verifyCronSecret(request);
 

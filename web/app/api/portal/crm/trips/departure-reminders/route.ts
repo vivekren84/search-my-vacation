@@ -126,12 +126,13 @@ export async function POST(request: Request) {
   if (body.action === "departed") {
     patch = {
       ...patch,
+      trip_status: "Complete",
       guest_departed_at: nowIso,
       guest_departed_by: actorName,
       departure_check_snoozed_until: null,
     };
     eventType = "guest_departed";
-    comment = `${actorName} confirmed guests have departed from destination (removed from Concierge Radar).`;
+    comment = `${actorName} confirmed guests have departed from destination (moved to Completed & removed from Concierge Radar).`;
   } else if (body.action === "snooze") {
     const snoozedUntilIso = new Date(now.getTime() + 3 * 3600_000).toISOString();
     const nextCount = Number(trip.departure_check_snooze_count ?? 0) + 1;

@@ -18,6 +18,10 @@
     {
       "path": "/api/cron/staff-push-alerts",
       "schedule": "*/15 * * * *"
+    },
+    {
+      "path": "/api/portal/crm/trips/sync-in-travel",
+      "schedule": "35 18 * * *"
     }
   ]
 }
